@@ -1,15 +1,34 @@
 #!/usr/bin/env node
 
-const usage = `Usage: metalmark [--help]
+import { parseArgs } from "node:util";
+import { inspectTypeScriptProject } from "./typescript-project.ts";
+import { listTypeScriptSymbols } from "./typescript-symbols.ts";
 
-Metalmark provides symbol-level change impact analysis for TypeScript projects.
-The impact command is under development.`;
+const usage = `Usage:
+  metalmark inspect --project <tsconfig.json>
+  metalmark symbols --project <tsconfig.json>
+  metalmark --help
 
-const args = process.argv.slice(2);
+inspect  Show the configuration and source files TypeScript loaded.
+symbols  List named top-level functions and their declaration locations.`;
 
-if (args.length === 0 || (args.length === 1 && ["-h", "--help"].includes(args[0]))) {
-  console.log(usage);
-} else {
-  console.error(`Unexpected arguments: ${args.join(" ")}\n\n${usage}`);
+const [command, ...args] = process.argv.slice(2);
+
+try {
+  if (command === undefined || (args.length === 0 && ["-h", "--help"].includes(command))) {
+    console.log(usage);
+  } else if (command === "inspect" || command === "symbols") {
+    const { values } = parseArgs({ args, options: { project: { type: "string" } } });
+    if (!values.project) {
+      throw new Error(`The ${command} command requires --project <tsconfig.json>.`);
+    }
+
+    const query = command === "inspect" ? inspectTypeScriptProject : listTypeScriptSymbols;
+    console.log(JSON.stringify(query(values.project), null, 2));
+  } else {
+    throw new Error(`Unexpected command: ${command}\n\n${usage}`);
+  }
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;
 }

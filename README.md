@@ -14,4 +14,20 @@ npm run build
 npm start -- --help
 ```
 
-Run `npm run dev -- --help` to invoke the CLI directly from source. The CLI currently provides help. The test suite checks that the pinned TypeScript 7.1 beta compiler can analyze source supplied in memory.
+Run `npm run dev -- --help` to invoke the CLI directly from source.
+
+## Inspect a TypeScript project
+
+```sh
+npm run dev -- inspect --project ./tsconfig.json
+```
+
+The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's config to `inspect` to inspect it individually.
+
+## List function symbols
+
+```sh
+npm run dev -- symbols --project ./tsconfig.json
+```
+
+The JSON report lists named top-level function declarations from the same local source files as `inspect`. Each symbol has a config-relative file path and an ID based on the file and function name. The line and column are one-based and point to the function name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.
