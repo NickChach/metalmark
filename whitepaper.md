@@ -2,7 +2,7 @@
 
 ## A Static Analysis Framework for Software Change Impact Assessment and Counterfactual Refactoring
 
-**Technical Whitepaper, v0.1.0**
+**Technical Whitepaper, v0.2.0**
 
 November 2026
 
@@ -807,7 +807,17 @@ No performance or productivity improvement should be claimed before experimental
 
 **Objective:** Establish a reliable symbol-level analysis engine.
 
-### Phase II — Interactive Analysis
+### Phase II — Counterfactual Refactoring
+
+- Virtual filesystem overlay.
+- Hypothetical source transformations.
+- Baseline and modified compiler diagnostics.
+- Dependency graph comparison.
+- Isolated refactoring experiments.
+
+**Objective:** Enable non-destructive software change experimentation.
+
+### Phase III — Interactive Analysis
 
 - Local web dashboard.
 - Interactive graph visualisation.
@@ -817,16 +827,6 @@ No performance or productivity improvement should be claimed before experimental
 - Circular dependency detection.
 
 **Objective:** Convert structural analysis into a practical developer workflow.
-
-### Phase III — Counterfactual Refactoring
-
-- Virtual filesystem overlay.
-- Hypothetical source transformations.
-- Baseline and modified compiler diagnostics.
-- Dependency graph comparison.
-- Isolated refactoring experiments.
-
-**Objective:** Enable non-destructive software change experimentation.
 
 ### Phase IV — Advanced Intelligence
 
