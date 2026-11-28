@@ -1,0 +1,28 @@
+{
+	"name": "metalmark",
+	"version": "0.1.0",
+	"private": true,
+	"description": "Symbol-level change impact analysis for TypeScript projects",
+	"type": "module",
+	"bin": {
+		"metalmark": "./dist/cli.js"
+	},
+	"engines": {
+		"node": "26.13.1"
+	},
+	"scripts": {
+		"build": "tsc -p tsconfig.json",
+		"typecheck": "tsc -p tsconfig.json --noEmit",
+		"test": "vitest run",
+		"dev": "node src/cli.ts",
+		"start": "node dist/cli.js"
+	},
+	"dependencies": {
+		"typescript": "7.1.0-beta"
+	},
+	"devDependencies": {
+		"@types/node": "26.6.11",
+		"vite": "8.4.0",
+		"vitest": "5.1.2"
+	}
+}
