@@ -53,3 +53,34 @@ test("overloads produce one symbol located at the implementation when present", 
     { id: "function:functions.ts#findUser", line: 4, column: 18 },
   ]);
 });
+
+test("extracts named top-level declarations and individual destructured bindings", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "files": ["catalog.ts"] }');
+  writeFileSync(join(fixture.path, "catalog.ts"), [
+    "export interface Entry { title: string }",
+    "export interface Entry { description?: string }",
+    "export type Search = (entry: Entry) => string;",
+    "export const Search: Search = entry => entry.title;",
+    "let query = '', limit = 10;",
+    "var attempts = 0;",
+    "const { title: label, items: [first, , ...remaining], ...other } = { title: '', items: [] };",
+    "export class Catalog { lookup() { const local = 1; return local; } }",
+    "export default class {}",
+  ].join("\n"));
+
+  expect(listTypeScriptSymbols(configPath).symbols).toMatchObject([
+    { id: "interface:catalog.ts#Entry", name: "Entry", kind: "interface", line: 1, column: 18 },
+    { id: "type-alias:catalog.ts#Search", name: "Search", kind: "type-alias", line: 3, column: 13 },
+    { id: "variable:catalog.ts#Search", name: "Search", kind: "variable", line: 4, column: 14 },
+    { id: "variable:catalog.ts#query", line: 5, column: 5 },
+    { id: "variable:catalog.ts#limit", line: 5, column: 17 },
+    { id: "variable:catalog.ts#attempts", line: 6, column: 5 },
+    { id: "variable:catalog.ts#label", line: 7, column: 16 },
+    { id: "variable:catalog.ts#first", line: 7 },
+    { id: "variable:catalog.ts#remaining", line: 7 },
+    { id: "variable:catalog.ts#other", line: 7 },
+    { id: "class:catalog.ts#Catalog", name: "Catalog", kind: "class", line: 8, column: 14 },
+  ]);
+});

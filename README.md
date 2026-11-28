@@ -24,10 +24,12 @@ npm run dev -- inspect --project ./tsconfig.json
 
 The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's config to `inspect` to inspect it individually.
 
-## List function symbols
+## List top-level symbols
 
 ```sh
 npm run dev -- symbols --project ./tsconfig.json
 ```
 
-The JSON report lists named top-level function declarations from the same local source files as `inspect`. Each symbol has a config-relative file path and an ID based on the file and function name. The line and column are one-based and point to the function name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.
+The JSON report lists named top-level functions, variables, classes, interfaces, and type aliases from the same local source files as `inspect`. Each variable binding has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
+
+Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.

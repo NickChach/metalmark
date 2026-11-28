@@ -10,7 +10,7 @@ const usage = `Usage:
   metalmark --help
 
 inspect  Show the configuration and source files TypeScript loaded.
-symbols  List named top-level functions and their declaration locations.`;
+symbols  List top-level functions, variables, classes, interfaces, and type aliases.`;
 
 const [command, ...args] = process.argv.slice(2);
 
