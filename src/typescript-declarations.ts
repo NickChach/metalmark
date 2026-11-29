@@ -1,4 +1,4 @@
-import type { BindingName, Identifier, SourceFile } from "typescript/ast";
+import type { BindingName, Identifier, Node, SourceFile } from "typescript/ast";
 import {
   isClassDeclaration,
   isFunctionDeclaration,
@@ -19,9 +19,15 @@ export interface TopLevelDeclaration {
   hasImplementation: boolean;
 }
 
+interface NamedDeclaration {
+  kind: SymbolKind;
+  node: Node;
+  names: Iterable<Identifier>;
+}
+
 function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
   if (isIdentifier(binding)) {
-    yield binding;
+    if (binding.text) yield binding;
     return;
   }
 
@@ -32,42 +38,40 @@ function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
   }
 }
 
-export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
-  const declarations: TopLevelDeclaration[] = [];
-
-  function addDeclaration(kind: SymbolKind, identifier: Identifier | undefined, hasImplementation = false) {
-    if (!identifier?.text) {
-      return;
-    }
-
-    const position = sourceFile.getLineAndCharacterOfPosition(identifier.getStart(sourceFile));
-    declarations.push({
-      kind,
-      name: identifier.text,
-      file,
-      line: position.line + 1,
-      column: position.character + 1,
-      hasImplementation,
-    });
-  }
-
-  for (const statement of sourceFile.statements) {
-    if (isFunctionDeclaration(statement)) {
-      addDeclaration("function", statement.name, statement.body !== undefined);
-    } else if (isClassDeclaration(statement)) {
-      addDeclaration("class", statement.name);
-    } else if (isInterfaceDeclaration(statement)) {
-      addDeclaration("interface", statement.name);
-    } else if (isTypeAliasDeclaration(statement)) {
-      addDeclaration("type-alias", statement.name);
-    } else if (isVariableStatement(statement)) {
-      for (const declaration of statement.declarationList.declarations) {
-        for (const identifier of bindingIdentifiers(declaration.name)) {
-          addDeclaration("variable", identifier);
-        }
+export function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
+  for (const node of sourceFile.statements) {
+    if (isFunctionDeclaration(node) && node.name?.text) {
+      yield { kind: "function", node, names: [node.name] };
+    } else if (isClassDeclaration(node) && node.name?.text) {
+      yield { kind: "class", node, names: [node.name] };
+    } else if (isInterfaceDeclaration(node) && node.name.text) {
+      yield { kind: "interface", node, names: [node.name] };
+    } else if (isTypeAliasDeclaration(node) && node.name.text) {
+      yield { kind: "type-alias", node, names: [node.name] };
+    } else if (isVariableStatement(node)) {
+      for (const declaration of node.declarationList.declarations) {
+        yield { kind: "variable", node: declaration, names: bindingIdentifiers(declaration.name) };
       }
     }
   }
+}
 
+export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
+  const declarations: TopLevelDeclaration[] = [];
+
+  for (const { kind, node, names } of namedTopLevelDeclarations(sourceFile)) {
+    const hasImplementation = isFunctionDeclaration(node) && node.body !== undefined;
+    for (const identifier of names) {
+      const position = sourceFile.getLineAndCharacterOfPosition(identifier.getStart(sourceFile));
+      declarations.push({
+        kind,
+        name: identifier.text,
+        file,
+        line: position.line + 1,
+        column: position.character + 1,
+        hasImplementation,
+      });
+    }
+  }
   return declarations;
 }

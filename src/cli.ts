@@ -36,7 +36,7 @@ const commands = new Map<string, ProjectCommand>([
   )],
   ["calls", projectCommand("Resolve direct calls between named top-level functions.", resolveTypeScriptCalls)],
   ["graph", projectCommand(
-    "Build the symbol dependency graph with call-site evidence.",
+    "Build the symbol dependency graph with source locations.",
     configFile => {
       const { configPath, nodes, edges } = buildTypeScriptGraph(configFile);
       return { configPath, nodes, edges };

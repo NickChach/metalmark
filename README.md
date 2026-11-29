@@ -51,9 +51,15 @@ Both endpoints must be named top-level function declarations in the selected pro
 npm run dev -- graph --project ./tsconfig.json
 ```
 
-The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges. The first relationship kind is `CALLS` and has the same coverage as the `calls` command.
+The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
-Each edge points from the caller (`from`) to the callee (`to`). Calls between the same pair share one edge, with all call-site locations in its `evidence` array. Recursive calls appear as edges from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
+- `CALLS` has the same coverage as the `calls` command.
+- `TYPE_DEPENDS_ON` captures explicit type references to top-level interfaces and type aliases in the selected project's
+  local files. TypeScript resolves named imports, namespace imports, re-exports, and inline `import("…").Type` references.
+  References in annotations and type arguments, including those in nested callbacks and class members, belong to the
+  enclosing top-level symbol. A destructured variable declaration attributes its references to each of its bindings.
+
+Each edge points from the dependent symbol (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 
 ## Find affected symbols
 
@@ -63,4 +69,4 @@ npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/source-id
 
 Use IDs from the `symbols` report. Repeat `--symbol` to query several targets together. The JSON lists the targets in `targetIds` and each other reachable symbol once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
 
-Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with call-site evidence, ordered from the dependent to that target. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
+Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with source evidence, ordered from the dependent to that target. Paths can include both call and type dependencies. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
