@@ -217,6 +217,10 @@ test("traces calls through top-level variables and references from const functio
     path: [{
       from: checkout, kind: "CALLS", to: price,
       evidence: [{ file: "checkout.ts", line: 6, column: 3 }],
+      parallelEdges: [{
+        from: checkout, kind: "READS", to: price,
+        evidence: [{ file: "checkout.ts", line: 6, column: 3 }],
+      }],
     }, reference],
   });
 });

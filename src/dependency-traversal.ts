@@ -1,10 +1,14 @@
 import type { DependencyEdge, DependencyGraph } from "./dependency-graph.ts";
 
+interface ImpactPathEdge extends DependencyEdge {
+  parallelEdges?: DependencyEdge[];
+}
+
 interface ReachedDependent {
   id: string;
   distance: number;
   targetId: string;
-  edge: DependencyEdge;
+  edge: ImpactPathEdge;
 }
 
 export class UnknownSymbolIdError extends Error {
@@ -43,7 +47,18 @@ export function findDependents(
     if (distance === maxDepth) continue;
 
     for (const edge of incoming.get(id) ?? []) {
-      if (visited.has(edge.from)) continue;
+      if (visited.has(edge.from)) {
+        const reachedFrom = reached.get(edge.from);
+        // Keep additional evidence for the selected hop without changing the route.
+        if (reachedFrom?.edge.to === id) {
+          if (reachedFrom.edge.parallelEdges) {
+            reachedFrom.edge.parallelEdges.push(edge);
+          } else {
+            reachedFrom.edge = { ...reachedFrom.edge, parallelEdges: [edge] };
+          }
+        }
+        continue;
+      }
       visited.add(edge.from);
       reached.set(edge.from, {
         id: edge.from,
@@ -56,7 +71,7 @@ export function findDependents(
   }
 
   const dependents = Array.from(reached.values(), ({ id, distance, targetId }) => {
-    const path: DependencyEdge[] = [];
+    const path: ImpactPathEdge[] = [];
     for (let step = reached.get(id); step; step = reached.get(step.edge.to)) {
       path.push(step.edge);
     }

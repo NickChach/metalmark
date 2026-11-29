@@ -41,6 +41,64 @@ test("finds minimum distances and returns shortest paths in dependency direction
   expect(path[0]).toBe(graph.edges.find(({ from, to }) => from === "entry" && to === "checkout"));
 });
 
+test("reports parallel edges on each selected hop with their own evidence", () => {
+  const relationship = (from: string, kind: DependencyRelationship["kind"], to: string, line: number) => ({
+    from, kind, to, evidence: { file: "app.tsx", line, column: 5 },
+  });
+  const renderGraph = buildDependencyGraph(
+    ["App", "Sidebar", "Hero", "Home"].map(id => ({ id })),
+    [
+      relationship("Home", "RENDERS", "Hero", 12),
+      relationship("Home", "READS", "Hero", 10),
+      relationship("Home", "RENDERS", "Hero", 8),
+      relationship("Home", "TYPE_DEPENDS_ON", "Hero", 4),
+      relationship("App", "RENDERS", "Home", 20),
+      relationship("App", "READS", "Home", 18),
+      relationship("App", "RENDERS", "Sidebar", 22),
+      relationship("Sidebar", "RENDERS", "Hero", 24),
+    ],
+  );
+  const { dependents } = findDependents(renderGraph, ["Hero"]);
+  const home = dependents.find(({ id }) => id === "Home");
+  assert(home, "Expected Home to be a dependent");
+  expect(home).toEqual({
+    id: "Home",
+    targetId: "Hero",
+    distance: 1,
+    path: [{
+      from: "Home", kind: "READS", to: "Hero",
+      evidence: [{ file: "app.tsx", line: 10, column: 5 }],
+      parallelEdges: [
+        {
+          from: "Home", kind: "RENDERS", to: "Hero",
+          evidence: [
+            { file: "app.tsx", line: 8, column: 5 },
+            { file: "app.tsx", line: 12, column: 5 },
+          ],
+        },
+        {
+          from: "Home", kind: "TYPE_DEPENDS_ON", to: "Hero",
+          evidence: [{ file: "app.tsx", line: 4, column: 5 }],
+        },
+      ],
+    }],
+  });
+  expect(dependents.find(({ id }) => id === "App")).toEqual({
+    id: "App",
+    targetId: "Hero",
+    distance: 2,
+    path: [{
+      from: "App", kind: "READS", to: "Home",
+      evidence: [{ file: "app.tsx", line: 18, column: 5 }],
+      parallelEdges: [{
+        from: "App", kind: "RENDERS", to: "Home",
+        evidence: [{ file: "app.tsx", line: 20, column: 5 }],
+      }],
+    }, ...home.path],
+  });
+  expect(renderGraph.edges.every(edge => !("parallelEdges" in edge))).toBe(true);
+});
+
 test("picks the nearest of multiple targets when both paths are within reach", () => {
   const { dependents } = findDependents(graph, ["price", "tax"]);
   expect(dependents.filter(({ id }) => id === "receipt")).toEqual([{

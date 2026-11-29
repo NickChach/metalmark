@@ -104,5 +104,7 @@ npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/source-id
 Use IDs from the `symbols` report. Repeat `--symbol` to query several targets together. The JSON lists the targets in `targetIds` and each other reachable symbol once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
 
 Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with
-source evidence, ordered from the dependent to that target. Paths can mix relationship kinds. When several paths are
+source evidence, ordered from the dependent to that target. If a hop has more than one relationship kind, its
+`parallelEdges` array contains the other edges between the same two symbols, each with its own evidence. For example,
+a JSX component binding can have both a `READS` and a `RENDERS` edge on a single hop. When several paths are
 equally short, Metalmark picks one using the sorted target IDs and graph edge order.
