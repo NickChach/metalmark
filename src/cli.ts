@@ -31,7 +31,7 @@ function projectCommand(description: string, query: (configFile: string) => unkn
 const commands = new Map<string, ProjectCommand>([
   ["inspect", projectCommand("Show the configuration and source files TypeScript loaded.", inspectTypeScriptProject)],
   ["symbols", projectCommand(
-    "List top-level functions, variables, classes, interfaces, and type aliases.",
+    "List top-level functions, variables, classes, interfaces, type aliases, enums, and enum members.",
     listTypeScriptSymbols,
   )],
   ["calls", projectCommand("Resolve direct calls between named top-level functions.", resolveTypeScriptCalls)],

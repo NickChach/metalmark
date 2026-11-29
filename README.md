@@ -31,7 +31,9 @@ The command emits JSON with the configuration files TypeScript used, the root fi
 npm run dev -- symbols --project ./tsconfig.json
 ```
 
-The JSON report lists named top-level functions, variables, classes, interfaces, and type aliases from the same local source files as `inspect`. Each variable binding has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
+The JSON report lists named top-level functions, variables, classes, interfaces, type aliases, and enums from the same local
+source files as `inspect`. Each enum member has an entry with a qualified name such as `Mode.Fast`. Each variable binding
+has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.
 
@@ -54,11 +56,16 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
-- `TYPE_DEPENDS_ON` captures explicit type references to top-level classes, interfaces, and type aliases in the selected project's
-  local files. TypeScript resolves named imports, namespace imports, re-exports, and inline `import("…").Type` references.
-  References in annotations and type arguments, including those in nested callbacks and class members, belong to the
-  enclosing top-level symbol. Class `implements` and interface `extends` targets also appear as type dependencies.
-  A destructured variable declaration attributes its references to each of its bindings.
+- `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
+  A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
+  including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured
+  variable declaration attributes its references to each of its bindings.
+- `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
+  top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
+  `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
+
+TypeScript resolves named imports, namespace imports, and re-exports for these relationships, as well as inline
+`import("…").Type` references for `TYPE_DEPENDS_ON`.
 
 Each edge points from the dependent symbol (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 
@@ -70,4 +77,6 @@ npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/source-id
 
 Use IDs from the `symbols` report. Repeat `--symbol` to query several targets together. The JSON lists the targets in `targetIds` and each other reachable symbol once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
 
-Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with source evidence, ordered from the dependent to that target. Paths can include both call and type dependencies. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
+Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with
+source evidence, ordered from the dependent to that target. Paths can mix relationship kinds. When several paths are
+equally short, Metalmark picks one using the sorted target IDs and graph edge order.
