@@ -1,8 +1,9 @@
+import assert from "node:assert/strict";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { buildDependencyGraph } from "../src/dependency-graph.ts";
+import { buildDependencyGraph, type DependencyRelationship } from "../src/dependency-graph.ts";
 import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
 
 test("builds one typed edge per dependency and preserves call sites, recursion and isolated symbols", () => {
@@ -47,14 +48,16 @@ test("builds one typed edge per dependency and preserves call sites, recursion a
   ]);
   expect(graph.outgoing.get(checkout)).toEqual(graph.edges);
   expect(graph.incoming.get(checkout)).toEqual([graph.edges[0]]);
-  expect(graph.incoming.get(price)[0]).toBe(graph.edges[1]);
+  const incomingToPrice = graph.incoming.get(price);
+  assert(incomingToPrice, `Expected incoming edges for ${price}`);
+  expect(incomingToPrice[0]).toBe(graph.edges[1]);
   expect(graph.outgoing.get(receipt)).toEqual([]);
   expect(graph.incoming.get(receipt)).toEqual([]);
 });
 
 test.each(["from", "to"])("rejects a relationship with an unknown %s node", endpoint => {
   const symbols = [{ id: "caller" }, { id: "callee" }];
-  const relationship = {
+  const relationship: DependencyRelationship = {
     from: "caller",
     kind: "CALLS",
     to: "callee",

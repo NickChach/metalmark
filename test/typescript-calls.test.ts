@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 import { resolveTypeScriptCalls } from "../src/typescript-calls.ts";
 import { listTypeScriptSymbols } from "../src/typescript-symbols.ts";
 
-function writeProject(directory, files) {
+function writeProject(directory: string, files: Record<string, string>) {
   const configPath = join(directory, "tsconfig.json");
   writeFileSync(configPath, JSON.stringify({
     compilerOptions: { module: "esnext", moduleResolution: "bundler" },
@@ -44,7 +44,9 @@ test("maps aliases, re-exports and overloads to their original function IDs at e
 
   const { calls } = resolveTypeScriptCalls(configPath);
   const callerId = "function:checkout.ts#checkout";
-  const call = (calleeId, line, column) => ({ callerId, calleeId, file: "checkout.ts", line, column });
+  const call = (calleeId: string, line: number, column: number) => ({
+    callerId, calleeId, file: "checkout.ts", line, column,
+  });
   expect(calls).toEqual([
     call("function:other.ts#calculatePrice", 4, 30),
     call("function:pricing.ts#calculatePrice", 5, 3),

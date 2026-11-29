@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { expect, test } from "vitest";
-import { buildDependencyGraph } from "../src/dependency-graph.ts";
+import { buildDependencyGraph, type DependencyRelationship } from "../src/dependency-graph.ts";
 import { findDependents } from "../src/dependency-traversal.ts";
 
 const nodes = ["price", "tax", "checkout", "invoice", "entry", "receipt", "isolated"].map(id => ({ id }));
@@ -14,7 +15,12 @@ const relationships = [
   ["entry", "checkout"],
   ["receipt", "invoice"],
   ["receipt", "tax"],
-].map(([from, to], index) => ({ from, kind: "CALLS", to, evidence: { file: "store.ts", line: index + 1, column: 3 } }));
+].map<DependencyRelationship>(([from, to], index) => ({
+  from,
+  kind: "CALLS",
+  to,
+  evidence: { file: "store.ts", line: index + 1, column: 3 },
+}));
 const { edges, incoming } = buildDependencyGraph(nodes, relationships);
 
 test("finds minimum distances and returns shortest paths in dependency direction through cycles", () => {
@@ -26,7 +32,9 @@ test("finds minimum distances and returns shortest paths in dependency direction
     ["entry", 2],
     ["receipt", 2],
   ]);
-  const { targetId, path } = dependents.find(({ id }) => id === "entry");
+  const entry = dependents.find(({ id }) => id === "entry");
+  assert(entry, "Expected entry to be a dependent");
+  const { targetId, path } = entry;
   expect(targetId).toBe("price");
   expect(path.map(({ from, to }) => [from, to])).toEqual([["entry", "checkout"], ["checkout", "price"]]);
   expect(path[0]).toBe(edges.find(({ from, to }) => from === "entry" && to === "checkout"));

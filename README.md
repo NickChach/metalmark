@@ -9,6 +9,7 @@ Use Node.js 26.13.1 with npm. If you use nvm, run `nvm use` in the repository ro
 ```sh
 npm ci
 npm run typecheck
+npm run typecheck:test
 npm test
 npm run build
 npm start -- --help

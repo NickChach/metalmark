@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -105,7 +106,9 @@ test("keeps declaration locations and gives each project's symbols distinct repo
     writeFileSync(join(directory, "src/index.ts"), source);
 
     const declarations = withTypeScriptProject(configPath, ({ project, sourceFiles: [path] }) => {
-      return collectTopLevelDeclarations(project.program.getSourceFile(path), path);
+      const sourceFile = project.program.getSourceFile(path);
+      assert(sourceFile, `Expected the compiler to load ${path}`);
+      return collectTopLevelDeclarations(sourceFile, path);
     });
 
     expect(declarations).toMatchObject([
