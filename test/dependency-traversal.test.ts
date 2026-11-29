@@ -69,7 +69,7 @@ test("combines targets and applies the inclusive depth boundary", () => {
 });
 
 test("rejects unknown targets and invalid depth limits", () => {
-  expect(() => findDependents(graph, ["price", "missing"])).toThrow("Unknown symbol ID missing");
+  expect(() => findDependents(graph, ["price", "missing"])).toThrow(/^Unknown symbol ID missing\.$/u);
   expect(() => findDependents(graph, [])).toThrow("At least one symbol ID is required");
   expect(() => findDependents(graph, ["price"], -1)).toThrow("Maximum depth");
   expect(() => findDependents(graph, ["price"], 1.5)).toThrow("Maximum depth");

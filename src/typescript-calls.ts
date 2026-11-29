@@ -7,9 +7,7 @@ import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import {
-  indexTypeScriptDeclarations, resolveIndexedDeclaration, type TypeScriptDeclarationIndex,
-} from "./typescript-declarations.ts";
+import { indexTypeScriptDeclarations, type TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
 import { withTypeScriptProject } from "./typescript-project.ts";
 
 interface ResolvedCall {
@@ -42,7 +40,7 @@ function resolveFunction(call: CallExpression, checker: Checker, index: TypeScri
     }
   }
 
-  return resolveIndexedDeclaration(index, handle)?.symbols[0];
+  return index.resolveDeclaration(handle)?.symbol;
 }
 
 function callRoots(declaration: Node): readonly Node[] {
@@ -58,7 +56,7 @@ function callRoots(declaration: Node): readonly Node[] {
 export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclarationIndex): DependencyRelationship[] {
   const calls: DependencyRelationship[] = [];
 
-  for (const { source, file, declarations } of index.files.values()) {
+  for (const { source, file, declarations } of index.sourceFiles()) {
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement);
       if (!roots.length) continue;

@@ -40,32 +40,22 @@ interface LocatedDeclaration extends TopLevelDeclaration {
   nameNode: Node;
 }
 
-interface IndexedSourceFile {
+interface SourceDeclarations {
   source: SourceFile;
   file: string;
+  declarations: Iterable<readonly [Node, readonly TopLevelSymbol[]]>;
+}
+
+interface IndexedSourceFile extends SourceDeclarations {
   declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
   variableBindings: ReadonlyMap<Node, TopLevelSymbol>;
 }
 
 export interface TypeScriptDeclarationIndex {
-  files: ReadonlyMap<SourceFile["path"], IndexedSourceFile>;
   symbols: TopLevelSymbol[];
-}
-
-export function resolveIndexedDeclaration(index: TypeScriptDeclarationIndex, handle: NodeHandle) {
-  const declarations = index.files.get(handle.path)?.declarations;
-  if (!declarations) return;
-  const node = handle.resolve();
-  if (!node) return;
-  const symbols = declarations.get(node);
-  if (symbols) return { node, symbols, declarations };
-}
-
-export function resolveIndexedVariable(index: TypeScriptDeclarationIndex, handle: NodeHandle): TopLevelSymbol | undefined {
-  const bindings = index.files.get(handle.path)?.variableBindings;
-  if (!bindings) return;
-  const node = handle.resolve();
-  return node && bindings.get(node);
+  sourceFiles(): Iterable<SourceDeclarations>;
+  resolveDeclaration(handle: NodeHandle): { symbol: TopLevelSymbol; enumOwner?: TopLevelSymbol } | undefined;
+  resolveVariable(handle: NodeHandle): TopLevelSymbol | undefined;
 }
 
 interface NamedDeclaration {
@@ -188,5 +178,31 @@ export function indexTypeScriptDeclarations(
     }
   }
 
-  return { files, symbols };
+  return {
+    symbols,
+    *sourceFiles() {
+      for (const { source, file, declarations } of files.values()) {
+        yield { source, file, declarations: declarations.entries() };
+      }
+    },
+    resolveDeclaration(handle) {
+      const declarations = files.get(handle.path)?.declarations;
+      if (!declarations) return;
+      const node = handle.resolve();
+      if (!node) return;
+      const symbol = declarations.get(node)?.[0];
+      if (!symbol) return;
+
+      const enumOwner = symbol.kind === "enum-member" && node.parent
+        ? declarations.get(node.parent)?.[0]
+        : undefined;
+      return { symbol, enumOwner };
+    },
+    resolveVariable(handle) {
+      const bindings = files.get(handle.path)?.variableBindings;
+      if (!bindings) return;
+      const node = handle.resolve();
+      return node && bindings.get(node);
+    },
+  };
 }

@@ -3,39 +3,38 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFileSystemWithLib } from "typescript/fs";
-import { API } from "typescript/sync";
 import { expect, test } from "vitest";
 import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship } from "../src/dependency-graph.ts";
 import { findDependents } from "../src/dependency-traversal.ts";
 import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/typescript-graph.ts";
+import { withTypeScriptProject } from "../src/typescript-project.ts";
 
 test("builds a detached graph from an in-memory configured project", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-memory-graph-"));
   const configPath = join(fixture.path, "tsconfig.json");
   const sourcePath = join(fixture.path, "entry.ts");
 
-  let graph: ReturnType<typeof collectTypeScriptGraph>;
-  {
-    using api = new API({ runExternalCode: false });
-    using snapshot = api.createSnapshot({
-      fileSystem: createFileSystemWithLib([
-        [configPath, JSON.stringify({ files: ["entry.ts"] })],
-        [sourcePath, [
-          "interface Quote { cents: number }",
-          "function price(): Quote { return { cents: 5 }; }",
-          "function checkout() { return price(); }",
-        ].join("\n")],
-      ]),
-      openProjects: [configPath],
-      ensurePrograms: true,
-    });
-    const project = snapshot.getConfiguredProject(configPath);
-    assert(project, "Expected the compiler to open the in-memory config");
-    graph = collectTypeScriptGraph({ configPath, project, sourceFiles: [sourcePath] });
-  }
+  const fileSystem = createFileSystemWithLib([
+    [configPath, JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+      files: ["entry.ts"],
+    })],
+    [join(fixture.path, "quote.ts"), "export interface Quote { cents: number }"],
+    [sourcePath, [
+      'import type { Quote } from "./quote";',
+      "function price(): Quote { return { cents: 5 }; }",
+      "function checkout() { return price(); }",
+    ].join("\n")],
+  ]);
+  const graph = withTypeScriptProject(configPath, collectTypeScriptGraph, fileSystem);
 
   expect(graph.configPath).toBe(configPath);
-  const quote = "interface:entry.ts#Quote";
+  const quote = "interface:quote.ts#Quote";
+  expect(graph.nodes.map(({ id }) => id)).toEqual([
+    "function:entry.ts#checkout",
+    "function:entry.ts#price",
+    quote,
+  ]);
   expect(findDependents(graph, [quote]).dependents.map(({ id, path }) => ({
     id,
     kinds: path.map(({ kind }) => kind),

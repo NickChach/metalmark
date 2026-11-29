@@ -6,9 +6,7 @@ import type { Checker, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { resolveAlias } from "./typescript-bindings.ts";
-import {
-  resolveIndexedDeclaration, resolveIndexedVariable, type TopLevelSymbol, type TypeScriptDeclarationIndex,
-} from "./typescript-declarations.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
 
 type TypeRelationshipKind = "EXTENDS" | "IMPLEMENTS" | "TYPE_DEPENDS_ON";
 type VariableTargets = "include" | "only";
@@ -43,13 +41,13 @@ function* resolveTypeTargets(
 
   for (const handle of target.declarations) {
     if (variableTargets) {
-      const variable = resolveIndexedVariable(index, handle);
+      const variable = index.resolveVariable(handle);
       if (variable) yield variable;
       if (variable || variableTargets === "only") continue;
     }
-    const declaration = resolveIndexedDeclaration(index, handle);
+    const declaration = index.resolveDeclaration(handle);
     if (!declaration) continue;
-    const { node, symbols: [symbol], declarations } = declaration;
+    const { symbol, enumOwner } = declaration;
     switch (symbol.kind) {
       case "class":
       case "enum":
@@ -59,7 +57,7 @@ function* resolveTypeTargets(
         break;
       case "enum-member":
         yield symbol;
-        if (node.parent) yield* declarations.get(node.parent) ?? [];
+        if (enumOwner) yield enumOwner;
         break;
     }
   }
@@ -71,7 +69,7 @@ export function collectTypeScriptTypeRelationships(
 ): DependencyRelationship[] {
   const relationships: DependencyRelationship[] = [];
 
-  for (const { source, file, declarations } of index.files.values()) {
+  for (const { source, file, declarations } of index.sourceFiles()) {
     const references: TypeReference[] = [];
 
     for (const [node, symbols] of declarations) {

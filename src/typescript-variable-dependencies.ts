@@ -9,7 +9,7 @@ import { type Checker, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { isExpressionWrapper, staticMemberAccess, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import { resolveIndexedVariable, type TopLevelSymbol, type TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
 
 interface VariableReference {
   name: Node;
@@ -52,7 +52,7 @@ export function collectTypeScriptVariableRelationships(
   index: TypeScriptDeclarationIndex,
 ): DependencyRelationship[] {
   const relationships: DependencyRelationship[] = [];
-  for (const { source, file, declarations } of index.files.values()) {
+  for (const { source, file, declarations } of index.sourceFiles()) {
     const references: VariableReference[] = [];
     for (const [root, owners] of declarations) {
       if (owners[0].kind === "enum-member" || isInterfaceDeclaration(root) || isTypeAliasDeclaration(root)) continue;
@@ -84,7 +84,7 @@ export function collectTypeScriptVariableRelationships(
 
       const ids = new Set<string>();
       for (const handle of target.declarations) {
-        const variable = resolveIndexedVariable(index, handle);
+        const variable = index.resolveVariable(handle);
         if (variable) ids.add(variable.id);
       }
       if (!ids.size || (receiver && !isNamespaceReference(receiver, checker))) continue;

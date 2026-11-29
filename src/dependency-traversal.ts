@@ -7,6 +7,16 @@ interface ReachedDependent {
   edge: DependencyEdge;
 }
 
+export class UnknownSymbolIdError extends Error {
+  readonly id: string;
+
+  constructor(id: string) {
+    super(`Unknown symbol ID ${id}.`);
+    this.name = "UnknownSymbolIdError";
+    this.id = id;
+  }
+}
+
 export function findDependents(
   { incoming }: Pick<DependencyGraph<unknown>, "incoming">,
   requestedIds: readonly string[],
@@ -19,7 +29,7 @@ export function findDependents(
 
   const targetIds = [...new Set(requestedIds)].sort();
   for (const id of targetIds) {
-    if (!incoming.has(id)) throw new Error(`Unknown symbol ID ${id}. Use the symbols command to list IDs.`);
+    if (!incoming.has(id)) throw new UnknownSymbolIdError(id);
   }
 
   const reached = new Map<string, ReachedDependent>();

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { parseArgs } from "node:util";
-import { findDependents } from "./dependency-traversal.ts";
+import { findDependents, UnknownSymbolIdError } from "./dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "./typescript-calls.ts";
 import { buildTypeScriptGraph } from "./typescript-graph.ts";
 import { inspectTypeScriptProject } from "./typescript-project.ts";
@@ -90,6 +90,10 @@ try {
     console.log(JSON.stringify(entry.run(command, args), null, 2));
   }
 } catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+  if (error instanceof UnknownSymbolIdError) {
+    console.error(`${error.message} Use the symbols command to list IDs.`);
+  } else {
+    console.error(error instanceof Error ? error.message : error);
+  }
   process.exitCode = 1;
 }

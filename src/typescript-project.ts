@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { API, formatDiagnostics, type Project } from "typescript/sync";
+import { API, formatDiagnostics, type CreateSnapshotParams, type Project } from "typescript/sync";
 import { relativeSourcePath } from "./source-identity.ts";
 
 interface ProjectInspection {
@@ -22,11 +22,12 @@ type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T :
 export function withTypeScriptProject<T>(
   configFile: string,
   query: (context: TypeScriptProjectContext) => T & SynchronousResult<T>,
+  fileSystem?: CreateSnapshotParams["fileSystem"],
 ): T {
   const configPath = resolve(configFile);
 
   using api = new API({ runExternalCode: false });
-  using snapshot = api.createSnapshot({ openProjects: [configPath], ensurePrograms: true });
+  using snapshot = api.createSnapshot({ openProjects: [configPath], ensurePrograms: true, fileSystem });
   const project = snapshot.getConfiguredProject(configPath);
   if (!project) {
     throw new Error(`TypeScript could not open the project configuration at ${configPath}`);
