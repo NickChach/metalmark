@@ -4,29 +4,47 @@ import { parseArgs } from "node:util";
 import { inspectTypeScriptProject } from "./typescript-project.ts";
 import { listTypeScriptSymbols } from "./typescript-symbols.ts";
 
-const usage = `Usage:
-  metalmark inspect --project <tsconfig.json>
-  metalmark symbols --project <tsconfig.json>
-  metalmark --help
+interface ProjectCommand {
+  description: string;
+  query: (configFile: string) => unknown;
+}
 
-inspect  Show the configuration and source files TypeScript loaded.
-symbols  List top-level functions, variables, classes, interfaces, and type aliases.`;
+const commands = new Map<string, ProjectCommand>([
+  ["inspect", {
+    description: "Show the configuration and source files TypeScript loaded.",
+    query: inspectTypeScriptProject,
+  }],
+  ["symbols", {
+    description: "List top-level functions, variables, classes, interfaces, and type aliases.",
+    query: listTypeScriptSymbols,
+  }],
+]);
+
+const usage = [
+  "Usage:",
+  ...Array.from(commands.keys(), name => `  metalmark ${name} --project <tsconfig.json>`),
+  "  metalmark --help",
+  "",
+  ...Array.from(commands, ([name, { description }]) => `${name}  ${description}`),
+].join("\n");
 
 const [command, ...args] = process.argv.slice(2);
 
 try {
   if (command === undefined || (args.length === 0 && ["-h", "--help"].includes(command))) {
     console.log(usage);
-  } else if (command === "inspect" || command === "symbols") {
+  } else {
+    const entry = commands.get(command);
+    if (!entry) {
+      throw new Error(`Unexpected command: ${command}\n\n${usage}`);
+    }
+
     const { values } = parseArgs({ args, options: { project: { type: "string" } } });
     if (!values.project) {
       throw new Error(`The ${command} command requires --project <tsconfig.json>.`);
     }
 
-    const query = command === "inspect" ? inspectTypeScriptProject : listTypeScriptSymbols;
-    console.log(JSON.stringify(query(values.project), null, 2));
-  } else {
-    throw new Error(`Unexpected command: ${command}\n\n${usage}`);
+    console.log(JSON.stringify(entry.query(values.project), null, 2));
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

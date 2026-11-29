@@ -1,5 +1,6 @@
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, resolve } from "node:path";
 import { API, formatDiagnostics, type Project } from "typescript/sync";
+import { relativeSourcePath } from "./source-identity.ts";
 
 interface ProjectInspection {
   configPath: string;
@@ -12,17 +13,17 @@ interface ProjectInspection {
 interface TypeScriptProjectContext {
   configPath: string;
   project: Project;
-  sourceFiles: string[];
-  relativePath: (path: string) => string;
+  sourceFiles: readonly string[];
 }
 
+type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T : never;
+
+/** Return data detached from the compiler snapshot, which is disposed when the query returns. */
 export function withTypeScriptProject<T>(
   configFile: string,
-  query: (context: TypeScriptProjectContext) => T,
+  query: (context: TypeScriptProjectContext) => T & SynchronousResult<T>,
 ): T {
   const configPath = resolve(configFile);
-  const projectDirectory = dirname(configPath);
-  const relativePath = (path: string) => relative(projectDirectory, path).split(sep).join("/") || ".";
 
   using api = new API({ runExternalCode: false });
   using snapshot = api.createSnapshot({ openProjects: [configPath], ensurePrograms: true });
@@ -42,13 +43,14 @@ export function withTypeScriptProject<T>(
     return !metadata?.isDefaultLibrary && !metadata?.isFromExternalLibrary;
   });
 
-  return query({ configPath, project, sourceFiles, relativePath });
+  return query({ configPath, project, sourceFiles });
 }
 
 export function inspectTypeScriptProject(configFile: string): ProjectInspection {
-  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles, relativePath }) => {
+  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles }) => {
     const { program, parsedCommandLine } = project;
-    const relativePaths = (paths: readonly string[]) => paths.map(relativePath).sort();
+    const projectDirectory = dirname(configPath);
+    const relativePaths = (paths: readonly string[]) => paths.map(path => relativeSourcePath(projectDirectory, path)).sort();
 
     return {
       configPath,

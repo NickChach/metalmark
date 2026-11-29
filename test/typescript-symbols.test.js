@@ -1,7 +1,10 @@
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
+import { getSymbolIdentity } from "../src/source-identity.ts";
+import { collectTopLevelDeclarations } from "../src/typescript-declarations.ts";
+import { withTypeScriptProject } from "../src/typescript-project.ts";
 import { listTypeScriptSymbols } from "../src/typescript-symbols.ts";
 
 test("function IDs distinguish modules and survive declaration line shifts", () => {
@@ -83,4 +86,43 @@ test("extracts named top-level declarations and individual destructured bindings
     { id: "variable:catalog.ts#other", line: 7 },
     { id: "class:catalog.ts#Catalog", name: "Catalog", kind: "class", line: 8, column: 14 },
   ]);
+});
+
+test("keeps declaration locations and gives each project's symbols distinct repository IDs", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  const source = [
+    "export function run(id: string): string;",
+    "export function run(id: string) { return id; }",
+    "export interface Entry { id: string }",
+    "export interface Entry { label?: string }",
+  ].join("\n");
+
+  for (const project of ["api", "web"]) {
+    const directory = join(fixture.path, project);
+    const configPath = join(directory, "tsconfig.json");
+    mkdirSync(join(directory, "src"), { recursive: true });
+    writeFileSync(configPath, '{ "files": ["src/index.ts"] }');
+    writeFileSync(join(directory, "src/index.ts"), source);
+
+    const declarations = withTypeScriptProject(configPath, ({ project, sourceFiles: [path] }) => {
+      return collectTopLevelDeclarations(project.program.getSourceFile(path), path);
+    });
+
+    expect(declarations).toMatchObject([
+      { name: "run", line: 1, hasImplementation: false },
+      { name: "run", line: 2, hasImplementation: true },
+      { name: "Entry", line: 3 },
+      { name: "Entry", line: 4 },
+    ]);
+    expect(declarations.map(declaration => getSymbolIdentity(fixture.path, declaration).id)).toEqual([
+      `function:${project}/src/index.ts#run`,
+      `function:${project}/src/index.ts#run`,
+      `interface:${project}/src/index.ts#Entry`,
+      `interface:${project}/src/index.ts#Entry`,
+    ]);
+    expect(listTypeScriptSymbols(configPath).symbols).toMatchObject([
+      { id: "function:src/index.ts#run", line: 2 },
+      { id: "interface:src/index.ts#Entry", line: 3 },
+    ]);
+  }
 });
