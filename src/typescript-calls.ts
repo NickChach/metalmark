@@ -1,9 +1,9 @@
-import { NodeFlags, SyntaxKind, type CallExpression, type Expression, type Node } from "typescript/ast";
+import { SyntaxKind, type CallExpression, type Expression, type Node } from "typescript/ast";
 import {
   isArrowFunction, isCallExpression, isClassLikeDeclaration, isComputedPropertyName, isDecorator,
   isElementAccessExpression, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
   isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNumericLiteral, isPropertyAccessExpression,
-  isStringLiteralLikeNode, isTypeNode, isVariableDeclaration, isVariableDeclarationList,
+  isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
@@ -120,36 +120,6 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
     }
   }
   return calls;
-}
-
-export function collectTypeScriptFunctionAliases(checker: Checker, index: TypeScriptDeclarationIndex): DependencyRelationship[] {
-  const references: DependencyRelationship[] = [];
-  for (const { source, file, declarations } of index.sourceFiles()) {
-    for (const [node, [alias]] of declarations) {
-      if (!isVariableDeclaration(node) || !node.initializer || !isIdentifier(node.name)) continue;
-      if (!node.parent || !isVariableDeclarationList(node.parent)
-        || (node.parent.flags & NodeFlags.BlockScoped) !== NodeFlags.Const) continue;
-
-      const initializer = unwrapExpression(node.initializer);
-      const { target, receiver } = resolveNamedBinding(initializer, checker) ?? {};
-      if (!target || (receiver && !isNamespaceReference(receiver, checker))) continue;
-
-      const targets = new Set<string>();
-      for (const handle of target.declarations) {
-        if (!isFunctionDeclaration.Handle(handle)) continue;
-        const target = index.resolveDeclaration(handle)?.symbol;
-        if (target) targets.add(target.id);
-      }
-      if (!targets.size) continue;
-
-      const { line, character } = source.getLineAndCharacterOfPosition(initializer.getStart(source));
-      const evidence = { file, line: line + 1, column: character + 1 };
-      for (const to of targets) {
-        references.push({ from: alias.id, kind: "REFERENCES", to, evidence });
-      }
-    }
-  }
-  return references;
 }
 
 export function resolveTypeScriptCalls(configFile: string) {

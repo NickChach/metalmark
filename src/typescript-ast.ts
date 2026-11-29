@@ -1,7 +1,7 @@
 import type { Expression, Node } from "typescript/ast";
 import {
-  isAsExpression, isElementAccessExpression, isExpressionWithTypeArguments, isIdentifier, isNonNullExpression,
-  isParenthesizedExpression, isPropertyAccessExpression, isSatisfiesExpression, isStringLiteralLikeNode,
+  isAsExpression, isElementAccessExpression, isExpressionWithTypeArguments, isIdentifier, isNonNullExpression, isNumericLiteral,
+  isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression, isStringLiteralLikeNode,
   isTypeAssertion,
 } from "typescript/ast/is";
 
@@ -18,10 +18,11 @@ export function unwrapExpression(expression: Expression): Expression {
 }
 
 export function staticMemberAccess(expression: Expression) {
-  if (isPropertyAccessExpression(expression) && isIdentifier(expression.name)) {
+  if (isPropertyAccessExpression(expression) && (isIdentifier(expression.name) || isPrivateIdentifier(expression.name))) {
     return { receiver: expression.expression, name: expression.name };
   }
-  if (isElementAccessExpression(expression) && isStringLiteralLikeNode(expression.argumentExpression)) {
+  if (isElementAccessExpression(expression)
+    && (isStringLiteralLikeNode(expression.argumentExpression) || isNumericLiteral(expression.argumentExpression))) {
     return { receiver: expression.expression, name: expression.argumentExpression };
   }
 }

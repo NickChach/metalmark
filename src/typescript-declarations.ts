@@ -1,5 +1,5 @@
 import { dirname } from "node:path";
-import { SyntaxKind, type BindingName, type EnumMember, type Identifier, type MethodDeclaration, type Node, type SourceFile } from "typescript/ast";
+import { SyntaxKind, type BindingName, type EnumMember, type Identifier, type PropertyName, type Node, type SourceFile } from "typescript/ast";
 import {
   isClassDeclaration,
   isComputedPropertyName,
@@ -9,15 +9,23 @@ import {
   isInterfaceDeclaration,
   isMethodDeclaration,
   isNumericLiteral,
+  isObjectLiteralExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isPropertySignatureDeclaration,
+  isShorthandPropertyAssignment,
+  isTypeLiteralNode,
+  isVariableDeclaration,
   isStringLiteralLikeNode,
   isTypeAliasDeclaration,
   isVariableStatement,
 } from "typescript/ast/is";
 import type { NodeHandle } from "typescript/sync";
+import { unwrapExpression } from "./typescript-ast.ts";
 import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
 import type { TypeScriptProjectContext } from "./typescript-project.ts";
 
-type SymbolKind = "function" | "variable" | "class" | "method" | "enum" | "enum-member" | "interface" | "type-alias";
+type SymbolKind = "function" | "variable" | "class" | "method" | "property" | "enum" | "enum-member" | "interface" | "type-alias";
 
 export interface TopLevelDeclaration {
   kind: SymbolKind;
@@ -87,12 +95,10 @@ function enumMemberSymbolName(enumName: string, member: EnumMember): string | un
   if (isStringLiteralLikeNode(name)) return `${enumName}.${name.text}`;
 }
 
-function classMethodName(className: string, member: MethodDeclaration): string | undefined {
-  const name = isComputedPropertyName(member.name) ? member.name.expression : member.name;
-  if (isComputedPropertyName(member.name) && !isStringLiteralLikeNode(name) && !isNumericLiteral(name)) return;
-  if (!("text" in name)) return;
-  const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
-  return `${className}${separator}${name.text}`;
+function memberName(owner: string, separator: "." | "#", property: PropertyName): string | undefined {
+  const name = isComputedPropertyName(property) ? property.expression : property;
+  if (isComputedPropertyName(property) && !isStringLiteralLikeNode(name) && !isNumericLiteral(name)) return;
+  if ("text" in name) return `${owner}${separator}${name.text}`;
 }
 
 function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
@@ -137,9 +143,29 @@ function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<Lo
     }
     if (isClassDeclaration(node) && node.name) {
       for (const member of node.members) {
-        if (!isMethodDeclaration(member)) continue;
-        const name = classMethodName(node.name.text, member);
-        if (name !== undefined) yield describe("method", name, member, member.name, member.body !== undefined);
+        if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
+        const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
+        const name = memberName(node.name.text, separator, member.name);
+        if (name === undefined) continue;
+        const method = isMethodDeclaration(member);
+        yield describe(method ? "method" : "property", name, member, member.name, method && !!member.body);
+      }
+    } else if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) {
+      const body = isInterfaceDeclaration(node) ? node : node.type;
+      if (!isInterfaceDeclaration(body) && !isTypeLiteralNode(body)) continue;
+      const members = body.members;
+      for (const member of members) {
+        if (!isPropertySignatureDeclaration(member)) continue;
+        const name = memberName(node.name.text, "#", member.name);
+        if (name !== undefined) yield describe("property", name, member, member.name);
+      }
+    } else if (isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer) {
+      const initializer = unwrapExpression(node.initializer);
+      if (!isObjectLiteralExpression(initializer)) continue;
+      for (const member of initializer.properties) {
+        if (!isPropertyAssignment(member) && !isShorthandPropertyAssignment(member)) continue;
+        const name = memberName(node.name.text, ".", member.name);
+        if (name !== undefined) yield describe("property", name, member, member.name);
       }
     } else if (isEnumDeclaration(node)) {
       for (const member of node.members) {

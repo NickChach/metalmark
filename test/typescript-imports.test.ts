@@ -89,3 +89,37 @@ test("tracks package subpaths, local files, and import evidence through file-lev
     { id: "file:parent.ts", distance: 2, kinds: ["IMPORTS", "IMPORTS"] },
   ]);
 });
+
+test("resolves literal dynamic imports and CommonJS loads in the project snapshot", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-runtime-imports-"));
+  const files = {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "nodenext", allowJs: true, paths: { "@app/*": ["./lib/*"] } },
+      files: ["entry.cts", "entry-js.cjs", "esm.mts"],
+    }),
+    "entry.cts": [
+      'function dynamic() { return import("./lib/module.js"); }',
+      'const local = require("@app/module");',
+      'function shadow(require: Function) { return require("./wrong"); }',
+      'const key = "./computed"; import(key); require(key);',
+      'type Shape = typeof import("./type-only");',
+      'require("@vendor/pkg/feature");',
+    ].join("\n"),
+    "entry-js.cjs": 'require("./lib/module");',
+    "esm.mts": 'require("./wrong");',
+    "lib/module.ts": "export const value = 1;",
+    "node_modules/@vendor/pkg/package.json": '{"name":"@vendor/pkg","exports":{"./feature":{"require":"./feature.cjs"}}}',
+    "node_modules/@vendor/pkg/feature.d.cts": "export declare const id: number;",
+  };
+  const fileSystem = createFileSystemWithLib(Object.entries(files).map(([name, source]) => [join(fixture.path, name), source]));
+  const graph = withTypeScriptProject(join(fixture.path, "tsconfig.json"), collectTypeScriptGraph, fileSystem);
+  const target = "file:lib/module.ts";
+  expect(graph.edges.filter(({ kind }) => kind === "IMPORTS").map(({ from, to, evidence }) => [
+    from, to, evidence.map(({ line, import: detail }) => [line, detail?.kind, detail?.resolution]),
+  ])).toEqual([
+    ["file:entry-js.cjs", target, [[1, "require", "typescript"]]],
+    ["file:entry.cts", target, [[1, "dynamic", "typescript"], [2, "require", "typescript"]]],
+    ["file:entry.cts", "package:@vendor/pkg", [[6, "require", "typescript"]]],
+  ]);
+  expect(findDependents(graph, [target]).dependents.map(({ id }) => id)).toEqual(["file:entry-js.cjs", "file:entry.cts"]);
+});

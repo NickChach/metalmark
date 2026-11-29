@@ -96,6 +96,8 @@ test("extracts named top-level declarations and individual destructured bindings
 
   expect(listTypeScriptSymbols(configPath).symbols).toMatchObject([
     { id: "interface:catalog.ts#Entry", name: "Entry", kind: "interface", line: 1, column: 18 },
+    { id: "property:catalog.ts#Entry%23title", name: "Entry#title", line: 1, column: 26 },
+    { id: "property:catalog.ts#Entry%23description", name: "Entry#description", line: 2, column: 26 },
     { id: "type-alias:catalog.ts#Search", name: "Search", kind: "type-alias", line: 3, column: 13 },
     { id: "variable:catalog.ts#Search", name: "Search", kind: "variable", line: 4, column: 14 },
     { id: "variable:catalog.ts#query", line: 5, column: 5 },
@@ -136,17 +138,23 @@ test("keeps declaration locations and gives each project's symbols distinct repo
       { name: "run", line: 1, hasImplementation: false },
       { name: "run", line: 2, hasImplementation: true },
       { name: "Entry", line: 3 },
+      { name: "Entry#id", line: 3 },
       { name: "Entry", line: 4 },
+      { name: "Entry#label", line: 4 },
     ]);
     expect(declarations.map(declaration => getSymbolIdentity(fixture.path, declaration).id)).toEqual([
       `function:${project}/src/index.ts#run`,
       `function:${project}/src/index.ts#run`,
       `interface:${project}/src/index.ts#Entry`,
+      `property:${project}/src/index.ts#Entry%23id`,
       `interface:${project}/src/index.ts#Entry`,
+      `property:${project}/src/index.ts#Entry%23label`,
     ]);
     expect(listTypeScriptSymbols(configPath).symbols).toMatchObject([
       { id: "function:src/index.ts#run", line: 2 },
       { id: "interface:src/index.ts#Entry", line: 3 },
+      { id: "property:src/index.ts#Entry%23id", line: 3 },
+      { id: "property:src/index.ts#Entry%23label", line: 4 },
     ]);
   }
 });

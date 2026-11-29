@@ -90,7 +90,50 @@ test("distinguishes reads, writes, and assignments to properties of a variable",
     ["READS", "variable:entry.ts#counter", [6, 7, 10, 11]],
     ["READS", "variable:entry.ts#fallback", [5, 8]],
     ["READS", "variable:entry.ts#state", [10]],
+    ["WRITES", "property:entry.ts#state.value", [10]],
     ["WRITES", "variable:entry.ts#alternate", [8, 9]],
     ["WRITES", "variable:entry.ts#counter", [5, 6, 7, 8, 9, 10]],
   ]);
+});
+
+test("traces writes and reads through different receivers to one declared property", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-property-impact-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "files": ["cart.ts"] }');
+  writeFileSync(join(fixture.path, "cart.ts"), [
+    "interface Cart { total: number }",
+    "type Invoice = { total: number };",
+    "declare const cart: Cart;",
+    "function set() { cart.total = 10; }",
+    'function add(other: Cart) { other["total"] += 1; }',
+    "function get(other: Cart) { return other.total; }",
+    "function unrelated(other: Invoice) { other.total = 0; }",
+    "function ambiguous(item: Invoice | Cart) { item.total = 0; }",
+    "function computed(other: Cart, key: keyof Cart) { other[key] = 0; }",
+    "class Box { total = 0; static total = 0; }",
+    "function clear(box: Box) { box.total = Box.total; }",
+    "const slots = { 0: 1 };",
+    "function first() { return slots[0]; }",
+    "class Counter { #count = 0; add() { this.#count++; } }",
+  ].join("\n"));
+  const graph = buildTypeScriptGraph(configPath);
+  const total = "property:cart.ts#Cart%23total";
+  expect(graph.incoming.get(total)?.map(({ kind, from, evidence }) => [kind, from, evidence[0].line])).toEqual([
+    ["READS", "function:cart.ts#add", 5],
+    ["WRITES", "function:cart.ts#add", 5],
+    ["READS", "function:cart.ts#get", 6],
+    ["WRITES", "function:cart.ts#set", 4],
+  ]);
+  expect(findDependents(graph, [total], undefined, { edgeKinds: new Set(["WRITES"]) }).dependents.map(({ id }) => id))
+    .toEqual(["function:cart.ts#add", "function:cart.ts#set"]);
+  expect(graph.incoming.get("variable:cart.ts#cart")?.map(({ kind }) => kind)).toEqual(["READS"]);
+  expect(graph.outgoing.get("function:cart.ts#clear")?.map(({ kind, to }) => [kind, to])).toEqual([
+    ["READS", "property:cart.ts#Box.total"],
+    ["TYPE_DEPENDS_ON", "class:cart.ts#Box"],
+    ["WRITES", "property:cart.ts#Box%23total"],
+  ]);
+  expect(graph.incoming.get("property:cart.ts#slots.0")?.map(({ from, kind }) => [from, kind]))
+    .toEqual([["function:cart.ts#first", "READS"]]);
+  expect(graph.incoming.get("property:cart.ts#Counter%23%23count")?.map(({ kind }) => kind))
+    .toEqual(["READS", "WRITES"]);
 });

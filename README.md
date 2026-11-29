@@ -35,7 +35,11 @@ npm run dev -- symbols --project ./tsconfig.json
 The JSON report lists named top-level functions, variables, classes, interfaces, type aliases, and enums from the same local
 source files as `inspect`. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
 top-level classes have their own entries. For example, `Service#run` is an instance method and `Service.run` is static.
-Method names can be identifiers, private names, or string or numeric literals, including computed literal names. Each variable binding
+Method names can be identifiers, private names, or string or numeric literals, including computed literal names.
+Property nodes cover named class fields, interface properties, properties of named object type aliases, and
+properties declared in an object literal assigned to a top-level variable. Instance and type properties
+use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
+`state.total`. Each variable binding
 has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
@@ -71,24 +75,28 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
-- `IMPORTS` links files to local files and external packages through static ES imports and re-exports. Each location
-  records the module specifier and whether the statement is `runtime`, `type-only`, or `side-effect` in its `import`
-  evidence. The classification describes the source syntax. Imports with both value and type bindings count as
+- `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal
+  `import()` expressions, and literal calls to the CommonJS `require()` loader. Import evidence records the
+  specifier and its kind, which can be `runtime`, `type-only`, `side-effect`, `dynamic`, or `require`. The classification describes the source syntax. Imports with both value and type bindings count as
   runtime. Package subpaths such as `next/font/google`
   group under the package node `package:next`. TypeScript resolves local aliases to file nodes such as
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
-  Package nodes cover resolved external imports. Dynamic imports and CommonJS loads are outside this scope.
-- `REFERENCES` links a simple top-level `const` alias such as `const price = calculatePrice` to the named local function
-  in its initializer. This lets `impact` follow calls through the alias to the function.
+  Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
+- `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value.
+  This includes initializers, assignments, arguments, returns, and object properties. Imported names resolve to
+  their declarations. At file scope, standalone expressions can produce a reference from the file node.
+  Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
   use the project's `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level
   symbol. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic
   tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
   points to the start of each opening or self-closing tag name.
-- `READS` and `WRITES` link a top-level symbol to local top-level variable bindings it uses. A direct assignment
-  writes the binding. Compound assignments and increments both read and write it. Assigning to a property of an
-  object reads the variable that holds the object.
+- `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. For
+  `cart.total = 10`, the access reads the `cart` binding and writes the `total` property. Compound assignments
+  and increments both read and write their target. Two accesses that TypeScript resolves to the same
+  property declaration share one graph node. A property target requires a static key and an unambiguous
+  declaration in the selected project.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
   including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured

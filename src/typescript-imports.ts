@@ -1,11 +1,15 @@
 import { dirname, resolve } from "node:path";
-import { SyntaxKind, type ExportDeclaration, type ImportDeclaration } from "typescript/ast";
 import {
-  isExportDeclaration, isImportDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
+  SyntaxKind, type ExportDeclaration, type Identifier, type ImportDeclaration, type SourceFile, type StringLiteralLikeNode,
+} from "typescript/ast";
+import {
+  isCallExpression, isExportDeclaration, isIdentifier, isImportDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
-import type { Program } from "typescript/sync";
+import { ModuleKind, type Checker, type Program } from "typescript/sync";
 import type { DependencyRelationship, ImportEvidence } from "./dependency-graph.ts";
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "./source-identity.ts";
+import { unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import type { TypeScriptProjectContext } from "./typescript-project.ts";
 import type { TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
 
 interface PackageNode {
@@ -34,17 +38,52 @@ function importKind(statement: ImportDeclaration | ExportDeclaration): ImportEvi
     ? "type-only" : "runtime";
 }
 
-export function collectTypeScriptImports(program: Program, index: TypeScriptDeclarationIndex, projectDirectory: string) {
+function isCommonJsRequire(name: Identifier, source: SourceFile, checker: Checker, program: Program): boolean {
+  const format = program.getSourceFileMetadata(source.fileName)?.impliedNodeFormat;
+  if (format === ModuleKind.ESNext || /\.m[jt]s$/iu.test(source.fileName)) return false;
+
+  const declarations = checker.getSymbolAtLocation(name)?.declarations;
+  if (declarations?.length) {
+    return declarations.every(handle => /(?:^|[/\\])@types[/\\]node[/\\]/u.test(handle.path));
+  }
+  return format === ModuleKind.CommonJS || /\.c[jt]s$/iu.test(source.fileName);
+}
+
+function importSites(source: SourceFile, { project: { checker, program } }: TypeScriptProjectContext) {
+  const sites: { specifierNode: StringLiteralLikeNode; kind: ImportEvidence["kind"] }[] = [];
+  walkTypeScriptNodes(source.statements, node => {
+    if (isImportDeclaration(node) || isExportDeclaration(node)) {
+      const specifierNode = node.moduleSpecifier;
+      if (specifierNode && isStringLiteralLikeNode(specifierNode)) sites.push({ specifierNode, kind: importKind(node) });
+      return [];
+    }
+    if (!isCallExpression(node)) return;
+    const [specifierNode] = node.arguments;
+    if (!specifierNode || !isStringLiteralLikeNode(specifierNode)) return;
+    const callee = unwrapExpression(node.expression);
+    if (callee.kind === SyntaxKind.ImportKeyword) {
+      sites.push({ specifierNode, kind: "dynamic" });
+    } else if (node.arguments.length === 1 && isIdentifier(callee) && callee.text === "require"
+      && isCommonJsRequire(callee, source, checker, program)) {
+      sites.push({ specifierNode, kind: "require" });
+    }
+  });
+  return sites;
+}
+
+export function collectTypeScriptImports(context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex) {
+  const projectDirectory = dirname(context.configPath);
+  const { program } = context.project;
   const nodes = new Map<string, FileNode | PackageNode>();
   const relationships: DependencyRelationship[] = [];
   for (const { source, file } of index.sourceFiles()) {
     const importer = fileNode(file);
-    for (const statement of source.statements) {
-      if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) continue;
-      const specifierNode = statement.moduleSpecifier;
-      if (!specifierNode || !isStringLiteralLikeNode(specifierNode)) continue;
+    for (const { specifierNode, kind } of importSites(source, context)) {
       const specifier = specifierNode.text;
-      const resolved = program.getResolvedModuleFromModuleSpecifier(specifierNode);
+      const resolved = kind === "require"
+        ? program.getResolvedModule(source.fileName, specifier, ModuleKind.CommonJS)
+          ?? context.resolveRequire(specifier, dirname(source.fileName))
+        : program.getResolvedModuleFromModuleSpecifier(specifierNode);
       let target: FileNode | PackageNode;
       let resolution: ImportEvidence["resolution"] = "typescript";
       if (resolved?.isExternalLibraryImport) {
@@ -70,7 +109,7 @@ export function collectTypeScriptImports(program: Program, index: TypeScriptDecl
         to: target.id,
         evidence: {
           file, line: line + 1, column: character + 1,
-          import: { specifier, kind: importKind(statement), resolution },
+          import: { specifier, kind, resolution },
         },
       });
     }

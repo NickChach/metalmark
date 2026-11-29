@@ -1,5 +1,7 @@
 import { dirname, resolve } from "node:path";
-import { API, formatDiagnostics, type CreateSnapshotParams, type Project } from "typescript/sync";
+import {
+  API, ModuleKind, formatDiagnostics, type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule,
+} from "typescript/sync";
 import { relativeSourcePath } from "./source-identity.ts";
 
 interface ProjectInspection {
@@ -14,6 +16,7 @@ export interface TypeScriptProjectContext {
   configPath: string;
   project: Project;
   sourceFiles: readonly string[];
+  resolveRequire(specifier: string, containingDirectory: string): ResolvedModule | undefined;
 }
 
 type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T : never;
@@ -51,7 +54,16 @@ export function withTypeScriptProject<T>(
     return !metadata?.isDefaultLibrary && !metadata?.isFromExternalLibrary;
   });
 
-  return query({ configPath, project, sourceFiles });
+  using resources = new DisposableStack();
+  let resolver: ModuleResolver | undefined;
+  return query({
+    configPath, project, sourceFiles,
+    resolveRequire(specifier, containingDirectory) {
+      // The program may not have cached resolutions for require calls in TypeScript files.
+      resolver ??= resources.use(api.createModuleResolver(program.getCompilerOptions()));
+      return resolver.resolveModuleName(specifier, containingDirectory, ModuleKind.CommonJS, { snapshot }).resolvedModule;
+    },
+  });
 }
 
 export function inspectTypeScriptProject(configFile: string): ProjectInspection {

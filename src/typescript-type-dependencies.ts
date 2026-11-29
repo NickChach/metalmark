@@ -1,7 +1,7 @@
 import {
   SyntaxKind, type EntityName, type Expression, type Identifier, type Node, type StringLiteralLikeNode,
 } from "typescript/ast";
-import { isHeritageClause, isIdentifier, isImportTypeNode, isQualifiedName, isTypeQueryNode, isTypeReferenceNode } from "typescript/ast/is";
+import { isHeritageClause, isIdentifier, isImportTypeNode, isQualifiedName, isStringLiteralLikeNode, isTypeQueryNode, isTypeReferenceNode } from "typescript/ast/is";
 import type { Checker, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
@@ -27,7 +27,8 @@ function lastIdentifier(name: EntityName | undefined): Identifier | undefined {
 function baseClassName(expression: Expression): TypeReference["name"] | undefined {
   expression = unwrapExpression(expression);
   if (isIdentifier(expression)) return expression;
-  return staticMemberAccess(expression)?.name;
+  const name = staticMemberAccess(expression)?.name;
+  if (name && (isIdentifier(name) || isStringLiteralLikeNode(name))) return name;
 }
 
 function* resolveTypeTargets(
@@ -74,7 +75,7 @@ export function collectTypeScriptTypeRelationships(
 
     for (const [node, symbols] of declarations) {
       const symbolKind = symbols[0].kind;
-      if (symbolKind === "enum-member" || symbolKind === "method") continue;
+      if (symbolKind === "enum-member" || symbolKind === "method" || symbolKind === "property") continue;
       const fromIds = symbols.map(({ id }) => id);
 
       walkTypeScriptNodes([node], child => {

@@ -36,6 +36,7 @@ test("builds a detached graph from an in-memory configured project", () => {
     "function:entry.ts#checkout",
     "function:entry.ts#price",
     quote,
+    "property:quote.ts#Quote%23cents",
   ]);
   expect(findDependents(graph, [quote]).dependents.map(({ id, path }) => ({
     id,
@@ -92,7 +93,7 @@ test("builds one typed edge per dependency and preserves call sites, recursion a
   expect(graph.incoming.get(receipt)).toEqual([]);
 });
 
-test("records references from const function aliases and excludes mutable bindings", () => {
+test("records function references in const and mutable initializers", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-alias-graph-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": JSON.stringify({
@@ -109,6 +110,11 @@ test("records references from const function aliases and excludes mutable bindin
 
   const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
   expect(graph.edges.filter(({ kind }) => kind === "REFERENCES")).toEqual([{
+    from: "variable:checkout.ts#current",
+    kind: "REFERENCES",
+    to: "function:pricing.ts#calculatePrice",
+    evidence: [{ file: "checkout.ts", line: 3, column: 15 }],
+  }, {
     from: "variable:checkout.ts#price",
     kind: "REFERENCES",
     to: "function:pricing.ts#calculatePrice",
@@ -373,4 +379,36 @@ test("analyzes deeply nested expressions and binding patterns", () => {
     ["function:entry.ts#total", "CALLS", "function:entry.ts#seed"],
     ["function:entry.ts#total", "TYPE_DEPENDS_ON", "type-alias:entry.ts#Amount"],
   ]);
+});
+
+test("traces passing, storing and returning a function through its imported name", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-function-values-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { module: "nodenext" }, files: ["use.ts"] }),
+    "model.ts": "export function handle() {}",
+    "use.ts": [
+      'import { handle as action } from "./model";',
+      "declare function register(callback: () => void): void;",
+      "register(action);",
+      "export function configure() {",
+      "  register(action);",
+      "  let callback; callback = action;",
+      "  const handlers = { action, onClick: action };",
+      "  (action)();",
+      "  return action;",
+      "}",
+      "function shadowed(action: () => void) { return action; }",
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  const target = "function:model.ts#handle";
+  expect(graph.incoming.get(target)?.map(({ from, kind, evidence }) => [
+    from, kind, evidence.map(({ line, column }) => [line, column]),
+  ])).toEqual([
+    ["file:use.ts", "REFERENCES", [[3, 10]]],
+    ["function:use.ts#configure", "CALLS", [[8, 3]]],
+    ["function:use.ts#configure", "REFERENCES", [[5, 12], [6, 28], [7, 22], [7, 39], [9, 10]]],
+  ]);
+  expect(findDependents(graph, [target], undefined, { edgeKinds: new Set(["REFERENCES"]) }).dependents.map(({ id }) => id))
+    .toEqual(["file:use.ts", "function:use.ts#configure"]);
 });
