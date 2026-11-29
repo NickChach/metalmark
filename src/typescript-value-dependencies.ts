@@ -1,30 +1,18 @@
+import { SyntaxKind, type Node } from "typescript/ast";
 import {
-  SyntaxKind, type Expression, type Node, type ObjectBindingPattern, type ShorthandPropertyAssignment,
-} from "typescript/ast";
-import {
-  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression, isBindingElement,
-  isCallExpression, isComputedPropertyName, isConditionalExpression, isDeleteExpression, isExportAssignment,
-  isExpressionWithTypeArguments, isForInStatement, isForOfStatement, isHeritageClause, isIdentifier, isMethodDeclaration,
-  isNewExpression, isNumericLiteral, isObjectBindingPattern, isObjectLiteralExpression,
-  isPostfixUnaryExpression, isPrefixUnaryExpression, isPropertyAssignment, isPropertyDeclaration, isReturnStatement,
-  isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement, isStringLiteralLikeNode, isTypeNode,
+  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression,
+  isCallExpression, isConditionalExpression, isDeleteExpression, isExportAssignment, isForInStatement, isForOfStatement,
+  isNewExpression, isObjectLiteralExpression, isPostfixUnaryExpression, isPrefixUnaryExpression, isPropertyAssignment,
+  isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement,
   isVariableDeclaration,
 } from "typescript/ast/is";
-import { type Checker, SymbolFlags } from "typescript/sync";
+import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
-import { isExpressionWrapper, staticMemberAccess, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { isExpressionWrapper, sourceLocation } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import { bindingIdentifiers, type TopLevelSymbol, type TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
-
-interface ValueReference {
-  name: Node;
-  expression: Node;
-  owners: readonly (TopLevelSymbol | FileNode)[];
-  receiver?: Expression;
-  shorthand?: ShorthandPropertyAssignment;
-  destructured?: { pattern: ObjectBindingPattern; key: string };
-}
+import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import { collectValueReferences, type ValueReference } from "./typescript-value-references.ts";
 
 type AccessKind = "READS" | "WRITES";
 
@@ -71,80 +59,40 @@ function isFunctionValue(expression: Node): boolean {
     || (isArrowFunction(parent) && parent.body === value);
 }
 
-function isWithinBindingPattern(pattern: Node, root: Node): boolean {
-  for (let current = pattern; ; ) {
-    if (current === root) return true;
-    const binding = current.parent;
-    if (!binding || !isBindingElement(binding) || binding.name !== current || !binding.parent) return false;
-    current = binding.parent;
+function* bindValueReferences(references: readonly ValueReference[], checker: Checker) {
+  const ordinary = references.filter(({ kind }) => kind === "name" || kind === "member");
+  const bindings = ordinary.length ? checker.getSymbolAtLocation(ordinary.map(({ name }) => name)) : [];
+  let position = 0;
+  for (const reference of references) {
+    let binding: Symbol | undefined;
+    switch (reference.kind) {
+      case "destructured":
+        binding = checker.getPropertyOfType(checker.getTypeAtLocation(reference.pattern), reference.key);
+        break;
+      case "shorthand":
+        binding = checker.getShorthandAssignmentValueSymbol(reference.expression);
+        break;
+      case "name":
+      case "member":
+        binding = bindings[position++];
+    }
+    const target = resolveAlias(checker, binding);
+    if (target) yield { reference, target };
   }
 }
 
 export function collectTypeScriptValueRelationships(checker: Checker, index: TypeScriptDeclarationIndex) {
   const nodes: FileNode[] = [];
   const relationships: DependencyRelationship[] = [];
-  for (const { source, file, declarations } of index.sourceFiles()) {
+  for (const indexedSource of index.sourceFiles()) {
+    const { source, file } = indexedSource;
     const ownerFile = fileNode(file);
-    const scopes: [Node, ValueReference["owners"]][] = [];
-    for (const [root, owners] of declarations) {
-      const { kind } = owners[0];
-      if (kind === "function" || kind === "variable" || kind === "class" || kind === "enum") {
-        scopes.push([root, owners]);
-      } else if (kind === "method" && root.parent) {
-        // A method's accesses also affect its enclosing class.
-        scopes.push([root, [...owners, ...(declarations.get(root.parent) ?? [])]]);
-      }
-    }
-    for (const statement of source.statements) {
-      const executable = statement.kind === SyntaxKind.Block
-        || (statement.kind > SyntaxKind.VariableStatement && statement.kind <= SyntaxKind.LastStatement);
-      if (executable || isExportAssignment(statement)) scopes.push([statement, [ownerFile]]);
-    }
-    const references: ValueReference[] = [];
+    const references = collectValueReferences(indexedSource, ownerFile);
     let hasFileEdges = false;
-    for (const [root, owners] of scopes) {
-      const sharedBinding = owners.length > 1 && isVariableDeclaration(root) ? root.name : undefined;
-      walkTypeScriptNodes([root], node => {
-        if (node !== root && isMethodDeclaration(node) && declarations.has(node)) return [];
-        if (isExpressionWithTypeArguments(node)) return [node.expression];
-        if (isTypeNode(node) || (isHeritageClause(node) && node.token === SyntaxKind.ImplementsKeyword)) return [];
-        if (isBindingElement(node) && !node.dotDotDotToken && node.parent && isObjectBindingPattern(node.parent)) {
-          const property = node.propertyName ?? node.name;
-          const computed = property && isComputedPropertyName(property);
-          const name = computed ? property.expression : property;
-          if (name && ((!computed && isIdentifier(name)) || isStringLiteralLikeNode(name) || isNumericLiteral(name))) {
-            let bindingOwners = owners;
-            if (sharedBinding && node.name && isWithinBindingPattern(node.parent, sharedBinding)) {
-              const names = new Set(Array.from(bindingIdentifiers(node.name), identifier => identifier.text));
-              bindingOwners = owners.filter(owner => names.has(owner.name));
-            }
-            references.push({
-              name, expression: node, owners: bindingOwners, destructured: { pattern: node.parent, key: name.text },
-            });
-          }
-        } else if (isAccessExpression(node)) {
-          const access = staticMemberAccess(node);
-          if (access) references.push({ ...access, expression: node, owners });
-        } else if (isIdentifier(node) && node.parent) {
-          const parent = node.parent;
-          if (isShorthandPropertyAssignment(parent) && parent.name === node) {
-            references.push({ name: node, expression: parent, owners, shorthand: parent });
-          } else if (!("name" in parent && parent.name === node)
-            && !("propertyName" in parent && parent.propertyName === node)) {
-            references.push({ name: node, expression: node, owners });
-          }
-        }
-      });
-    }
-    if (!references.length) continue;
-
-    const bindings = checker.getSymbolAtLocation(references.map(({ name }) => name));
-    for (const [position, { name, expression, owners, receiver, shorthand, destructured }] of references.entries()) {
-      const binding = destructured ? checker.getPropertyOfType(checker.getTypeAtLocation(destructured.pattern), destructured.key)
-        : shorthand ? checker.getShorthandAssignmentValueSymbol(shorthand) : bindings[position];
-      const target = resolveAlias(checker, binding);
-      if (!target) continue;
-
+    for (const { reference, target } of bindValueReferences(references, checker)) {
+      const { name, expression, owners } = reference;
+      const receiver = reference.kind === "member" ? reference.receiver : undefined;
+      const destructured = reference.kind === "destructured";
       let kinds: readonly (AccessKind | "REFERENCES")[];
       const ids = new Set<string>();
       if (target.flags & SymbolFlags.Function) {
@@ -172,8 +120,7 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
       }
       if (!ids.size) continue;
       const location = kinds[0] === "REFERENCES" ? expression : name;
-      const { line, character } = source.getLineAndCharacterOfPosition(location.getStart(source));
-      const evidence = { file, line: line + 1, column: character + 1 };
+      const evidence = { file, ...sourceLocation(source, location) };
       for (const { id: from } of owners) {
         if (from === ownerFile.id) hasFileEdges = true;
         for (const to of ids) {

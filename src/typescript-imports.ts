@@ -8,9 +8,9 @@ import {
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
 import type { DependencyRelationship, ImportEvidence } from "./dependency-graph.ts";
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "./source-identity.ts";
-import { unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { sourceLocation, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import type { TypeScriptProjectContext } from "./typescript-project.ts";
-import type { TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 interface PackageNode {
   id: string;
@@ -102,13 +102,12 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
 
       nodes.set(importer.id, importer);
       nodes.set(target.id, target);
-      const { line, character } = source.getLineAndCharacterOfPosition(specifierNode.getStart(source));
       relationships.push({
         from: importer.id,
         kind: "IMPORTS",
         to: target.id,
         evidence: {
-          file, line: line + 1, column: character + 1,
+          file, ...sourceLocation(source, specifierNode),
           import: { specifier, kind, resolution },
         },
       });

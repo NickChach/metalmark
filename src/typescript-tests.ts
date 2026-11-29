@@ -6,9 +6,9 @@ import {
 import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
-import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
+import { sourceLocation, staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
 import { resolveTypeScriptCall, walkCallsInExecutionScope } from "./typescript-calls.ts";
-import type { TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 type RegistrationKind = "test" | "suite";
 
@@ -95,12 +95,11 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
         walkCallsInExecutionScope([...callback.parameters, callback.body], call => {
           const target = resolveTypeScriptCall(call, checker, index);
           if (!target) return;
-          const { line, character } = source.getLineAndCharacterOfPosition(call.getStart(source));
           relationships.push({
             from: testFile.id,
             kind: "TESTS",
             to: target.id,
-            evidence: { file, line: line + 1, column: character + 1 },
+            evidence: { file, ...sourceLocation(source, call) },
           });
         });
       });

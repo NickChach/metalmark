@@ -7,9 +7,9 @@ import {
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
-import { isExpressionWrapper, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { isExpressionWrapper, sourceLocation, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import { indexTypeScriptDeclarations, type TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import { indexTypeScriptDeclarations, type TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 import { withTypeScriptProject } from "./typescript-project.ts";
 
 interface ResolvedCall {
@@ -128,8 +128,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
       walkCallsInExecutionScope(roots, call => {
         const target = resolveTypeScriptCall(call, checker, index);
         if (!target) return;
-        const position = source.getLineAndCharacterOfPosition(call.getStart(source));
-        const evidence = { file, line: position.line + 1, column: position.character + 1 };
+        const evidence = { file, ...sourceLocation(source, call) };
         for (const caller of callers) {
           calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
         }

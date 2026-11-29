@@ -5,9 +5,9 @@ import {
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
-import { walkTypeScriptNodes } from "./typescript-ast.ts";
+import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 interface RenderSite {
   tag: Identifier | JsxTagNamePropertyAccess;
@@ -48,8 +48,7 @@ export function collectTypeScriptRenderRelationships(
         : index.resolveVariable(declaration);
       if (!target || (isPropertyAccessExpression(tag) && !isNamespaceReference(tag.expression, checker))) continue;
 
-      const { line, character } = source.getLineAndCharacterOfPosition(tag.getStart(source));
-      const evidence = { file, line: line + 1, column: character + 1 };
+      const evidence = { file, ...sourceLocation(source, tag) };
       for (const { id: from } of owners) {
         relationships.push({ from, kind: "RENDERS", to: target.id, evidence });
       }

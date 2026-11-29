@@ -1,8 +1,8 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
 import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker } from "typescript/sync";
-import { walkTypeScriptNodes } from "./typescript-ast.ts";
-import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 interface ParameterType {
   name: string;
@@ -45,7 +45,6 @@ export function collectParameterSignatures(checker: Checker, index: TypeScriptDe
 
     for (const node of callables) {
       const name = "name" in node ? node.name : undefined;
-      const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
       const ownerIds = indexedOwners(node, declarations);
       const parameters = node.parameters.map(parameter => {
         const type = types[typeIndex++];
@@ -61,8 +60,7 @@ export function collectParameterSignatures(checker: Checker, index: TypeScriptDe
         kind: SyntaxKind[node.kind],
         ...(name && { name: name.getText(source) }),
         file,
-        line: line + 1,
-        column: character + 1,
+        ...sourceLocation(source, node),
         ...(ownerIds && { ownerIds }),
         parameters,
       });

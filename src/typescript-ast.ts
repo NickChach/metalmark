@@ -1,9 +1,14 @@
-import type { Expression, Node } from "typescript/ast";
+import type { Expression, Node, SourceFile } from "typescript/ast";
 import {
   isAsExpression, isElementAccessExpression, isExpressionWithTypeArguments, isIdentifier, isNonNullExpression, isNumericLiteral,
   isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression, isStringLiteralLikeNode,
   isTypeAssertion,
 } from "typescript/ast/is";
+
+export function sourceLocation(source: SourceFile, node: Node): { line: number; column: number } {
+  const { line, character } = source.getLineAndCharacterOfPosition(node.getStart(source));
+  return { line: line + 1, column: character + 1 };
+}
 
 export function isExpressionWrapper(node: Node) {
   return isParenthesizedExpression(node) || isNonNullExpression(node) || isAsExpression(node)

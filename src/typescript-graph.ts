@@ -1,7 +1,8 @@
 import { buildDependencyGraph } from "./dependency-graph.ts";
 import { collectTypeScriptCalls } from "./typescript-calls.ts";
-import { indexTypeScriptDeclarations } from "./typescript-declarations.ts";
+import { indexTypeScriptDeclarations } from "./typescript-declaration-index.ts";
 import { collectTypeScriptImports } from "./typescript-imports.ts";
+import { collectInferredSymbolTypes, formatInferredSymbolTypes } from "./typescript-inferred-types.ts";
 import { collectTypeScriptRenderRelationships } from "./typescript-jsx-dependencies.ts";
 import { collectParameterSignatures } from "./typescript-parameters.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
@@ -13,14 +14,16 @@ import { collectTypeScriptValueRelationships } from "./typescript-value-dependen
 export function collectTypeScriptGraph(context: TypeScriptProjectContext, { includeParameterSignatures = true } = {}) {
   const index = indexTypeScriptDeclarations(context);
   const { checker, program } = context.project;
+  const inferredTypes = collectInferredSymbolTypes(checker, index);
+  const symbols = formatInferredSymbolTypes(checker, index.symbols, inferredTypes);
   const calls = collectTypeScriptCalls(checker, index);
   const imports = collectTypeScriptImports(context, index);
   const renderRelationships = collectTypeScriptRenderRelationships(checker, index);
-  const typeRelationships = collectTypeScriptTypeRelationships(checker, index);
+  const typeRelationships = collectTypeScriptTypeRelationships(checker, index, inferredTypes);
   const values = collectTypeScriptValueRelationships(checker, index);
   const tests = collectTypeScriptTests(program, checker, index);
   const moduleNodes = new Map([...imports.nodes, ...tests.nodes, ...values.nodes].map(node => [node.id, node]));
-  const graph = buildDependencyGraph([...index.symbols, ...moduleNodes.values()], [
+  const graph = buildDependencyGraph([...symbols, ...moduleNodes.values()], [
     ...calls, ...imports.relationships, ...renderRelationships, ...typeRelationships, ...values.relationships,
     ...tests.relationships,
   ]);
