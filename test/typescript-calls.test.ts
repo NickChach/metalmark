@@ -92,6 +92,36 @@ test("respects shadowing, nested execution scopes and the local project boundary
   });
 });
 
+test("attributes calls inside inline callbacks to their enclosing symbols", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inline-callbacks-"));
+  const configPath = writeCheckoutProject(fixture.path, {
+    "pricing.ts": "export function formatAmount(amount: number) { return amount.toFixed(2); }",
+    "checkout.ts": [
+      'import { formatAmount as format } from "./pricing";',
+      "export function formatAll(amounts: number[]) {",
+      "  return amounts.map(amount => format(amount));",
+      "}",
+      "export class Formatter {",
+      "  groups(groups: number[][]) {",
+      "    return groups.map((function formatGroup(group) {",
+      "      return group.map(amount => format(amount));",
+      "    }));",
+      "  }",
+      "}",
+      "export const deferred = new Promise(resolve => resolve(format(0)));",
+      "export const shadowed = [(n: number) => n].map(format => format(0));",
+    ].join("\n"),
+  });
+
+  expect(resolveTypeScriptCalls(configPath).calls.map(({ callerId, calleeId, line, column }) => (
+    [callerId, calleeId, line, column]
+  ))).toEqual([
+    ["function:checkout.ts#formatAll", "function:pricing.ts#formatAmount", 3, 32],
+    ["method:checkout.ts#Formatter%23groups", "function:pricing.ts#formatAmount", 8, 34],
+    ["variable:checkout.ts#deferred", "function:pricing.ts#formatAmount", 12, 56],
+  ]);
+});
+
 test("resolves statically named calls through namespace re-exports and expression wrappers", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
   const configPath = writeCheckoutProject(fixture.path, {

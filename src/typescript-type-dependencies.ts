@@ -1,8 +1,12 @@
 import {
   SyntaxKind, type EntityName, type Expression, type Identifier, type Node, type StringLiteralLikeNode,
 } from "typescript/ast";
-import { isHeritageClause, isIdentifier, isImportTypeNode, isQualifiedName, isStringLiteralLikeNode, isTypeQueryNode, isTypeReferenceNode } from "typescript/ast/is";
-import type { Checker, Symbol } from "typescript/sync";
+import {
+  isArrowFunction, isFunctionDeclaration, isFunctionExpression, isHeritageClause, isIdentifier, isImportTypeNode,
+  isMethodDeclaration, isObjectLiteralExpression, isQualifiedName, isStringLiteralLikeNode, isTypeLiteralNode,
+  isTypeQueryNode, isTypeReferenceNode, isVariableDeclaration,
+} from "typescript/ast/is";
+import type { Checker, Symbol, Type } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { resolveAlias } from "./typescript-bindings.ts";
@@ -64,6 +68,46 @@ function* resolveTypeTargets(
   }
 }
 
+function inferredReturnType(node: Node, checker: Checker): Type | undefined {
+  if (isVariableDeclaration(node) && !node.type && node.initializer) {
+    node = unwrapExpression(node.initializer);
+  }
+  if ((isFunctionDeclaration(node) || isMethodDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node))
+    && node.body && !node.type) {
+    return checker.getSignatureFromDeclaration(node).getReturnType();
+  }
+}
+
+function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeScriptDeclarationIndex): Set<string> {
+  const targets = new Set<string>();
+  const visited = new Set<number>();
+  const pending = [type];
+
+  for (let current = pending.pop(); current; current = pending.pop()) {
+    if (visited.has(current.id) || current.isErrorType()) continue;
+    visited.add(current.id);
+
+    const aliasedTargets = [...resolveTypeTargets(current.getAliasSymbol(), checker, index, undefined)];
+    for (const target of aliasedTargets) targets.add(target.id);
+    for (const argument of current.getAliasTypeArguments()) pending.push(argument);
+    if (aliasedTargets.length) continue;
+
+    const binding = current.getSymbol();
+    const namedTargets = [...resolveTypeTargets(binding, checker, index, undefined)];
+    for (const target of namedTargets) targets.add(target.id);
+
+    if (current.isTypeReference()) {
+      for (const argument of checker.getTypeArguments(current)) pending.push(argument);
+    } else if (!namedTargets.length && (current.isUnionType() || current.isIntersectionType())) {
+      for (const member of current.getTypes()) pending.push(member);
+    } else if (binding?.declarations.some(handle => isObjectLiteralExpression.Handle(handle) || isTypeLiteralNode.Handle(handle))) {
+      // Widened object literals retain their declaration even after losing the object-literal flag.
+      for (const property of current.getProperties()) pending.push(checker.getTypeOfSymbol(property));
+    }
+  }
+  return targets;
+}
+
 export function collectTypeScriptTypeRelationships(
   checker: Checker,
   index: TypeScriptDeclarationIndex,
@@ -74,6 +118,15 @@ export function collectTypeScriptTypeRelationships(
     const references: TypeReference[] = [];
 
     for (const [node, symbols] of declarations) {
+      const returnType = inferredReturnType(node, checker);
+      if (returnType) {
+        for (const to of inferredTypeTargetIds(returnType, checker, index)) {
+          for (const { id: from, line, column } of symbols) {
+            relationships.push({ from, kind: "TYPE_DEPENDS_ON", to, evidence: { file, line, column } });
+          }
+        }
+      }
+
       const symbolKind = symbols[0].kind;
       if (symbolKind === "enum-member" || symbolKind === "method" || symbolKind === "property") continue;
       const fromIds = symbols.map(({ id }) => id);

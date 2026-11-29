@@ -42,8 +42,8 @@ test("builds a detached graph from an in-memory configured project", () => {
     id,
     kinds: path.map(({ kind }) => kind),
   }))).toEqual([
+    { id: "function:entry.ts#checkout", kinds: ["TYPE_DEPENDS_ON"] },
     { id: "function:entry.ts#price", kinds: ["TYPE_DEPENDS_ON"] },
-    { id: "function:entry.ts#checkout", kinds: ["CALLS", "TYPE_DEPENDS_ON"] },
   ]);
 });
 
@@ -180,6 +180,7 @@ test("resolves explicit type references and follows them alongside calls", () =>
   expect(edges.filter(({ kind }) => kind !== "IMPORTS")).toEqual([
     typeEdge("class:checkout.ts#Receipt", summary, [15, 26]),
     checkoutCall,
+    typeEdge(checkout, summary, [9, 10]),
     quoteUsesRate,
     typeEdge(quote, summary, [5, 19], [6, 32]),
     typeEdge("interface:checkout.ts#Container", rate, [16, 31]),
@@ -194,6 +195,64 @@ test("resolves explicit type references and follows them alongside calls", () =>
     distance: 2,
     targetId: rate,
     path: [checkoutCall, quoteUsesRate],
+  });
+});
+
+test("finds local type dependencies through inferred return types", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-types-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, files: ["checkout.ts"] }),
+    "model.ts": [
+      "export interface Quote { amount: number }",
+      "export interface Rejection { reason: string }",
+      "export type Batch<T> = { entries: T[] };",
+      "export declare const quote: Quote;",
+      "export declare const rejection: Rejection;",
+      "export declare const batch: Batch<Quote>;",
+      "export declare const detailed: Quote & Rejection;",
+    ].join("\n"),
+    "checkout.ts": [
+      'import { quote, rejection, batch, detailed } from "./model";',
+      "export function getQuote() { return quote; }",
+      "export function getBatch() { return batch; }",
+      "export async function getLatest(ok: boolean) { return ok ? quote : rejection; }",
+      "export const list = (() => [quote, quote]);",
+      "export const wrap = function () { return { nested: { quote } }; };",
+      "export class Reader {",
+      "  getQuote() { return quote; }",
+      "}",
+      "export function count() { return 0; }",
+      "export function details() { return detailed; }",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  const quote = "interface:model.ts#Quote";
+  const rejection = "interface:model.ts#Rejection";
+  const getQuote = "function:checkout.ts#getQuote";
+  const typeEdges = graph.edges.filter(({ kind, from }) => kind === "TYPE_DEPENDS_ON" && from.includes(":checkout.ts#"));
+  expect(typeEdges.map(({ from, to }) => [from, to])).toEqual([
+    ["function:checkout.ts#details", quote],
+    ["function:checkout.ts#details", rejection],
+    ["function:checkout.ts#getBatch", quote],
+    ["function:checkout.ts#getBatch", "type-alias:model.ts#Batch"],
+    ["function:checkout.ts#getLatest", quote],
+    ["function:checkout.ts#getLatest", rejection],
+    [getQuote, quote],
+    ["method:checkout.ts#Reader%23getQuote", quote],
+    ["variable:checkout.ts#list", quote],
+    ["variable:checkout.ts#wrap", quote],
+  ]);
+  expect(findDependents(graph, [quote], 1).dependents.find(({ id }) => id === getQuote)).toEqual({
+    id: getQuote,
+    distance: 1,
+    targetId: quote,
+    path: [{
+      from: getQuote,
+      to: quote,
+      kind: "TYPE_DEPENDS_ON",
+      evidence: [{ file: "checkout.ts", line: 2, column: 17 }],
+    }],
   });
 });
 

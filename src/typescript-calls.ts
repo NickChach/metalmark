@@ -2,12 +2,12 @@ import { SyntaxKind, type CallExpression, type Expression, type Node } from "typ
 import {
   isArrowFunction, isCallExpression, isClassLikeDeclaration, isComputedPropertyName, isDecorator,
   isElementAccessExpression, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
-  isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNumericLiteral, isPropertyAccessExpression,
+  isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isNumericLiteral, isPropertyAccessExpression,
   isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
-import { unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { isExpressionWrapper, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import { indexTypeScriptDeclarations, type TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
 import { withTypeScriptProject } from "./typescript-project.ts";
@@ -79,9 +79,26 @@ function callRoots(declaration: Node): readonly Node[] {
   return [];
 }
 
-export function walkCallsInExecutionScope(roots: readonly Node[], visit: (call: CallExpression) => void): void {
+function isInlineCallback(node: Expression): boolean {
+  let argument = node;
+  while (argument.parent && isExpressionWrapper(argument.parent) && argument.parent.expression === argument) {
+    argument = argument.parent;
+  }
+  const parent = argument.parent;
+  return !!parent && (isCallExpression(parent) || isNewExpression(parent))
+    && (parent.arguments?.some(candidate => candidate === argument) ?? false);
+}
+
+export function walkCallsInExecutionScope(
+  roots: readonly Node[],
+  visit: (call: CallExpression) => void,
+  { includeInlineCallbacks = false } = {},
+): void {
   walkTypeScriptNodes(roots, node => {
     if (isFunctionLikeDeclaration(node)) {
+      if (includeInlineCallbacks && (isArrowFunction(node) || isFunctionExpression(node)) && isInlineCallback(node)) {
+        return [...node.parameters, node.body];
+      }
       const name = "name" in node ? node.name : undefined;
       return name && isComputedPropertyName(name) ? [name.expression] : [];
     }
@@ -116,7 +133,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
         for (const caller of callers) {
           calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
         }
-      });
+      }, { includeInlineCallbacks: true });
     }
   }
   return calls;

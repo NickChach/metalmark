@@ -60,7 +60,10 @@ for function overloads declared across files.
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It also visits top-level
 variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
 A call in a destructured variable's initializer is attributed to each binding. Computed object method names and nested
-class superclass expressions evaluated in those scopes are visited. Other nested function and class bodies are skipped.
+class superclass expressions evaluated in those scopes are visited. Calls inside inline arrow functions and function
+expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe
+static call sites inside callback bodies. Stored callbacks, nested function declarations, and nested class bodies
+remain outside the call analysis.
 
 Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through
 `this` and `super`. The resolver skips interface-only targets, ambiguous receiver types, dynamic method keys,
@@ -100,7 +103,10 @@ The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from t
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
   including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured
-  variable declaration attributes its references to each of its bindings.
+  variable declaration attributes its references to each of its bindings. It also captures types TypeScript infers
+  for unannotated returns from indexed functions, class methods, and variables initialized with inline functions.
+  The analyzer follows union and intersection members, type arguments, and properties of anonymous object types.
+  Inferred return-type evidence points to the declaration name.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
   `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
