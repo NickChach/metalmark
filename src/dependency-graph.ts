@@ -1,4 +1,8 @@
-type DependencyKind = "CALLS" | "EXTENDS" | "IMPLEMENTS" | "READS" | "REFERENCES" | "RENDERS" | "TYPE_DEPENDS_ON" | "WRITES";
+export const dependencyKinds = [
+  "CALLS", "EXTENDS", "IMPLEMENTS", "READS", "REFERENCES", "RENDERS", "TYPE_DEPENDS_ON", "WRITES",
+] as const;
+
+export type DependencyKind = typeof dependencyKinds[number];
 
 interface DependencyEvidence {
   file: string;

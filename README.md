@@ -108,3 +108,14 @@ source evidence, ordered from the dependent to that target. If a hop has more th
 `parallelEdges` array contains the other edges between the same two symbols, each with its own evidence. For example,
 a JSX component binding can have both a `READS` and a `RENDERS` edge on a single hop. When several paths are
 equally short, Metalmark picks one using the sorted target IDs and graph edge order.
+
+- Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
+  `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in
+  `edgeKinds`. Distances, path evidence, and parallel edges reflect that selection.
+- Use `--per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected symbol.
+  Each group has its own shortest paths and distances. Selected symbols can appear along a path and are excluded
+  from the dependent lists.
+- Use `--no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report
+  small for long chains of dependents.
+
+These options can be combined with one another and with `--max-depth`.

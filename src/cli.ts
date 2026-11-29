@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { parseArgs } from "node:util";
-import { findDependents, UnknownSymbolIdError } from "./dependency-traversal.ts";
+import { dependencyKinds } from "./dependency-graph.ts";
+import { findDependents, findDependentsByTarget, UnknownSymbolIdError } from "./dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "./typescript-calls.ts";
 import { buildTypeScriptGraph } from "./typescript-graph.ts";
 import { inspectTypeScriptProject } from "./typescript-project.ts";
@@ -44,7 +45,7 @@ const commands = new Map<string, ProjectCommand>([
   )],
   ["impact", {
     description: "Find direct and transitive dependents of the selected symbols.",
-    extraUsage: " --symbol <id> [--symbol <id> ...] [--max-depth <n>]",
+    extraUsage: " --symbol <id> [--symbol <id> ...] [--max-depth <n>] [--edge-kind <kind> ...] [--per-target] [--no-paths]",
     run(command, args) {
       const { values } = parseArgs({
         args,
@@ -52,18 +53,37 @@ const commands = new Map<string, ProjectCommand>([
           project: { type: "string" },
           symbol: { type: "string", multiple: true },
           "max-depth": { type: "string" },
+          "edge-kind": { type: "string", multiple: true },
+          "per-target": { type: "boolean" },
+          "no-paths": { type: "boolean" },
         },
       });
       const configFile = requireProject(command, values.project);
       if (!values.symbol?.length) throw new Error("The impact command requires --symbol <id>.");
 
       const depth = values["max-depth"];
-      if (depth !== undefined && !/^\d+$/u.test(depth)) {
+      const maxDepth = depth === undefined ? undefined : Number(depth);
+      if (depth !== undefined && (!/^\d+$/u.test(depth) || !Number.isSafeInteger(maxDepth))) {
         throw new Error("--max-depth must be a non-negative safe integer.");
       }
-      const maxDepth = depth === undefined ? undefined : Number(depth);
+      const edgeKinds = values["edge-kind"]?.map(value => {
+        const kind = dependencyKinds.find(kind => kind === value);
+        if (!kind) throw new Error(`Unknown edge kind "${value}". Expected one of ${dependencyKinds.join(", ")}.`);
+        return kind;
+      });
+      const options = {
+        edgeKinds: edgeKinds && new Set(edgeKinds),
+        includePaths: !values["no-paths"],
+      };
+
       const graph = buildTypeScriptGraph(configFile);
-      return { configPath: graph.configPath, ...findDependents(graph, values.symbol, maxDepth) };
+      const findImpact = values["per-target"] ? findDependentsByTarget : findDependents;
+      const report = findImpact(graph, values.symbol, maxDepth, options);
+      return {
+        configPath: graph.configPath,
+        ...(options.edgeKinds && { edgeKinds: [...options.edgeKinds].sort() }),
+        ...report,
+      };
     },
   }],
 ]);

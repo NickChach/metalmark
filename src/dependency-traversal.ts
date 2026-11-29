@@ -1,14 +1,30 @@
-import type { DependencyEdge, DependencyGraph } from "./dependency-graph.ts";
+import type { DependencyEdge, DependencyGraph, DependencyKind } from "./dependency-graph.ts";
+
+type IncomingGraph = Pick<DependencyGraph<unknown>, "incoming">;
+
+interface ImpactOptions {
+  edgeKinds?: ReadonlySet<DependencyKind>;
+  includePaths?: boolean;
+}
 
 interface ImpactPathEdge extends DependencyEdge {
   parallelEdges?: DependencyEdge[];
 }
 
-interface ReachedDependent {
+interface ImpactDependent {
   id: string;
   distance: number;
   targetId: string;
+  path?: ImpactPathEdge[];
+}
+
+interface ReachedDependent extends Omit<ImpactDependent, "path"> {
   edge: ImpactPathEdge;
+}
+
+interface ImpactReport<Dependent extends ImpactDependent> {
+  targetIds: string[];
+  dependents: Dependent[];
 }
 
 export class UnknownSymbolIdError extends Error {
@@ -21,8 +37,8 @@ export class UnknownSymbolIdError extends Error {
   }
 }
 
-export function findDependents(
-  { incoming }: Pick<DependencyGraph<unknown>, "incoming">,
+function validateTargets(
+  { incoming }: IncomingGraph,
   requestedIds: readonly string[],
   maxDepth?: number,
 ) {
@@ -35,7 +51,16 @@ export function findDependents(
   for (const id of targetIds) {
     if (!incoming.has(id)) throw new UnknownSymbolIdError(id);
   }
+  return targetIds;
+}
 
+function collectDependents(
+  { incoming }: IncomingGraph,
+  targetIds: readonly string[],
+  maxDepth: number | undefined,
+  { edgeKinds, includePaths = true }: ImpactOptions,
+  exclude?: ReadonlySet<string>,
+): ImpactDependent[] {
   const reached = new Map<string, ReachedDependent>();
   const visited = new Set(targetIds);
   const queue = [...targetIds];
@@ -47,8 +72,9 @@ export function findDependents(
     if (distance === maxDepth) continue;
 
     for (const edge of incoming.get(id) ?? []) {
+      if (edgeKinds && !edgeKinds.has(edge.kind)) continue;
       if (visited.has(edge.from)) {
-        const reachedFrom = reached.get(edge.from);
+        const reachedFrom = includePaths ? reached.get(edge.from) : undefined;
         // Keep additional evidence for the selected hop without changing the route.
         if (reachedFrom?.edge.to === id) {
           if (reachedFrom.edge.parallelEdges) {
@@ -70,13 +96,56 @@ export function findDependents(
     }
   }
 
-  const dependents = Array.from(reached.values(), ({ id, distance, targetId }) => {
-    const path: ImpactPathEdge[] = [];
-    for (let step = reached.get(id); step; step = reached.get(step.edge.to)) {
-      path.push(step.edge);
+  const dependents: ImpactDependent[] = [];
+  for (const step of reached.values()) {
+    const { id, distance, targetId } = step;
+    if (exclude?.has(id)) continue;
+    const dependent: ImpactDependent = { id, distance, targetId };
+    if (includePaths) {
+      const path: ImpactPathEdge[] = [];
+      for (let current: ReachedDependent | undefined = step; current; current = reached.get(current.edge.to)) {
+        path.push(current.edge);
+      }
+      dependent.path = path;
     }
-    return { id, distance, targetId, path };
-  });
+    dependents.push(dependent);
+  }
+  return dependents;
+}
 
-  return { targetIds, dependents };
+export function findDependents(
+  graph: IncomingGraph,
+  requestedIds: readonly string[],
+  maxDepth?: number,
+  options?: ImpactOptions & { includePaths?: true },
+): ImpactReport<ImpactDependent & { path: ImpactPathEdge[] }>;
+export function findDependents(
+  graph: IncomingGraph,
+  requestedIds: readonly string[],
+  maxDepth: number | undefined,
+  options: ImpactOptions,
+): ImpactReport<ImpactDependent>;
+export function findDependents(
+  graph: IncomingGraph,
+  requestedIds: readonly string[],
+  maxDepth?: number,
+  options: ImpactOptions = {},
+): ImpactReport<ImpactDependent> {
+  const targetIds = validateTargets(graph, requestedIds, maxDepth);
+  return { targetIds, dependents: collectDependents(graph, targetIds, maxDepth, options) };
+}
+
+export function findDependentsByTarget(
+  graph: IncomingGraph,
+  requestedIds: readonly string[],
+  maxDepth?: number,
+  options: ImpactOptions = {},
+) {
+  const targetIds = validateTargets(graph, requestedIds, maxDepth);
+  const excluded = new Set(targetIds);
+  const byTarget = targetIds.map(targetId => ({
+    targetId,
+    dependents: collectDependents(graph, [targetId], maxDepth, options, excluded),
+  }));
+  return { targetIds, byTarget };
 }

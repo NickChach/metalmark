@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { expect, expectTypeOf, test } from "vitest";
 import { buildDependencyGraph, type DependencyRelationship } from "../src/dependency-graph.ts";
-import { findDependents } from "../src/dependency-traversal.ts";
+import { findDependents, findDependentsByTarget } from "../src/dependency-traversal.ts";
 
 const nodes = ["price", "tax", "checkout", "invoice", "entry", "receipt", "isolated"].map(id => ({ id }));
 const relationships = [
@@ -97,6 +97,72 @@ test("reports parallel edges on each selected hop with their own evidence", () =
     }, ...home.path],
   });
   expect(renderGraph.edges.every(edge => !("parallelEdges" in edge))).toBe(true);
+
+  const { dependents: filtered } = findDependents(renderGraph, ["Hero"], 1, {
+    edgeKinds: new Set(["RENDERS", "TYPE_DEPENDS_ON"]),
+  });
+  expect(filtered.map(({ id }) => id)).toEqual(["Home", "Sidebar"]);
+  expect(filtered[0].path).toEqual([{
+    ...home.path[0].parallelEdges?.[0],
+    parallelEdges: [home.path[0].parallelEdges?.[1]],
+  }]);
+});
+
+test("finds the shortest available path using only the requested edge kinds", () => {
+  const filteredGraph = buildDependencyGraph(nodes, [
+    ...relationships,
+    { from: "entry", kind: "READS", to: "price", evidence: { file: "store.ts", line: 20, column: 3 } },
+  ]);
+  const entry = ({ id }: { id: string }) => id === "entry";
+  expect(findDependents(filteredGraph, ["price"]).dependents.find(entry)?.distance).toBe(1);
+  const { dependents } = findDependents(filteredGraph, ["price"], undefined, { edgeKinds: new Set(["CALLS"]) });
+  expect(dependents.find(entry)).toMatchObject({
+    distance: 2,
+    path: [{ from: "entry", to: "checkout", kind: "CALLS" }, { from: "checkout", to: "price", kind: "CALLS" }],
+  });
+});
+
+test("reports each target independently, including paths through another selected target", () => {
+  const { targetIds, byTarget } = findDependentsByTarget(graph, ["tax", "price", "tax"]);
+  expect(targetIds).toEqual(["price", "tax"]);
+  expect(byTarget.map(({ targetId }) => targetId)).toEqual(targetIds);
+  const [price, tax] = byTarget;
+  expect(price.dependents.find(({ id }) => id === "receipt")).toMatchObject({
+    distance: 2,
+    path: [{ from: "receipt", to: "invoice" }, { from: "invoice", to: "price" }],
+  });
+  expect(tax.dependents.find(({ id }) => id === "receipt")).toMatchObject({
+    distance: 1,
+    path: [{ from: "receipt", to: "tax" }],
+  });
+  expect(tax.dependents.find(({ id }) => id === "checkout")).toMatchObject({
+    distance: 2,
+    path: [{ from: "checkout", to: "price" }, { from: "price", to: "tax" }],
+  });
+  expect(tax.dependents.map(({ id }) => id)).not.toContain("price");
+});
+
+test("omits path data in compact reports for combined and per-target queries", () => {
+  const options = { includePaths: false, edgeKinds: new Set<DependencyRelationship["kind"]>(["CALLS"]) };
+  const compact = findDependents(graph, ["tax", "price"], 1, options);
+  expect(compact).toEqual({
+    targetIds: ["price", "tax"],
+    dependents: [
+      { id: "checkout", distance: 1, targetId: "price" },
+      { id: "invoice", distance: 1, targetId: "price" },
+      { id: "receipt", distance: 1, targetId: "tax" },
+    ],
+  });
+  expect(findDependentsByTarget(graph, ["tax", "price"], 1, options)).toEqual({
+    targetIds: ["price", "tax"],
+    byTarget: [
+      { targetId: "price", dependents: compact.dependents.slice(0, 2) },
+      { targetId: "tax", dependents: [
+        { id: "invoice", distance: 1, targetId: "tax" },
+        { id: "receipt", distance: 1, targetId: "tax" },
+      ] },
+    ],
+  });
 });
 
 test("picks the nearest of multiple targets when both paths are within reach", () => {
