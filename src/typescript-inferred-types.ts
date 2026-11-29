@@ -1,6 +1,6 @@
 import type { Node } from "typescript/ast";
 import {
-  isFunctionDeclaration, isMethodDeclaration, isPropertyAssignment, isPropertyDeclaration,
+  isDefaultKeyword, isFunctionDeclaration, isMethodDeclaration, isPropertyAssignment, isPropertyDeclaration,
   isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker, type Type } from "typescript/sync";
@@ -27,7 +27,7 @@ export function collectInferredSymbolTypes(
   for (const { symbolDeclarations } of index.sourceFiles()) {
     const candidates = symbolDeclarations.filter(({ node }) => hasInferredType(node));
     if (!candidates.length) continue;
-    const types = checker.getTypeAtLocation(candidates.map(({ nameNode }) => nameNode));
+    const types = checker.getTypeAtLocation(candidates.map(({ node, nameNode }) => isDefaultKeyword(nameNode) ? node : nameNode));
     for (const [position, { symbol, node }] of candidates.entries()) {
       const type = types[position];
       if (!type.isErrorType()) inferredTypes.set(symbol, { type, declaration: node });

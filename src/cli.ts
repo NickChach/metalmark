@@ -35,12 +35,13 @@ const commands = new Map<string, ProjectCommand>([
     "List top-level symbols, class methods, and enum members.",
     listTypeScriptSymbols,
   )],
-  ["calls", projectCommand("Resolve calls to local functions, variable bindings, and class methods.", resolveTypeScriptCalls)],
+  ["calls", projectCommand("Resolve calls and construction sites to local symbols.", resolveTypeScriptCalls)],
   ["graph", projectCommand(
     "Build the symbol dependency graph with source locations.",
     configFile => {
-      const { configPath, nodes, edges, parameterSignatures } = buildTypeScriptGraph(configFile);
-      return { configPath, nodes, edges, parameterSignatures };
+      const { configPath, diagnostics, nodes, edges, parameterSignatures } =
+        buildTypeScriptGraph(configFile, { includeDiagnostics: true });
+      return { configPath, diagnostics, nodes, edges, parameterSignatures };
     },
   )],
   ["impact", {
@@ -76,14 +77,23 @@ const commands = new Map<string, ProjectCommand>([
         includePaths: !values["no-paths"],
       };
 
-      const graph = buildTypeScriptGraph(configFile, { includeParameterSignatures: false });
+      const graph = buildTypeScriptGraph(configFile, { includeDiagnostics: true, includeParameterSignatures: false });
       const findImpact = values["per-target"] ? findDependentsByTarget : findDependents;
-      const report = findImpact(graph, values.symbol, maxDepth, options);
-      return {
-        configPath: graph.configPath,
-        ...(options.edgeKinds && { edgeKinds: [...options.edgeKinds].sort() }),
-        ...report,
-      };
+      const metadata = { configPath: graph.configPath, diagnostics: graph.diagnostics };
+      try {
+        return {
+          ...metadata,
+          ...(options.edgeKinds && { edgeKinds: [...options.edgeKinds].sort() }),
+          ...findImpact(graph, values.symbol, maxDepth, options),
+        };
+      } catch (error) {
+        if (!(error instanceof UnknownSymbolIdError) || !graph.diagnostics) throw error;
+        process.exitCode = 1;
+        return {
+          ...metadata,
+          error: { code: "UNKNOWN_SYMBOL_ID", symbolId: error.id, message: error.message },
+        };
+      }
     },
   }],
 ]);

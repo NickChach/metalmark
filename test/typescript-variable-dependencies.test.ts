@@ -196,12 +196,18 @@ test("traces property impact through indexed methods and their callers", () => {
   const graph = buildTypeScriptGraph(configPath);
   const price = "property:sales.ts#Model%23price";
   const method = "method:sales.ts#Sales%23total";
+  const sales = "class:sales.ts#Sales";
+  const page = "function:sales.ts#page";
   expect(graph.incoming.get(price)?.map(({ from, kind }) => [from, kind])).toEqual([
-    ["class:sales.ts#Sales", "READS"],
+    [sales, "READS"],
     [method, "READS"],
   ]);
-  expect(findDependents(graph, [price]).dependents.find(({ id }) => id === "function:sales.ts#page"))
-    .toMatchObject({ distance: 2, path: [{ kind: "CALLS", to: method }, { kind: "READS", to: price }] });
+  expect(graph.outgoing.get(page)?.map(({ kind, to }) => [kind, to])).toEqual([
+    ["CALLS", sales],
+    ["CALLS", method],
+  ]);
+  expect(findDependents(graph, [price]).dependents.find(({ id }) => id === page))
+    .toMatchObject({ distance: 2, path: [{ kind: "CALLS", to: sales }, { kind: "READS", to: price }] });
 });
 
 test("resolves static object binding keys to the source property", () => {

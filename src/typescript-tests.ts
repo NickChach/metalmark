@@ -1,6 +1,6 @@
 import { SyntaxKind, type CallExpression, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
-  isArrowFunction, isFunctionExpression, isIdentifier, isImportDeclaration, isNamedImports, isNamespaceImport,
+  isArrowFunction, isCallExpression, isFunctionExpression, isIdentifier, isImportDeclaration, isNamedImports, isNamespaceImport,
   isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
@@ -83,6 +83,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
     const scopes: (readonly Node[])[] = [source.statements];
     for (let roots = scopes.pop(); roots; roots = scopes.pop()) {
       walkCallsInExecutionScope(roots, registration => {
+        if (!isCallExpression(registration)) return;
         const kind = resolveRegistration(registration.expression, imports, checker);
         if (!kind) return;
         const callback = inlineCallback(registration);

@@ -82,6 +82,10 @@ test("respects shadowing, nested execution scopes and the local project boundary
 
   expect(resolveTypeScriptCalls(configPath)).toEqual({
     configPath,
+    diagnostics: [{
+      code: "TS2304", severity: "error", message: "Cannot find name 'missing'.",
+      file: "checkout.ts", line: 10, column: 13,
+    }],
     calls: [{
       callerId: "function:checkout.ts#checkout",
       calleeId: "function:checkout.ts#price",
@@ -285,6 +289,7 @@ test("traces class method calls to their declared targets and through their bodi
       [checkChild, childRun, 8],
       [run, helper, 6],
       [run, "method:service.ts#Service%23%23log", 6],
+      ["method:service.ts#Service.create", "class:service.ts#Service", 9],
       [named, run, 11],
       [childRun, run, 16],
     ]);

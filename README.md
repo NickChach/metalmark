@@ -26,14 +26,23 @@ npm run dev -- inspect --project ./tsconfig.json
 The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's config to `inspect` to inspect it individually.
 Project commands report a TypeScript error when a source file listed in the configuration is missing.
 
+Project reports include a `diagnostics` array when TypeScript reports errors or warnings for the selected project.
+Each diagnostic has a `code`, `severity`, and `message`, with a config-relative `file` and one-based `line`
+and `column` when available. The CLI can return a partial report with exit status 0, so automated consumers should
+check `diagnostics` before interpreting an empty graph or impact set.
+A solution-only config reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects'
+configs to analyze its sources. If an impact target is unknown and diagnostics are available, the CLI returns
+them in JSON alongside an `UNKNOWN_SYMBOL_ID` error and exits with status 1.
+
 ## List symbols
 
 ```sh
 npm run dev -- symbols --project ./tsconfig.json
 ```
 
-The JSON report lists named top-level functions, variables, classes, interfaces, type aliases, and enums from the same local
-source files as `inspect`. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
+The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local
+source files as `inspect`. Anonymous default function and class declarations use the name `default`, with their
+location pointing to the `default` keyword. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
 top-level classes have their own entries. For example, `Service#run` is an instance method and `Service.run` is static.
 Method names can be identifiers, private names, or string or numeric literals, including computed literal names.
 Property nodes cover named class fields, interface properties, properties of named object type aliases, and
@@ -63,13 +72,19 @@ whether it uses `?`, a rest parameter, or a default value. A `null` type indicat
 npm run dev -- calls --project ./tsconfig.json
 ```
 
-The JSON report has one entry per resolved call site. Each entry contains `callerId` and `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the call starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
+The JSON report has one entry per caller and resolved call or construction site. Each entry contains `callerId` and
+`calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the
+expression starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and
+re-exports to their original declarations.
 
 The callee can be a named top-level function, a top-level variable binding, or an indexed class method in the selected
-project's local files. Calls through mutable variables point to the binding. The resolver uses the selected signature
+project's local files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point
+to the binding. The resolver uses the selected signature
 for function overloads declared across files.
 
-The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It also visits top-level
+The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls
+in constructor bodies and parameter defaults to the class, and calls in field initializers to the class and, when
+indexed, the field. It also visits top-level
 variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
 A call in a destructured variable's initializer is attributed to each binding. Computed object method names and nested
 class superclass expressions evaluated in those scopes are visited. Calls inside inline arrow functions and function
@@ -114,6 +129,7 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   and increments both read and write their target. Two accesses that TypeScript resolves to the same
   property declaration share one graph node. A property target requires a static key and an unambiguous
   declaration in the selected project.
+  Reading an enum member by a static key records `READS` edges to the member and its enum.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
   including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured
@@ -125,8 +141,8 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
   `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
-- `TESTS` links a test file to local functions, callable variables, and class methods directly called in inline
-  Vitest `test` or `it` callbacks. Metalmark recognizes named and namespace imports from `vitest`, inline `describe`
+- `TESTS` links a test file to local functions, callable variables, and methods directly called in inline
+  Vitest `test` or `it` callbacks, and to classes directly constructed there. Metalmark recognizes named and namespace imports from `vitest`, inline `describe`
   suites, and `.only`. Evidence points to each call site. Include the test files in the selected project, for example
   by passing a test-specific tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are
   outside this analysis. Calls inside nested functions are outside the test callback's direct scope. The edges

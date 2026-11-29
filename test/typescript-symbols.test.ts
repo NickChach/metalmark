@@ -61,6 +61,7 @@ test("overloads produce one symbol located at the implementation when present", 
   expect(listTypeScriptSymbols(configPath).symbols).toMatchObject([
     { id: "function:functions.ts#getUser", line: 3, column: 17 },
     { id: "function:functions.ts#findUser", line: 4, column: 18 },
+    { id: "function:functions.ts#default", name: "default", line: 6, column: 8, inferredType: "() => void" },
   ]);
 });
 
@@ -115,6 +116,7 @@ test("extracts named top-level declarations and individual destructured bindings
     { id: "variable:catalog.ts#other", line: 7 },
     { id: "class:catalog.ts#Catalog", name: "Catalog", kind: "class", line: 8, column: 14 },
     { id: "method:catalog.ts#Catalog%23lookup", name: "Catalog#lookup", kind: "method", line: 8, column: 24 },
+    { id: "class:catalog.ts#default", name: "default", line: 9, column: 8 },
   ]);
 });
 

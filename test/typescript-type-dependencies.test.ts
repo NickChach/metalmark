@@ -69,6 +69,7 @@ test("resolves explicit type references and follows them alongside calls", () =>
     quoteUsesRate,
     typeEdge(quote, summary, [5, 19], [6, 32]),
     typeEdge("interface:checkout.ts#Container", rate, [16, 31]),
+    typeEdge("type-alias:checkout.ts#Anonymous", "class:pricing.ts#default", [18, 38]),
     typeEdge("type-alias:checkout.ts#Inline", rate, [4, 34]),
     typeEdge("type-alias:checkout.ts#ScheduleInput", "class:pricing.ts#Schedule", [17, 22], [17, 44]),
     typeEdge(summary, rate, [3, 27], [3, 50]),

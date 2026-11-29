@@ -1,11 +1,26 @@
 import { dirname, resolve } from "node:path";
 import {
-  API, ModuleKind, formatDiagnostics, type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule,
+  API, DiagnosticCategory, ModuleKind, formatDiagnostics,
+  type CreateSnapshotParams, type Diagnostic, type ModuleResolver, type Project, type ResolvedModule,
 } from "typescript/sync";
 import { relativeSourcePath } from "./source-identity.ts";
 
-interface ProjectInspection {
+interface ProjectDiagnostic {
+  code: string;
+  severity: "error" | "warning";
+  message: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  projectReferences?: string[];
+}
+
+export interface ProjectReportMetadata {
   configPath: string;
+  diagnostics?: ProjectDiagnostic[];
+}
+
+interface ProjectInspection extends ProjectReportMetadata {
   configFiles: string[];
   rootFiles: string[];
   sourceFiles: string[];
@@ -16,10 +31,50 @@ export interface TypeScriptProjectContext {
   configPath: string;
   project: Project;
   sourceFiles: readonly string[];
+  readonly reportMetadata: ProjectReportMetadata;
   resolveRequire(specifier: string, containingDirectory: string): ResolvedModule | undefined;
 }
 
 type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T : never;
+
+function projectReportMetadata(
+  configPath: string,
+  { program, parsedCommandLine }: Project,
+  sourceFiles: readonly string[],
+  programDiagnostics: readonly Diagnostic[],
+): ProjectReportMetadata {
+  const directory = dirname(configPath);
+  const references = parsedCommandLine.projectReferences ?? [];
+  const solutionOnly = sourceFiles.length === 0 && references.length > 0 && parsedCommandLine.fileNames.length === 0;
+
+  const diagnostics: ProjectDiagnostic[] = [];
+  const compilerDiagnostics = [...programDiagnostics];
+  if (solutionOnly) {
+    diagnostics.push({
+      code: "SOLUTION_CONFIG",
+      severity: "warning",
+      message: "This config only lists project references. Select a referenced project's tsconfig with --project to analyze its sources.",
+      projectReferences: references.map(({ path }) => relativeSourcePath(directory, path)).sort(),
+    });
+  } else {
+    compilerDiagnostics.push(...program.getGlobalDiagnostics());
+    if (sourceFiles.length) {
+      for (const diagnostic of program.getSyntacticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
+      for (const diagnostic of program.getSemanticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
+    }
+  }
+  for (const { category, code, text, fileName, startPosition } of compilerDiagnostics) {
+    if (category !== DiagnosticCategory.Error && category !== DiagnosticCategory.Warning) continue;
+    diagnostics.push({
+      code: `TS${code}`,
+      severity: category === DiagnosticCategory.Error ? "error" : "warning",
+      message: text,
+      ...(fileName && { file: relativeSourcePath(directory, fileName) }),
+      ...(startPosition && { line: startPosition.line + 1, column: startPosition.character + 1 }),
+    });
+  }
+  return diagnostics.length ? { configPath, diagnostics } : { configPath };
+}
 
 /** Return data detached from the compiler snapshot, which is disposed when the query returns. */
 export function withTypeScriptProject<T>(
@@ -42,7 +97,8 @@ export function withTypeScriptProject<T>(
     throw new Error(formatDiagnostics(configDiagnostics, api).trimEnd());
   }
 
-  const missingFileDiagnostics = program.getProgramDiagnostics().filter(({ code }) =>
+  const programDiagnostics = program.getProgramDiagnostics();
+  const missingFileDiagnostics = programDiagnostics.filter(({ code }) =>
     code === 6053 || code === 6231, // File not found or path could not be resolved.
   );
   if (missingFileDiagnostics.length > 0) {
@@ -58,6 +114,9 @@ export function withTypeScriptProject<T>(
   let resolver: ModuleResolver | undefined;
   return query({
     configPath, project, sourceFiles,
+    get reportMetadata() {
+      return projectReportMetadata(configPath, project, sourceFiles, programDiagnostics);
+    },
     resolveRequire(specifier, containingDirectory) {
       // The program may not have cached resolutions for require calls in TypeScript files.
       resolver ??= resources.use(api.createModuleResolver(program.getCompilerOptions()));
@@ -67,13 +126,13 @@ export function withTypeScriptProject<T>(
 }
 
 export function inspectTypeScriptProject(configFile: string): ProjectInspection {
-  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles }) => {
+  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles, reportMetadata }) => {
     const { program, parsedCommandLine } = project;
     const projectDirectory = dirname(configPath);
     const relativePaths = (paths: readonly string[]) => paths.map(path => relativeSourcePath(projectDirectory, path)).sort();
 
     return {
-      configPath,
+      ...reportMetadata,
       configFiles: relativePaths(program.getConfigFileNames()),
       rootFiles: relativePaths(parsedCommandLine.fileNames),
       sourceFiles: relativePaths(sourceFiles),

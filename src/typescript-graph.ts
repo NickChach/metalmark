@@ -34,6 +34,12 @@ export function collectTypeScriptGraph(context: TypeScriptProjectContext, { incl
   };
 }
 
-export function buildTypeScriptGraph(configFile: string, options?: { includeParameterSignatures?: boolean }) {
-  return withTypeScriptProject(configFile, context => collectTypeScriptGraph(context, options));
+export function buildTypeScriptGraph(
+  configFile: string,
+  { includeDiagnostics = false, includeParameterSignatures = true } = {},
+) {
+  return withTypeScriptProject(configFile, context => ({
+    ...collectTypeScriptGraph(context, { includeParameterSignatures }),
+    ...(includeDiagnostics && context.reportMetadata),
+  }));
 }

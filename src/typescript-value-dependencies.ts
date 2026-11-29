@@ -95,7 +95,16 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
       const destructured = reference.kind === "destructured";
       let kinds: readonly (AccessKind | "REFERENCES")[];
       const ids = new Set<string>();
-      if (target.flags & SymbolFlags.Function) {
+      if (target.flags & SymbolFlags.EnumMember) {
+        if (!destructured && !accessKinds(expression).includes("READS")) continue;
+        kinds = ["READS"];
+        for (const handle of target.declarations) {
+          const declaration = index.resolveDeclaration(handle);
+          if (declaration?.symbol.kind !== "enum-member") continue;
+          ids.add(declaration.symbol.id);
+          if (declaration.enumOwner) ids.add(declaration.enumOwner.id);
+        }
+      } else if (target.flags & SymbolFlags.Function) {
         if (!isFunctionValue(expression) || (receiver && !isNamespaceReference(receiver, checker))) continue;
         kinds = ["REFERENCES"];
         for (const handle of target.declarations) {

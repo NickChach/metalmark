@@ -75,6 +75,12 @@ test("traces direct calls in Vitest callbacks to test files through impact", () 
     ],
   };
   expect(graph.edges.filter(({ kind }) => kind === "TESTS")).toEqual([
+    {
+      from: testFile,
+      kind: "TESTS",
+      to: "class:cart.ts#Cart",
+      evidence: [{ file: testPath, line: 9, column: 5 }],
+    },
     testsTotal,
     {
       from: testFile,

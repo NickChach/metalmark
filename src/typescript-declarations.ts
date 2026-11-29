@@ -1,7 +1,11 @@
-import { SyntaxKind, type BindingName, type EnumMember, type Identifier, type PropertyName, type Node, type SourceFile } from "typescript/ast";
+import {
+  SyntaxKind, type BindingName, type DefaultKeyword, type EnumMember, type Identifier, type PropertyName,
+  type Node, type SourceFile,
+} from "typescript/ast";
 import {
   isClassDeclaration,
   isComputedPropertyName,
+  isDefaultKeyword,
   isEnumDeclaration,
   isFunctionDeclaration,
   isIdentifier,
@@ -41,7 +45,7 @@ interface LocatedDeclaration extends TopLevelDeclaration {
 interface NamedDeclaration {
   kind: SymbolKind;
   node: Node;
-  names: Iterable<Identifier>;
+  names: Iterable<Identifier | DefaultKeyword>;
 }
 
 export function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
@@ -77,10 +81,11 @@ function memberName(owner: string, separator: "." | "#", property: PropertyName)
 
 function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
   for (const node of sourceFile.statements) {
-    if (isFunctionDeclaration(node) && node.name?.text) {
-      yield { kind: "function", node, names: [node.name] };
-    } else if (isClassDeclaration(node) && node.name?.text) {
-      yield { kind: "class", node, names: [node.name] };
+    if (isFunctionDeclaration(node) || isClassDeclaration(node)) {
+      const name = node.name?.text ? node.name : node.modifiers?.find(isDefaultKeyword);
+      if (name) {
+        yield { kind: isFunctionDeclaration(node) ? "function" : "class", node, names: [name] };
+      }
     } else if (isEnumDeclaration(node) && node.name.text) {
       yield { kind: "enum", node, names: [node.name] };
     } else if (isInterfaceDeclaration(node) && node.name.text) {
@@ -110,14 +115,14 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iter
 
   for (const { kind, node, names } of namedTopLevelDeclarations(sourceFile)) {
     const hasImplementation = isFunctionDeclaration(node) && node.body !== undefined;
-    for (const identifier of names) {
-      yield describe(kind, identifier.text, node, identifier, hasImplementation);
+    for (const name of names) {
+      yield describe(kind, isDefaultKeyword(name) ? "default" : name.text, node, name, hasImplementation);
     }
-    if (isClassDeclaration(node) && node.name) {
+    if (isClassDeclaration(node)) {
       for (const member of node.members) {
         if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
         const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
-        const name = memberName(node.name.text, separator, member.name);
+        const name = memberName(node.name?.text || "default", separator, member.name);
         if (name === undefined) continue;
         const method = isMethodDeclaration(member);
         yield describe(method ? "method" : "property", name, member, member.name, method && !!member.body);
