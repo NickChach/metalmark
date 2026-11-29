@@ -54,12 +54,11 @@ interface LocatedDeclaration extends TopLevelDeclaration {
 interface SourceDeclarations {
   source: SourceFile;
   file: string;
-  declarations: Iterable<readonly [Node, readonly TopLevelSymbol[]]>;
+  declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
   inferredValueTypes: ReadonlyMap<TopLevelSymbol, Type>;
 }
 
 interface IndexedSourceFile extends SourceDeclarations {
-  declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
   variableBindings: ReadonlyMap<Node, TopLevelSymbol>;
 }
 

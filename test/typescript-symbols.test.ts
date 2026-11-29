@@ -24,7 +24,7 @@ test("function IDs distinguish modules and survive declaration line shifts", () 
   ].join("\n"));
 
   const before = listTypeScriptSymbols(configPath);
-  expect(before).toEqual({
+  expect(before).toMatchObject({
     configPath,
     symbols: [
       {

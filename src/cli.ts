@@ -39,8 +39,8 @@ const commands = new Map<string, ProjectCommand>([
   ["graph", projectCommand(
     "Build the symbol dependency graph with source locations.",
     configFile => {
-      const { configPath, nodes, edges } = buildTypeScriptGraph(configFile);
-      return { configPath, nodes, edges };
+      const { configPath, nodes, edges, parameterSignatures } = buildTypeScriptGraph(configFile);
+      return { configPath, nodes, edges, parameterSignatures };
     },
   )],
   ["impact", {
@@ -76,7 +76,7 @@ const commands = new Map<string, ProjectCommand>([
         includePaths: !values["no-paths"],
       };
 
-      const graph = buildTypeScriptGraph(configFile);
+      const graph = buildTypeScriptGraph(configFile, { includeParameterSignatures: false });
       const findImpact = values["per-target"] ? findDependentsByTarget : findDependents;
       const report = findImpact(graph, values.symbol, maxDepth, options);
       return {

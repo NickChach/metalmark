@@ -3,13 +3,14 @@ import { collectTypeScriptCalls } from "./typescript-calls.ts";
 import { indexTypeScriptDeclarations } from "./typescript-declarations.ts";
 import { collectTypeScriptImports } from "./typescript-imports.ts";
 import { collectTypeScriptRenderRelationships } from "./typescript-jsx-dependencies.ts";
+import { collectParameterSignatures } from "./typescript-parameters.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
 import { collectTypeScriptTests } from "./typescript-tests.ts";
 import { collectTypeScriptTypeRelationships } from "./typescript-type-dependencies.ts";
 import { collectTypeScriptValueRelationships } from "./typescript-value-dependencies.ts";
 
 /** Analyze a live project and return a graph detached from the compiler snapshot. */
-export function collectTypeScriptGraph(context: TypeScriptProjectContext) {
+export function collectTypeScriptGraph(context: TypeScriptProjectContext, { includeParameterSignatures = true } = {}) {
   const index = indexTypeScriptDeclarations(context);
   const { checker, program } = context.project;
   const calls = collectTypeScriptCalls(checker, index);
@@ -23,9 +24,13 @@ export function collectTypeScriptGraph(context: TypeScriptProjectContext) {
     ...calls, ...imports.relationships, ...renderRelationships, ...typeRelationships, ...values.relationships,
     ...tests.relationships,
   ]);
-  return { configPath: context.configPath, ...graph };
+  return {
+    configPath: context.configPath,
+    ...graph,
+    ...(includeParameterSignatures && { parameterSignatures: collectParameterSignatures(checker, index) }),
+  };
 }
 
-export function buildTypeScriptGraph(configFile: string) {
-  return withTypeScriptProject(configFile, collectTypeScriptGraph);
+export function buildTypeScriptGraph(configFile: string, options?: { includeParameterSignatures?: boolean }) {
+  return withTypeScriptProject(configFile, context => collectTypeScriptGraph(context, options));
 }

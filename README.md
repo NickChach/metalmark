@@ -50,6 +50,12 @@ object literal properties, and functions or methods with inferred returns. TypeS
 declaration's scope. For example, `let amount = 5` reports `"inferredType": "number"`. A function or method reports
 its callable type, including the return type.
 
+Both reports include `parameterSignatures` for callable declarations in the selected project's source files. This covers
+functions, arrows, callbacks, methods, constructors, accessors, and callable type declarations. Each overload and its
+implementation has its own entry. Entries identify the source location and include `ownerIds` when an indexed symbol
+contains the declaration. Each parameter lists its source name or binding pattern, its compiler-resolved `type`, and
+whether it uses `?`, a rest parameter, or a default value. A `null` type indicates that the compiler could not resolve it.
+
 ## Resolve calls
 
 ```sh
@@ -80,7 +86,7 @@ parameters, local variable bindings, and external or unresolved targets. Runtime
 npm run dev -- graph --project ./tsconfig.json
 ```
 
-The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
+The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
 - `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal
