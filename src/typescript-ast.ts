@@ -5,9 +5,13 @@ import {
   isTypeAssertion,
 } from "typescript/ast/is";
 
+export function isExpressionWrapper(node: Node) {
+  return isParenthesizedExpression(node) || isNonNullExpression(node) || isAsExpression(node)
+    || isSatisfiesExpression(node) || isTypeAssertion(node) || isExpressionWithTypeArguments(node);
+}
+
 export function unwrapExpression(expression: Expression): Expression {
-  while (isParenthesizedExpression(expression) || isNonNullExpression(expression) || isAsExpression(expression)
-    || isSatisfiesExpression(expression) || isTypeAssertion(expression) || isExpressionWithTypeArguments(expression)) {
+  while (isExpressionWrapper(expression)) {
     expression = expression.expression;
   }
   return expression;

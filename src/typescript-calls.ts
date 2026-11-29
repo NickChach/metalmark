@@ -1,11 +1,12 @@
 import { SyntaxKind, type CallExpression, type Expression, type Node } from "typescript/ast";
 import {
   isCallExpression, isClassLikeDeclaration, isComputedPropertyName, isDecorator, isExpressionWithTypeArguments,
-  isFunctionDeclaration, isFunctionLikeDeclaration, isIdentifier, isTypeNode,
+  isFunctionDeclaration, isFunctionLikeDeclaration, isIdentifier, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
-import { type Checker, SymbolFlags } from "typescript/sync";
+import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import {
   indexTypeScriptDeclarations, resolveIndexedDeclaration, type TypeScriptDeclarationIndex,
 } from "./typescript-declarations.ts";
@@ -19,23 +20,6 @@ interface ResolvedCall {
   column: number;
 }
 
-function resolveBinding(checker: Checker, name: Node) {
-  const binding = checker.getSymbolAtLocation(name);
-  return binding && (binding.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(binding) : binding);
-}
-
-function isNamespaceReference(expression: Expression, checker: Checker): boolean {
-  let receiver = unwrapExpression(expression);
-  for (let access = staticMemberAccess(receiver); access; access = staticMemberAccess(receiver)) {
-    const binding = resolveBinding(checker, access.name);
-    if (!binding || !(binding.flags & SymbolFlags.Module)) return false;
-    receiver = unwrapExpression(access.receiver);
-  }
-  if (!isIdentifier(receiver)) return false;
-  const binding = resolveBinding(checker, receiver);
-  return !!binding && !!(binding.flags & SymbolFlags.Module);
-}
-
 function resolveFunction(call: CallExpression, checker: Checker, index: TypeScriptDeclarationIndex) {
   const expression = unwrapExpression(call.expression);
   const access = staticMemberAccess(expression);
@@ -43,7 +27,7 @@ function resolveFunction(call: CallExpression, checker: Checker, index: TypeScri
   const name = access?.name ?? (isIdentifier(expression) ? expression : undefined);
   if (!name) return;
 
-  const target = resolveBinding(checker, name);
+  const target = resolveAlias(checker, checker.getSymbolAtLocation(name));
   if (!target) return;
   let handle = target.valueDeclaration;
   if (!handle || !isFunctionDeclaration.Handle(handle)) return;
@@ -61,13 +45,24 @@ function resolveFunction(call: CallExpression, checker: Checker, index: TypeScri
   return resolveIndexedDeclaration(index, handle)?.symbols[0];
 }
 
+function callRoots(declaration: Node): readonly Node[] {
+  if (isFunctionDeclaration(declaration) && declaration.body) {
+    return [...declaration.parameters, declaration.body];
+  }
+  if (isVariableDeclaration(declaration)) {
+    return declaration.initializer ? [declaration.name, declaration.initializer] : [declaration.name];
+  }
+  return [];
+}
+
 export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclarationIndex): DependencyRelationship[] {
   const calls: DependencyRelationship[] = [];
 
   for (const { source, file, declarations } of index.files.values()) {
-    for (const [statement, [caller]] of declarations) {
-      if (!isFunctionDeclaration(statement) || !statement.body) continue;
-      walkTypeScriptNodes([...statement.parameters, statement.body], node => {
+    for (const [statement, callers] of declarations) {
+      const roots = callRoots(statement);
+      if (!roots.length) continue;
+      walkTypeScriptNodes(roots, node => {
         if (isFunctionLikeDeclaration(node)) {
           const name = "name" in node ? node.name : undefined;
           return name && isComputedPropertyName(name) ? [name.expression] : [];
@@ -82,17 +77,16 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
           }
           return evaluated;
         }
+        if (isExpressionWithTypeArguments(node)) return [node.expression];
         if (isTypeNode(node)) return [];
         if (isCallExpression(node)) {
           const target = resolveFunction(node, checker, index);
           if (target) {
             const position = source.getLineAndCharacterOfPosition(node.getStart(source));
-            calls.push({
-              from: caller.id,
-              kind: "CALLS",
-              to: target.id,
-              evidence: { file, line: position.line + 1, column: position.character + 1 },
-            });
+            const evidence = { file, line: position.line + 1, column: position.character + 1 };
+            for (const caller of callers) {
+              calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
+            }
           }
         }
       });

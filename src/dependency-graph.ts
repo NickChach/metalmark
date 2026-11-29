@@ -1,4 +1,4 @@
-type DependencyKind = "CALLS" | "EXTENDS" | "IMPLEMENTS" | "TYPE_DEPENDS_ON";
+type DependencyKind = "CALLS" | "EXTENDS" | "IMPLEMENTS" | "READS" | "TYPE_DEPENDS_ON" | "WRITES";
 
 interface DependencyEvidence {
   file: string;

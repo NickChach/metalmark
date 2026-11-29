@@ -37,12 +37,14 @@ export interface TopLevelSymbol {
 
 interface LocatedDeclaration extends TopLevelDeclaration {
   node: Node;
+  nameNode: Node;
 }
 
 interface IndexedSourceFile {
   source: SourceFile;
   file: string;
   declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
+  variableBindings: ReadonlyMap<Node, TopLevelSymbol>;
 }
 
 export interface TypeScriptDeclarationIndex {
@@ -57,6 +59,13 @@ export function resolveIndexedDeclaration(index: TypeScriptDeclarationIndex, han
   if (!node) return;
   const symbols = declarations.get(node);
   if (symbols) return { node, symbols, declarations };
+}
+
+export function resolveIndexedVariable(index: TypeScriptDeclarationIndex, handle: NodeHandle): TopLevelSymbol | undefined {
+  const bindings = index.files.get(handle.path)?.variableBindings;
+  if (!bindings) return;
+  const node = handle.resolve();
+  return node && bindings.get(node);
 }
 
 interface NamedDeclaration {
@@ -111,6 +120,7 @@ function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<Lo
     const position = sourceFile.getLineAndCharacterOfPosition(nameNode.getStart(sourceFile));
     return {
       node,
+      nameNode,
       kind,
       name,
       file,
@@ -136,7 +146,7 @@ function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<Lo
 }
 
 export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
-  return Array.from(locatedDeclarations(sourceFile, file), ({ node, ...declaration }) => declaration);
+  return Array.from(locatedDeclarations(sourceFile, file), ({ node, nameNode, ...declaration }) => declaration);
 }
 
 /** The AST nodes in this index belong to the project's live compiler snapshot. */
@@ -152,11 +162,13 @@ export function indexTypeScriptDeclarations(
     if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
 
     const declarations = new Map<Node, TopLevelSymbol[]>();
+    const variableBindings = new Map<Node, TopLevelSymbol>();
     const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
     for (const declaration of locatedDeclarations(source, path)) {
       const { id, file } = getSymbolIdentity(directory, declaration);
-      const { node, kind, name, line, column, hasImplementation } = declaration;
+      const { node, nameNode, kind, name, line, column, hasImplementation } = declaration;
       const symbol = { id, kind, name, file, line, column };
+      if (kind === "variable" && nameNode.parent) variableBindings.set(nameNode.parent, symbol);
       const bindings = declarations.get(node);
       if (bindings) {
         bindings.push(symbol);
@@ -170,7 +182,7 @@ export function indexTypeScriptDeclarations(
       }
     }
 
-    files.set(source.path, { source, file: relativeSourcePath(directory, path), declarations });
+    files.set(source.path, { source, file: relativeSourcePath(directory, path), declarations, variableBindings });
     for (const { symbol } of representatives.values()) {
       symbols.push(symbol);
     }

@@ -2,31 +2,28 @@ import {
   SyntaxKind, type EntityName, type Expression, type Identifier, type Node, type StringLiteralLikeNode,
 } from "typescript/ast";
 import { isHeritageClause, isIdentifier, isImportTypeNode, isQualifiedName, isTypeQueryNode, isTypeReferenceNode } from "typescript/ast/is";
-import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
+import type { Checker, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { resolveAlias } from "./typescript-bindings.ts";
 import {
-  resolveIndexedDeclaration, type TopLevelSymbol, type TypeScriptDeclarationIndex,
+  resolveIndexedDeclaration, resolveIndexedVariable, type TopLevelSymbol, type TypeScriptDeclarationIndex,
 } from "./typescript-declarations.ts";
 
 type TypeRelationshipKind = "EXTENDS" | "IMPLEMENTS" | "TYPE_DEPENDS_ON";
+type VariableTargets = "include" | "only";
 
 interface TypeReference {
   name: Identifier | StringLiteralLikeNode;
   fromIds: readonly string[];
   kind: TypeRelationshipKind;
   classBase?: boolean;
+  variableTargets?: VariableTargets;
 }
 
 function lastIdentifier(name: EntityName | undefined): Identifier | undefined {
   if (name && isQualifiedName(name)) return isIdentifier(name.right) ? name.right : undefined;
   return name;
-}
-
-function referencedTypeName(node: Node): Identifier | undefined {
-  if (isTypeReferenceNode(node)) return lastIdentifier(node.typeName);
-  if (isTypeQueryNode(node)) return lastIdentifier(node.exprName);
-  if (isImportTypeNode(node)) return lastIdentifier(node.qualifier);
 }
 
 function baseClassName(expression: Expression): TypeReference["name"] | undefined {
@@ -39,11 +36,17 @@ function* resolveTypeTargets(
   binding: Symbol | undefined,
   checker: Checker,
   index: TypeScriptDeclarationIndex,
+  variableTargets: VariableTargets | undefined,
 ): Iterable<TopLevelSymbol> {
-  if (!binding) return;
-  const target = binding.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(binding) : binding;
+  const target = resolveAlias(checker, binding);
+  if (!target) return;
 
   for (const handle of target.declarations) {
+    if (variableTargets) {
+      const variable = resolveIndexedVariable(index, handle);
+      if (variable) yield variable;
+      if (variable || variableTargets === "only") continue;
+    }
     const declaration = resolveIndexedDeclaration(index, handle);
     if (!declaration) continue;
     const { node, symbols: [symbol], declarations } = declaration;
@@ -88,16 +91,29 @@ export function collectTypeScriptTypeRelationships(
           }
           return children;
         }
-        const name = referencedTypeName(child);
-        if (name) references.push({ name, fromIds, kind: "TYPE_DEPENDS_ON" });
+        if (isTypeQueryNode(child) || (isImportTypeNode(child) && child.isTypeOf)) {
+          let qualifier = isTypeQueryNode(child) ? child.exprName : child.qualifier;
+          let variableTargets: VariableTargets = "include";
+          while (qualifier) {
+            const name = lastIdentifier(qualifier);
+            if (name) references.push({ name, fromIds, kind: "TYPE_DEPENDS_ON", variableTargets });
+            if (!isQualifiedName(qualifier)) break;
+            qualifier = qualifier.left;
+            variableTargets = "only";
+          }
+        } else {
+          const name = isTypeReferenceNode(child) ? lastIdentifier(child.typeName)
+            : isImportTypeNode(child) ? lastIdentifier(child.qualifier) : undefined;
+          if (name) references.push({ name, fromIds, kind: "TYPE_DEPENDS_ON" });
+        }
       });
     }
     if (!references.length) continue;
 
     const bindings = checker.getSymbolAtLocation(references.map(({ name }) => name));
-    for (const [position, { name, fromIds, kind, classBase }] of references.entries()) {
+    for (const [position, { name, fromIds, kind, classBase, variableTargets }] of references.entries()) {
       const toIds = new Set<string>();
-      for (const target of resolveTypeTargets(bindings[position], checker, index)) {
+      for (const target of resolveTypeTargets(bindings[position], checker, index, variableTargets)) {
         if (classBase && target.kind !== "class") continue;
         if (kind !== "TYPE_DEPENDS_ON" && (target.kind === "enum" || target.kind === "enum-member")) continue;
         toIds.add(target.id);

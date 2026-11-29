@@ -47,7 +47,7 @@ npm run dev -- calls --project ./tsconfig.json
 
 The JSON report has one entry per resolved call site. Each entry contains `callerId` and `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the call starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
-Both endpoints must be named top-level function declarations in the selected project's local files. For overloads declared across files, the selected signature identifies the target file. The resolver visits function bodies and parameter initializers, including computed object method names and nested class superclass expressions evaluated there. It skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
+The callee must be a named top-level function declaration in the selected project's local files. For overloads declared across files, the selected signature identifies the target file. The resolver visits top-level function bodies and parameter initializers and top-level variable initializers. It includes computed object method names and nested class superclass expressions evaluated there. A call in a destructured variable's initializer is attributed to each binding. The resolver skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
 
 ## Build the dependency graph
 
@@ -58,6 +58,9 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
+- `READS` and `WRITES` link a top-level symbol to local top-level variable bindings it uses. A direct assignment
+  writes the binding. Compound assignments and increments both read and write it. Assigning to a property of an
+  object reads the variable that holds the object.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
   including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured
@@ -68,6 +71,7 @@ The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from t
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also
 includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
+Type queries can also refer to top-level variables, such as `typeof settings` and `typeof import("…").settings`.
 
 Each edge points from the dependent symbol (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 

@@ -3,6 +3,7 @@ import { collectTypeScriptCalls } from "./typescript-calls.ts";
 import { indexTypeScriptDeclarations } from "./typescript-declarations.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
 import { collectTypeScriptTypeRelationships } from "./typescript-type-dependencies.ts";
+import { collectTypeScriptVariableRelationships } from "./typescript-variable-dependencies.ts";
 
 /** Analyze a live project and return a graph detached from the compiler snapshot. */
 export function collectTypeScriptGraph(context: TypeScriptProjectContext) {
@@ -10,7 +11,9 @@ export function collectTypeScriptGraph(context: TypeScriptProjectContext) {
   const { checker } = context.project;
   const calls = collectTypeScriptCalls(checker, index);
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index);
-  return { configPath: context.configPath, ...buildDependencyGraph(index.symbols, [...calls, ...typeRelationships]) };
+  const variableRelationships = collectTypeScriptVariableRelationships(checker, index);
+  const graph = buildDependencyGraph(index.symbols, [...calls, ...typeRelationships, ...variableRelationships]);
+  return { configPath: context.configPath, ...graph };
 }
 
 export function buildTypeScriptGraph(configFile: string) {

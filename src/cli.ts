@@ -34,7 +34,7 @@ const commands = new Map<string, ProjectCommand>([
     "List top-level functions, variables, classes, interfaces, type aliases, enums, and enum members.",
     listTypeScriptSymbols,
   )],
-  ["calls", projectCommand("Resolve direct calls between named top-level functions.", resolveTypeScriptCalls)],
+  ["calls", projectCommand("Resolve direct calls from top-level functions and variable initializers.", resolveTypeScriptCalls)],
   ["graph", projectCommand(
     "Build the symbol dependency graph with source locations.",
     configFile => {
