@@ -27,8 +27,14 @@ test("function IDs distinguish modules and survive declaration line shifts", () 
   expect(before).toEqual({
     configPath,
     symbols: [
-      { id: "function:admin.ts#getUser", kind: "function", name: "getUser", file: "admin.ts", line: 2, column: 10 },
-      { id: "function:users.ts#getUser", kind: "function", name: "getUser", file: "users.ts", line: 1, column: 17 },
+      {
+        id: "function:admin.ts#getUser", kind: "function", name: "getUser", file: "admin.ts",
+        line: 2, column: 10, inferredType: "() => () => void",
+      },
+      {
+        id: "function:users.ts#getUser", kind: "function", name: "getUser", file: "users.ts",
+        line: 1, column: 17, inferredType: "() => string",
+      },
     ],
   });
 
@@ -100,10 +106,10 @@ test("extracts named top-level declarations and individual destructured bindings
     { id: "property:catalog.ts#Entry%23description", name: "Entry#description", line: 2, column: 26 },
     { id: "type-alias:catalog.ts#Search", name: "Search", kind: "type-alias", line: 3, column: 13 },
     { id: "variable:catalog.ts#Search", name: "Search", kind: "variable", line: 4, column: 14 },
-    { id: "variable:catalog.ts#query", line: 5, column: 5 },
-    { id: "variable:catalog.ts#limit", line: 5, column: 17 },
-    { id: "variable:catalog.ts#attempts", line: 6, column: 5 },
-    { id: "variable:catalog.ts#label", line: 7, column: 16 },
+    { id: "variable:catalog.ts#query", line: 5, column: 5, inferredType: "string" },
+    { id: "variable:catalog.ts#limit", line: 5, column: 17, inferredType: "number" },
+    { id: "variable:catalog.ts#attempts", line: 6, column: 5, inferredType: "number" },
+    { id: "variable:catalog.ts#label", line: 7, column: 16, inferredType: "string" },
     { id: "variable:catalog.ts#first", line: 7 },
     { id: "variable:catalog.ts#remaining", line: 7 },
     { id: "variable:catalog.ts#other", line: 7 },

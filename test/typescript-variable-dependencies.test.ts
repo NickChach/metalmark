@@ -6,6 +6,45 @@ import { findDependents } from "../src/dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "../src/typescript-calls.ts";
 import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
 
+test("records inferred binding types and follows dependencies on named types", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-bindings-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, JSON.stringify({
+    compilerOptions: { allowJs: true, strict: true, module: "esnext", moduleResolution: "bundler" },
+    files: ["checkout.js"],
+  }));
+  writeFileSync(join(fixture.path, "model.ts"), [
+    "export interface Quote { cents: number }",
+    "export function load(): { quote: Quote; count: number } { return { quote: { cents: 5 }, count: 1 }; }",
+  ].join("\n"));
+  writeFileSync(join(fixture.path, "checkout.js"), [
+    'import { load } from "./model";',
+    "export let amount = 5;",
+    "export const fixed = 5;",
+    "export const { quote, count } = load();",
+    "export const snapshot = { quote };",
+    "export class Order { value = quote; }",
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  const inferredTypes = new Map(graph.nodes.flatMap(node => "inferredType" in node ? [[node.id, node.inferredType]] : []));
+  expect(inferredTypes.get("variable:checkout.js#amount")).toBe("number");
+  expect(inferredTypes.get("variable:checkout.js#fixed")).toBe("5");
+  expect(inferredTypes.get("variable:checkout.js#count")).toBe("number");
+  expect(inferredTypes.get("variable:checkout.js#quote")).toBe('import("./model").Quote');
+  expect(inferredTypes.get("property:checkout.js#snapshot.quote")).toBe('import("./model").Quote');
+  expect(inferredTypes.get("property:checkout.js#Order%23value")).toBe('import("./model").Quote');
+
+  const quote = "interface:model.ts#Quote";
+  const { dependents } = findDependents(graph, [quote], 1, { edgeKinds: new Set(["TYPE_DEPENDS_ON"]) });
+  expect(dependents.filter(({ id }) => id.includes(":checkout.js#")).map(({ id }) => id)).toEqual([
+    "property:checkout.js#Order%23value",
+    "property:checkout.js#snapshot.quote",
+    "variable:checkout.js#quote",
+    "variable:checkout.js#snapshot",
+  ]);
+});
+
 test("traces initializer calls, imported variable reads, and type queries through impact", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-variable-graph-"));
   const configPath = join(fixture.path, "tsconfig.json");

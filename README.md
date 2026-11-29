@@ -45,6 +45,11 @@ has its own entry, including names introduced by destructuring. A variable initi
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
 Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`.
 
+The `symbols` and `graph` reports include an `inferredType` string for unannotated variable bindings, class fields,
+object literal properties, and functions or methods with inferred returns. TypeScript formats the type in the
+declaration's scope. For example, `let amount = 5` reports `"inferredType": "number"`. A function or method reports
+its callable type, including the return type.
+
 ## Resolve calls
 
 ```sh
@@ -103,10 +108,11 @@ The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from t
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
   including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured
-  variable declaration attributes its references to each of its bindings. It also captures types TypeScript infers
-  for unannotated returns from indexed functions, class methods, and variables initialized with inline functions.
+  variable declaration attributes its explicit references to each of its bindings. It also captures local types
+  inferred for individual variable bindings, properties, and unannotated returns from indexed functions, class methods,
+  and variables initialized with inline functions.
   The analyzer follows union and intersection members, type arguments, and properties of anonymous object types.
-  Inferred return-type evidence points to the declaration name.
+  Evidence for inferred relationships points to the declaration name.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
   `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.

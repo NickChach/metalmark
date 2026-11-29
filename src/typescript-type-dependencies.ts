@@ -114,16 +114,22 @@ export function collectTypeScriptTypeRelationships(
 ): DependencyRelationship[] {
   const relationships: DependencyRelationship[] = [];
 
-  for (const { source, file, declarations } of index.sourceFiles()) {
+  for (const { source, file, declarations, inferredValueTypes } of index.sourceFiles()) {
     const references: TypeReference[] = [];
 
     for (const [node, symbols] of declarations) {
       const returnType = inferredReturnType(node, checker);
-      if (returnType) {
-        for (const to of inferredTypeTargetIds(returnType, checker, index)) {
-          for (const { id: from, line, column } of symbols) {
-            relationships.push({ from, kind: "TYPE_DEPENDS_ON", to, evidence: { file, line, column } });
-          }
+      const returnTargets = returnType && inferredTypeTargetIds(returnType, checker, index);
+      for (const symbol of symbols) {
+        const { id: from, line, column } = symbol;
+        const valueType = inferredValueTypes.get(symbol);
+        const targets = valueType ? inferredTypeTargetIds(valueType, checker, index) : returnTargets;
+        if (!targets) continue;
+        if (valueType && returnTargets) {
+          for (const to of returnTargets) targets.add(to);
+        }
+        for (const to of targets) {
+          relationships.push({ from, kind: "TYPE_DEPENDS_ON", to, evidence: { file, line, column } });
         }
       }
 

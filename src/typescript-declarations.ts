@@ -20,7 +20,7 @@ import {
   isTypeAliasDeclaration,
   isVariableStatement,
 } from "typescript/ast/is";
-import type { NodeHandle } from "typescript/sync";
+import { TypeFormatFlags, type NodeHandle, type Type } from "typescript/sync";
 import { unwrapExpression } from "./typescript-ast.ts";
 import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
 import type { TypeScriptProjectContext } from "./typescript-project.ts";
@@ -43,6 +43,7 @@ export interface TopLevelSymbol {
   file: string;
   line: number;
   column: number;
+  inferredType?: string;
 }
 
 interface LocatedDeclaration extends TopLevelDeclaration {
@@ -54,6 +55,7 @@ interface SourceDeclarations {
   source: SourceFile;
   file: string;
   declarations: Iterable<readonly [Node, readonly TopLevelSymbol[]]>;
+  inferredValueTypes: ReadonlyMap<TopLevelSymbol, Type>;
 }
 
 interface IndexedSourceFile extends SourceDeclarations {
@@ -177,6 +179,12 @@ function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<Lo
   }
 }
 
+function hasInferredType(node: Node): boolean {
+  if (isVariableDeclaration(node) || isPropertyDeclaration(node)) return !node.type;
+  if (isFunctionDeclaration(node) || isMethodDeclaration(node)) return !!node.body && !node.type;
+  return isPropertyAssignment(node) || isShorthandPropertyAssignment(node);
+}
+
 export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
   return Array.from(locatedDeclarations(sourceFile, file), ({ node, nameNode, ...declaration }) => declaration);
 }
@@ -186,20 +194,24 @@ export function indexTypeScriptDeclarations(
   { configPath, project, sourceFiles }: TypeScriptProjectContext,
 ): TypeScriptDeclarationIndex {
   const directory = dirname(configPath);
+  const { checker, program } = project;
   const files = new Map<SourceFile["path"], IndexedSourceFile>();
   const symbols: TopLevelSymbol[] = [];
 
   for (const path of [...sourceFiles].sort()) {
-    const source = project.program.getSourceFile(path);
+    const source = program.getSourceFile(path);
     if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
 
     const declarations = new Map<Node, TopLevelSymbol[]>();
     const variableBindings = new Map<Node, TopLevelSymbol>();
+    const inferredValueTypes = new Map<TopLevelSymbol, Type>();
+    const typeCandidates: { symbol: TopLevelSymbol; nameNode: Node; node: Node }[] = [];
     const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
     for (const declaration of locatedDeclarations(source, path)) {
       const { id, file } = getSymbolIdentity(directory, declaration);
       const { node, nameNode, kind, name, line, column, hasImplementation } = declaration;
-      const symbol = { id, kind, name, file, line, column };
+      const symbol: TopLevelSymbol = { id, kind, name, file, line, column };
+      if (hasInferredType(node)) typeCandidates.push({ symbol, nameNode, node });
       if (kind === "variable" && nameNode.parent) variableBindings.set(nameNode.parent, symbol);
       const bindings = declarations.get(node);
       if (bindings) {
@@ -214,7 +226,17 @@ export function indexTypeScriptDeclarations(
       }
     }
 
-    files.set(source.path, { source, file: relativeSourcePath(directory, path), declarations, variableBindings });
+    if (typeCandidates.length) {
+      const types = checker.getTypeAtLocation(typeCandidates.map(({ nameNode }) => nameNode));
+      for (const [position, { symbol, node }] of typeCandidates.entries()) {
+        const type = types[position];
+        if (type.isErrorType()) continue;
+        symbol.inferredType = checker.typeToString(type, node, TypeFormatFlags.NoTruncation);
+        if (symbol.kind === "variable" || symbol.kind === "property") inferredValueTypes.set(symbol, type);
+      }
+    }
+
+    files.set(source.path, { source, file: relativeSourcePath(directory, path), declarations, variableBindings, inferredValueTypes });
     for (const { symbol } of representatives.values()) {
       symbols.push(symbol);
     }
@@ -223,8 +245,8 @@ export function indexTypeScriptDeclarations(
   return {
     symbols,
     *sourceFiles() {
-      for (const { source, file, declarations } of files.values()) {
-        yield { source, file, declarations: declarations.entries() };
+      for (const { source, file, declarations, inferredValueTypes } of files.values()) {
+        yield { source, file, declarations, inferredValueTypes };
       }
     },
     resolveDeclaration(handle) {
