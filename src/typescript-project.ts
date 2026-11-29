@@ -38,6 +38,13 @@ export function withTypeScriptProject<T>(
     throw new Error(formatDiagnostics(configDiagnostics, api).trimEnd());
   }
 
+  const missingFileDiagnostics = program.getProgramDiagnostics().filter(({ code }) =>
+    code === 6053 || code === 6231, // File not found or path could not be resolved.
+  );
+  if (missingFileDiagnostics.length > 0) {
+    throw new Error(formatDiagnostics(missingFileDiagnostics, api).trimEnd());
+  }
+
   const sourceFiles = program.getSourceFileNames().filter(path => {
     const metadata = program.getSourceFileMetadata(path);
     return !metadata?.isDefaultLibrary && !metadata?.isFromExternalLibrary;

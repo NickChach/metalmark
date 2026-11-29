@@ -64,3 +64,12 @@ test("ingestion reports TypeScript diagnostics for invalid configuration", () =>
 
   expect(() => inspectTypeScriptProject(configPath)).toThrow("error TS1109");
 });
+
+test.each(["missing.ts", "missing"])("ingestion rejects a missing configured file %s", missing => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-project-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, JSON.stringify({ files: ["present.ts", missing] }));
+  writeFileSync(join(fixture.path, "present.ts"), "export function present() {}");
+
+  expect(() => inspectTypeScriptProject(configPath)).toThrow(/(?:TS6053|TS6231).*missing/u);
+});

@@ -285,3 +285,71 @@ test.each(["from", "to"])("rejects a relationship with an unknown %s node", endp
   };
   expect(() => buildDependencyGraph(symbols, [relationship])).toThrow("Unknown dependency graph node missing");
 });
+
+test("tracks dependencies from type queries and asserted named bases", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-type-queries-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, JSON.stringify({
+    compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+    files: ["entry.ts"],
+  }));
+  writeFileSync(join(fixture.path, "model.ts"), "export class Base {} export enum Mode { Fast, Slow }");
+  writeFileSync(join(fixture.path, "entry.ts"), [
+    'import { Base, Mode } from "./model";',
+    'import * as model from "./model";',
+    "export type ModeKeys = keyof typeof Mode;",
+    "export type Member = typeof model.Mode.Fast;",
+    "export type Constructor = typeof Base;",
+    'export type Imported = typeof import("./model").Base;',
+    "export class Child extends Base! {}",
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  const uses = (id: string) => findDependents(graph, [id]).dependents.map(({ id, path }) => [id, path[0].kind]);
+  expect(uses("class:model.ts#Base")).toEqual([
+    ["class:entry.ts#Child", "EXTENDS"],
+    ["type-alias:entry.ts#Constructor", "TYPE_DEPENDS_ON"],
+    ["type-alias:entry.ts#Imported", "TYPE_DEPENDS_ON"],
+  ]);
+  expect(uses("enum:model.ts#Mode")).toEqual([
+    ["type-alias:entry.ts#Member", "TYPE_DEPENDS_ON"],
+    ["type-alias:entry.ts#ModeKeys", "TYPE_DEPENDS_ON"],
+  ]);
+  expect(uses("enum-member:model.ts#Mode.Fast")).toEqual([
+    ["type-alias:entry.ts#Member", "TYPE_DEPENDS_ON"],
+  ]);
+});
+
+test("preserves distinct symbol IDs for enum members and file paths with separators", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbol-ids-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, JSON.stringify({ files: ["schema.ts", "schema.ts#Mode.branch.ts"] }));
+  writeFileSync(join(fixture.path, "schema.ts"), 'export enum Mode { "branch.ts#Status.Ready", "branch.ts%23Status.Ready" }');
+  writeFileSync(join(fixture.path, "schema.ts#Mode.branch.ts"), "export enum Status { Ready }");
+
+  const { nodes } = buildTypeScriptGraph(configPath);
+  expect(nodes.filter(({ kind }) => kind === "enum-member")).toMatchObject([
+    { id: "enum-member:schema.ts#Mode.branch.ts%23Status.Ready", file: "schema.ts", name: "Mode.branch.ts#Status.Ready" },
+    { id: "enum-member:schema.ts#Mode.branch.ts%2523Status.Ready", file: "schema.ts", name: "Mode.branch.ts%23Status.Ready" },
+    { id: "enum-member:schema.ts%23Mode.branch.ts#Status.Ready", file: "schema.ts#Mode.branch.ts", name: "Status.Ready" },
+  ]);
+});
+
+test("analyzes deeply nested expressions and binding patterns", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-deep-graph-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "files": ["entry.ts"] }');
+  writeFileSync(join(fixture.path, "entry.ts"), [
+    "type Amount = number;",
+    "function seed() { return 1; }",
+    `export function total(): Amount { return seed()${" + 1".repeat(8_000)}; }`,
+    `export const ${"[".repeat(8_000)}leaf${"]".repeat(8_000)} = [] as any;`,
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  expect(graph.nodes.map(({ id }) => id)).toContain("variable:entry.ts#leaf");
+  expect(graph.edges.map(({ from, kind, to }) => [from, kind, to])).toEqual([
+    ["function:entry.ts#total", "CALLS", "function:entry.ts#seed"],
+    ["function:entry.ts#total", "TYPE_DEPENDS_ON", "type-alias:entry.ts#Amount"],
+  ]);
+});

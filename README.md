@@ -24,6 +24,7 @@ npm run dev -- inspect --project ./tsconfig.json
 ```
 
 The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's config to `inspect` to inspect it individually.
+Project commands report a TypeScript error when a source file listed in the configuration is missing.
 
 ## List top-level symbols
 
@@ -36,6 +37,7 @@ source files as `inspect`. Each enum member has an entry with a qualified name s
 has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.
+Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`.
 
 ## Resolve direct function calls
 
@@ -45,7 +47,7 @@ npm run dev -- calls --project ./tsconfig.json
 
 The JSON report has one entry per resolved call site. Each entry contains `callerId` and `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the call starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
-Both endpoints must be named top-level function declarations in the selected project's local files. The resolver visits function bodies and parameter initializers. It skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
+Both endpoints must be named top-level function declarations in the selected project's local files. For overloads declared across files, the selected signature identifies the target file. The resolver visits function bodies and parameter initializers, including computed object method names and nested class superclass expressions evaluated there. It skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
 
 ## Build the dependency graph
 
@@ -64,8 +66,8 @@ The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from t
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
   `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
 
-TypeScript resolves named imports, namespace imports, and re-exports for these relationships, as well as inline
-`import("…").Type` references for `TYPE_DEPENDS_ON`.
+TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also
+includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
 
 Each edge points from the dependent symbol (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 

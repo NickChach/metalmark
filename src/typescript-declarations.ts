@@ -66,14 +66,16 @@ interface NamedDeclaration {
 }
 
 function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
-  if (isIdentifier(binding)) {
-    if (binding.text) yield binding;
-    return;
-  }
-
-  for (const element of binding.elements) {
-    if (element.name) {
-      yield* bindingIdentifiers(element.name);
+  const pending = [binding];
+  for (let name = pending.pop(); name; name = pending.pop()) {
+    if (isIdentifier(name)) {
+      if (name.text) yield name;
+      continue;
+    }
+    const { elements } = name;
+    for (let index = elements.length - 1; index >= 0; index--) {
+      const element = elements[index];
+      if (element.name) pending.push(element.name);
     }
   }
 }

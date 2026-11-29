@@ -1,0 +1,40 @@
+import type { Expression, Node } from "typescript/ast";
+import {
+  isAsExpression, isElementAccessExpression, isExpressionWithTypeArguments, isIdentifier, isNonNullExpression,
+  isParenthesizedExpression, isPropertyAccessExpression, isSatisfiesExpression, isStringLiteralLikeNode,
+  isTypeAssertion,
+} from "typescript/ast/is";
+
+export function unwrapExpression(expression: Expression): Expression {
+  while (isParenthesizedExpression(expression) || isNonNullExpression(expression) || isAsExpression(expression)
+    || isSatisfiesExpression(expression) || isTypeAssertion(expression) || isExpressionWithTypeArguments(expression)) {
+    expression = expression.expression;
+  }
+  return expression;
+}
+
+export function staticMemberAccess(expression: Expression) {
+  if (isPropertyAccessExpression(expression) && isIdentifier(expression.name)) {
+    return { receiver: expression.expression, name: expression.name };
+  }
+  if (isElementAccessExpression(expression) && isStringLiteralLikeNode(expression.argumentExpression)) {
+    return { receiver: expression.expression, name: expression.argumentExpression };
+  }
+}
+
+/** Walk in source order. A visitor can return the children to visit, including an empty list. */
+export function walkTypeScriptNodes(roots: readonly Node[], visit: (node: Node) => readonly Node[] | void): void {
+  const pending = [...roots].reverse();
+  const children: Node[] = [];
+  for (let node = pending.pop(); node; node = pending.pop()) {
+    const selected = visit(node);
+    if (selected === undefined) {
+      children.length = 0;
+      node.forEachChild(child => { children.push(child); });
+    }
+    const next = selected ?? children;
+    for (let index = next.length - 1; index >= 0; index--) {
+      pending.push(next[index]);
+    }
+  }
+}
