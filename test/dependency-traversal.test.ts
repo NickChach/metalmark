@@ -40,7 +40,22 @@ test("finds minimum distances and returns shortest paths in dependency direction
   expect(path[0]).toBe(edges.find(({ from, to }) => from === "entry" && to === "checkout"));
 });
 
-test("combines targets, keeps the nearest path and applies the inclusive depth boundary", () => {
+test("picks the nearest of multiple targets when both paths are within reach", () => {
+  const { dependents } = findDependents(incoming, ["price", "tax"]);
+  expect(dependents.filter(({ id }) => id === "receipt")).toEqual([{
+    id: "receipt",
+    distance: 1,
+    targetId: "tax",
+    path: [{
+      from: "receipt",
+      kind: "CALLS",
+      to: "tax",
+      evidence: [{ file: "store.ts", line: 10, column: 3 }],
+    }],
+  }]);
+});
+
+test("combines targets and applies the inclusive depth boundary", () => {
   const { targetIds, dependents } = findDependents(incoming, ["tax", "price", "tax"], 1);
   expect(targetIds).toEqual(["price", "tax"]);
   expect(dependents.map(({ id, distance, targetId }) => [id, distance, targetId])).toEqual([

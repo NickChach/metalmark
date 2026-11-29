@@ -51,6 +51,7 @@ test("builds one typed edge per dependency and preserves call sites, recursion a
   expect(graph.incoming.get(checkout)).toEqual([graph.edges[0]]);
   const incomingToPrice = graph.incoming.get(price);
   assert(incomingToPrice, `Expected incoming edges for ${price}`);
+  expect(incomingToPrice).toHaveLength(1);
   expect(incomingToPrice[0]).toBe(graph.edges[1]);
   expect(graph.outgoing.get(receipt)).toEqual([]);
   expect(graph.incoming.get(receipt)).toEqual([]);
@@ -149,7 +150,7 @@ test("traces enum members, named bases, and implemented types through aliases", 
     'import * as m from "./model";',
     "interface Derived extends m.Contract<Setting.Quick>, m.Extra {}",
     "class Runner extends Parent<Setting> implements Derived, m.Alias { id = 1; }",
-    "class Job extends m.Base<Setting.Quick> {}",
+    "class Job extends m.Base<Setting.Quick> { parent!: Parent<string>; }",
     "type ModeOnly = Setting;",
     "type Exact = m.Mode.Quick;",
     'type InlineMode = import("./model").Mode.Quick;',
@@ -183,6 +184,7 @@ test("traces enum members, named bases, and implemented types through aliases", 
   const extendsContract = edge(derived, "EXTENDS", contract, 3, "Contract");
   expect(edges).toEqual([
     edge(job, "EXTENDS", base, 5, "Base"),
+    edge(job, "TYPE_DEPENDS_ON", base, 5, "Parent"),
     edge(job, "TYPE_DEPENDS_ON", quick, 5, "Quick"),
     edge(job, "TYPE_DEPENDS_ON", mode, 5, "Quick"),
     edge(runner, "EXTENDS", base, 4, "Parent"),
@@ -209,6 +211,27 @@ test("traces enum members, named bases, and implemented types through aliases", 
     targetId: contract,
     path: [implementsDerived, extendsContract],
   });
+});
+
+test("sorts evidence on a shared edge by file, line, and column", () => {
+  const nodes = [{ id: "caller" }, { id: "callee" }];
+  const dependency = { from: "caller", kind: "CALLS", to: "callee" } as const;
+  const { edges } = buildDependencyGraph(nodes, [
+    { ...dependency, evidence: { file: "z.ts", line: 1, column: 1 } },
+    { ...dependency, evidence: { file: "a.ts", line: 3, column: 1 } },
+    { ...dependency, evidence: { file: "a.ts", line: 2, column: 8 } },
+    { ...dependency, evidence: { file: "a.ts", line: 2, column: 4 } },
+  ]);
+
+  expect(edges).toEqual([{
+    ...dependency,
+    evidence: [
+      { file: "a.ts", line: 2, column: 4 },
+      { file: "a.ts", line: 2, column: 8 },
+      { file: "a.ts", line: 3, column: 1 },
+      { file: "z.ts", line: 1, column: 1 },
+    ],
+  }]);
 });
 
 test.each(["from", "to"])("rejects a relationship with an unknown %s node", endpoint => {
