@@ -1,12 +1,13 @@
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { inspectTypeScriptProject } from "../src/typescript-project.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("ingestion honors inherited configuration and lists files reached through imports", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-project-"));
-  const files = {
+  writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{ "extends": "./base.json" }',
     "base.json": `{
       // Project configuration accepts comments and trailing commas.
@@ -24,13 +25,7 @@ test("ingestion honors inherited configuration and lists files reached through i
     "src/ignored.ts": "export const ignored = true;",
     "lib/model.ts": "export interface Model { id: string }",
     "node_modules/example-dep/index.d.ts": "export interface External { name: string }",
-  };
-  for (const directory of ["src", "lib", "node_modules/example-dep"]) {
-    mkdirSync(join(fixture.path, directory), { recursive: true });
-  }
-  for (const [path, content] of Object.entries(files)) {
-    writeFileSync(join(fixture.path, path), content);
-  }
+  });
 
   const configPath = join(fixture.path, "tsconfig.json");
 
@@ -45,10 +40,11 @@ test("ingestion honors inherited configuration and lists files reached through i
 
 test("ingestion reports direct project references in a solution config", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-project-"));
-  mkdirSync(join(fixture.path, "app"));
-  writeFileSync(join(fixture.path, "app/tsconfig.json"), '{ "files": ["app.ts"], "compilerOptions": { "composite": true } }');
-  writeFileSync(join(fixture.path, "app/app.ts"), "export const app = true;");
-  writeFileSync(join(fixture.path, "tsconfig.json"), '{ "files": [], "references": [{ "path": "./app" }] }');
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{ "files": [], "references": [{ "path": "./app" }] }',
+    "app/tsconfig.json": '{ "files": ["app.ts"], "compilerOptions": { "composite": true } }',
+    "app/app.ts": "export const app = true;",
+  });
 
   expect(inspectTypeScriptProject(join(fixture.path, "tsconfig.json"))).toMatchObject({
     rootFiles: [],

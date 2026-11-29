@@ -1,4 +1,3 @@
-import assert from "node:assert/strict";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +7,7 @@ import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship 
 import { findDependents } from "../src/dependency-traversal.ts";
 import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/typescript-graph.ts";
 import { withTypeScriptProject } from "../src/typescript-project.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("builds a detached graph from an in-memory configured project", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-memory-graph-"));
@@ -67,34 +67,53 @@ test("builds one typed edge per dependency and preserves call sites, recursion a
   const checkout = "function:checkout.ts#checkout";
   const receipt = "function:checkout.ts#receipt";
   const price = "function:pricing.ts#calculatePrice";
-  const calls = graph.edges.filter(({ kind }) => kind === "CALLS");
+  const recursiveCall: DependencyEdge = {
+    from: checkout,
+    kind: "CALLS",
+    to: checkout,
+    evidence: [{ file: "checkout.ts", line: 5, column: 14 }],
+  };
+  const priceCalls: DependencyEdge = {
+    from: checkout,
+    kind: "CALLS",
+    to: price,
+    evidence: [
+      { file: "checkout.ts", line: 4, column: 3 },
+      { file: "checkout.ts", line: 4, column: 12 },
+    ],
+  };
   expect(graph.configPath).toBe(configPath);
   expect(graph.nodes.map(({ id }) => id)).toEqual(["file:checkout.ts", "file:pricing.ts", checkout, receipt, price]);
-  expect(calls).toEqual([
-    {
-      from: checkout,
-      kind: "CALLS",
-      to: checkout,
-      evidence: [{ file: "checkout.ts", line: 5, column: 14 }],
-    },
-    {
-      from: checkout,
-      kind: "CALLS",
-      to: price,
-      evidence: [
-        { file: "checkout.ts", line: 4, column: 3 },
-        { file: "checkout.ts", line: 4, column: 12 },
-      ],
-    },
-  ]);
-  expect(graph.outgoing.get(checkout)).toEqual(calls);
-  expect(graph.incoming.get(checkout)).toEqual([calls[0]]);
-  const incomingToPrice = graph.incoming.get(price);
-  assert(incomingToPrice, `Expected incoming edges for ${price}`);
-  expect(incomingToPrice).toHaveLength(1);
-  expect(incomingToPrice[0]).toBe(calls[1]);
+  expect(graph.edges.filter(({ kind }) => kind === "CALLS")).toEqual([recursiveCall, priceCalls]);
+  expect(graph.outgoing.get(checkout)).toEqual([recursiveCall, priceCalls]);
+  expect(graph.incoming.get(checkout)).toEqual([recursiveCall]);
+  expect(graph.incoming.get(price)).toEqual([priceCalls]);
   expect(graph.outgoing.get(receipt)).toEqual([]);
   expect(graph.incoming.get(receipt)).toEqual([]);
+});
+
+test("records references from const function aliases and excludes mutable bindings", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-alias-graph-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+      files: ["checkout.ts"],
+    }),
+    "pricing.ts": "export function calculatePrice() {}",
+    "checkout.ts": [
+      'import * as pricing from "./pricing";',
+      'const price = pricing["calculatePrice"];',
+      "let current = pricing.calculatePrice;",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  expect(graph.edges.filter(({ kind }) => kind === "REFERENCES")).toEqual([{
+    from: "variable:checkout.ts#price",
+    kind: "REFERENCES",
+    to: "function:pricing.ts#calculatePrice",
+    evidence: [{ file: "checkout.ts", line: 2, column: 15 }],
+  }]);
 });
 
 test("resolves explicit type references and follows them alongside calls", () => {

@@ -58,6 +58,26 @@ test("overloads produce one symbol located at the implementation when present", 
   ]);
 });
 
+test("distinguishes static methods from instance overloads and locates their implementations", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "files": ["service.ts"] }');
+  writeFileSync(join(fixture.path, "service.ts"), [
+    "export class Service {",
+    "  run(value: number): void;",
+    "  run(value: string): void;",
+    "  run(value: number | string) {}",
+    "  static run() {}",
+    "}",
+  ].join("\n"));
+
+  const { symbols } = listTypeScriptSymbols(configPath);
+  expect(symbols.filter(({ kind }) => kind === "method")).toMatchObject([
+    { id: "method:service.ts#Service%23run", name: "Service#run", line: 4 },
+    { id: "method:service.ts#Service.run", name: "Service.run", line: 5 },
+  ]);
+});
+
 test("extracts named top-level declarations and individual destructured bindings", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
   const configPath = join(fixture.path, "tsconfig.json");

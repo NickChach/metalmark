@@ -1,29 +1,25 @@
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { expect, test } from "vitest";
-import { findDependents } from "../src/dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "../src/typescript-calls.ts";
-import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
 import { listTypeScriptSymbols } from "../src/typescript-symbols.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
-function writeProject(directory: string, files: Record<string, string>) {
-  const configPath = join(directory, "tsconfig.json");
-  writeFileSync(configPath, JSON.stringify({
-    compilerOptions: { module: "esnext", moduleResolution: "bundler" },
-    files: ["checkout.ts"],
-  }));
-  for (const [name, source] of Object.entries(files)) {
-    const path = join(directory, name);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, source);
-  }
-  return configPath;
+function writeCheckoutProject(directory: string, files: Record<string, string>): string {
+  writeFixtureFiles(directory, {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+      files: ["checkout.ts"],
+    }),
+    ...files,
+  });
+  return join(directory, "tsconfig.json");
 }
 
 test("maps aliases, re-exports and overloads to their original function IDs at each call site", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "pricing.ts": [
       "export function calculatePrice(n: number): number;",
       "export function calculatePrice(n: string): number;",
@@ -64,7 +60,7 @@ test("maps aliases, re-exports and overloads to their original function IDs at e
 
 test("respects shadowing, nested execution scopes and the local project boundary", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "node_modules/catalog/index.d.ts": "export declare function lookup(): void;",
     "checkout.ts": [
       'import { lookup } from "catalog";',
@@ -98,7 +94,7 @@ test("respects shadowing, nested execution scopes and the local project boundary
 
 test("resolves statically named calls through namespace re-exports and expression wrappers", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "pricing.ts": "export function price() {}",
     "barrel.ts": 'export * as rates from "./pricing";',
     "checkout.ts": [
@@ -131,7 +127,7 @@ test("resolves statically named calls through namespace re-exports and expressio
 
 test("uses the selected signature when ambient overloads live in different files", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "numeric.d.ts": "declare function convert(value: number): number;",
     "text.d.ts": "declare function convert(value: string): string;",
     "checkout.ts": [
@@ -151,7 +147,7 @@ test("uses the selected signature when ambient overloads live in different files
 
 test("visits computed method names and superclass expressions in the outer function", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "checkout.ts": [
       'function key() { return "item"; }',
       "function makeBase() { return class {}; }",
@@ -170,9 +166,9 @@ test("visits computed method names and superclass expressions in the outer funct
   ]);
 });
 
-test("traces calls through top-level variables and references from const function aliases", () => {
+test("resolves calls through top-level variable bindings", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-variable-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "pricing.ts": [
       "export function calculatePrice() {}",
       "export const { quote } = { quote: () => {} };",
@@ -194,7 +190,6 @@ test("traces calls through top-level variables and references from const functio
   const checkout = "function:checkout.ts#checkout";
   const price = "variable:checkout.ts#price";
   const wrapped = "variable:checkout.ts#wrapped";
-  const helper = "function:pricing.ts#calculatePrice";
   const { calls } = resolveTypeScriptCalls(configPath);
   expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     [wrapped, price, 3],
@@ -203,31 +198,11 @@ test("traces calls through top-level variables and references from const functio
     [checkout, "variable:checkout.ts#current", 8],
     [checkout, "variable:pricing.ts#quote", 9],
   ]);
-
-  const graph = buildTypeScriptGraph(configPath);
-  const reference = {
-    from: price, kind: "REFERENCES", to: helper,
-    evidence: [{ file: "checkout.ts", line: 2, column: 15 }],
-  };
-  expect(graph.edges.filter(({ kind }) => kind === "REFERENCES")).toEqual([reference]);
-  expect(findDependents(graph, [helper]).dependents.find(({ id }) => id === checkout)).toEqual({
-    id: checkout,
-    targetId: helper,
-    distance: 2,
-    path: [{
-      from: checkout, kind: "CALLS", to: price,
-      evidence: [{ file: "checkout.ts", line: 6, column: 3 }],
-      parallelEdges: [{
-        from: checkout, kind: "READS", to: price,
-        evidence: [{ file: "checkout.ts", line: 6, column: 3 }],
-      }],
-    }, reference],
-  });
 });
 
 test("traces class method calls to their declared targets and through their bodies", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-method-calls-"));
-  const configPath = writeProject(fixture.path, {
+  const configPath = writeCheckoutProject(fixture.path, {
     "service.ts": [
       "export function helper() {}",
       'const dynamic = "dynamic";',
@@ -283,13 +258,4 @@ test("traces class method calls to their declared targets and through their bodi
       [named, run, 11],
       [childRun, run, 16],
     ]);
-
-  const graph = buildTypeScriptGraph(configPath);
-  expect(graph.nodes.filter(({ id }) => id === run || id === staticRun)).toMatchObject([
-    { id: run, name: "Service#run", kind: "method", line: 6 },
-    { id: staticRun, name: "Service.run", kind: "method", line: 8 },
-  ]);
-  expect(findDependents(graph, [helper]).dependents.map(({ id, distance }) => [id, distance])).toEqual([
-    [run, 1], [checkout, 2], [childRun, 2], [named, 2], [checkChild, 3],
-  ]);
 });

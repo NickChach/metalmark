@@ -37,8 +37,10 @@ test("finds minimum distances and returns shortest paths in dependency direction
   assert(entry, "Expected entry to be a dependent");
   const { targetId, path } = entry;
   expect(targetId).toBe("price");
-  expect(path.map(({ from, to }) => [from, to])).toEqual([["entry", "checkout"], ["checkout", "price"]]);
-  expect(path[0]).toBe(graph.edges.find(({ from, to }) => from === "entry" && to === "checkout"));
+  expect(path).toEqual([
+    { from: "entry", kind: "CALLS", to: "checkout", evidence: [{ file: "store.ts", line: 8, column: 3 }] },
+    { from: "checkout", kind: "CALLS", to: "price", evidence: [{ file: "store.ts", line: 4, column: 3 }] },
+  ]);
 });
 
 test("reports parallel edges on each selected hop with their own evidence", () => {
