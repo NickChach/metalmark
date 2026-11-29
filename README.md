@@ -58,6 +58,11 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
+- `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
+  use the project's `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level
+  symbol. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic
+  tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
+  points to the start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a top-level symbol to local top-level variable bindings it uses. A direct assignment
   writes the binding. Compound assignments and increments both read and write it. Assigning to a property of an
   object reads the variable that holds the object.
