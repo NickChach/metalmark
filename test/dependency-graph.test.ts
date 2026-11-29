@@ -2,10 +2,48 @@ import assert from "node:assert/strict";
 import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createFileSystemWithLib } from "typescript/fs";
+import { API } from "typescript/sync";
 import { expect, test } from "vitest";
 import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship } from "../src/dependency-graph.ts";
 import { findDependents } from "../src/dependency-traversal.ts";
-import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/typescript-graph.ts";
+
+test("builds a detached graph from an in-memory configured project", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-memory-graph-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  const sourcePath = join(fixture.path, "entry.ts");
+
+  let graph: ReturnType<typeof collectTypeScriptGraph>;
+  {
+    using api = new API({ runExternalCode: false });
+    using snapshot = api.createSnapshot({
+      fileSystem: createFileSystemWithLib([
+        [configPath, JSON.stringify({ files: ["entry.ts"] })],
+        [sourcePath, [
+          "interface Quote { cents: number }",
+          "function price(): Quote { return { cents: 5 }; }",
+          "function checkout() { return price(); }",
+        ].join("\n")],
+      ]),
+      openProjects: [configPath],
+      ensurePrograms: true,
+    });
+    const project = snapshot.getConfiguredProject(configPath);
+    assert(project, "Expected the compiler to open the in-memory config");
+    graph = collectTypeScriptGraph({ configPath, project, sourceFiles: [sourcePath] });
+  }
+
+  expect(graph.configPath).toBe(configPath);
+  const quote = "interface:entry.ts#Quote";
+  expect(findDependents(graph, [quote]).dependents.map(({ id, path }) => ({
+    id,
+    kinds: path.map(({ kind }) => kind),
+  }))).toEqual([
+    { id: "function:entry.ts#price", kinds: ["TYPE_DEPENDS_ON"] },
+    { id: "function:entry.ts#checkout", kinds: ["CALLS", "TYPE_DEPENDS_ON"] },
+  ]);
+});
 
 test("builds one typed edge per dependency and preserves call sites, recursion and isolated symbols", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-graph-"));
@@ -92,7 +130,8 @@ test("resolves explicit type references and follows them alongside calls", () =>
     'type Anonymous = import("./pricing").default;',
   ].join("\n"));
 
-  const { edges, incoming } = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(configPath);
+  const { edges } = graph;
   const rate = "interface:pricing.ts#Rate";
   const checkout = "function:checkout.ts#checkout";
   const quote = "function:checkout.ts#quote";
@@ -123,7 +162,7 @@ test("resolves explicit type references and follows them alongside calls", () =>
     typeEdge("variable:checkout.ts#first", pair, [14, 26]),
     typeEdge("variable:checkout.ts#second", pair, [14, 26]),
   ]);
-  expect(findDependents(incoming, [rate]).dependents.find(({ id }) => id === checkout)).toEqual({
+  expect(findDependents(graph, [rate]).dependents.find(({ id }) => id === checkout)).toEqual({
     id: checkout,
     distance: 2,
     targetId: rate,
@@ -159,7 +198,8 @@ test("traces enum members, named bases, and implemented types through aliases", 
   ];
   writeFileSync(join(fixture.path, "use.ts"), source.join("\n"));
 
-  const { nodes, edges, incoming } = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(configPath);
+  const { nodes, edges } = graph;
   const mode = "enum:model.ts#Mode";
   const quick = "enum-member:model.ts#Mode.Quick";
   expect(nodes.filter(({ kind }) => kind === "enum" || kind === "enum-member")).toMatchObject([
@@ -205,7 +245,7 @@ test("traces enum members, named bases, and implemented types through aliases", 
     edge("type-alias:use.ts#InlineMode", "TYPE_DEPENDS_ON", mode, 8, "Quick"),
     edge("type-alias:use.ts#ModeOnly", "TYPE_DEPENDS_ON", mode, 6, "Setting"),
   ]);
-  expect(findDependents(incoming, [contract]).dependents.find(({ id }) => id === runner)).toEqual({
+  expect(findDependents(graph, [contract]).dependents.find(({ id }) => id === runner)).toEqual({
     id: runner,
     distance: 2,
     targetId: contract,

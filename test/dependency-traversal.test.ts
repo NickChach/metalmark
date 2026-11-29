@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { expect, test } from "vitest";
+import { expect, expectTypeOf, test } from "vitest";
 import { buildDependencyGraph, type DependencyRelationship } from "../src/dependency-graph.ts";
 import { findDependents } from "../src/dependency-traversal.ts";
 
@@ -21,10 +21,11 @@ const relationships = [
   to,
   evidence: { file: "store.ts", line: index + 1, column: 3 },
 }));
-const { edges, incoming } = buildDependencyGraph(nodes, relationships);
+const graph = buildDependencyGraph(nodes, relationships);
 
 test("finds minimum distances and returns shortest paths in dependency direction through cycles", () => {
-  const { targetIds, dependents } = findDependents(incoming, ["price"]);
+  expectTypeOf(graph.outgoing).not.toExtend<Parameters<typeof findDependents>[0]>();
+  const { targetIds, dependents } = findDependents(graph, ["price"]);
   expect(targetIds).toEqual(["price"]);
   expect(dependents.map(({ id, distance }) => [id, distance])).toEqual([
     ["checkout", 1],
@@ -37,11 +38,11 @@ test("finds minimum distances and returns shortest paths in dependency direction
   const { targetId, path } = entry;
   expect(targetId).toBe("price");
   expect(path.map(({ from, to }) => [from, to])).toEqual([["entry", "checkout"], ["checkout", "price"]]);
-  expect(path[0]).toBe(edges.find(({ from, to }) => from === "entry" && to === "checkout"));
+  expect(path[0]).toBe(graph.edges.find(({ from, to }) => from === "entry" && to === "checkout"));
 });
 
 test("picks the nearest of multiple targets when both paths are within reach", () => {
-  const { dependents } = findDependents(incoming, ["price", "tax"]);
+  const { dependents } = findDependents(graph, ["price", "tax"]);
   expect(dependents.filter(({ id }) => id === "receipt")).toEqual([{
     id: "receipt",
     distance: 1,
@@ -56,20 +57,20 @@ test("picks the nearest of multiple targets when both paths are within reach", (
 });
 
 test("combines targets and applies the inclusive depth boundary", () => {
-  const { targetIds, dependents } = findDependents(incoming, ["tax", "price", "tax"], 1);
+  const { targetIds, dependents } = findDependents(graph, ["tax", "price", "tax"], 1);
   expect(targetIds).toEqual(["price", "tax"]);
   expect(dependents.map(({ id, distance, targetId }) => [id, distance, targetId])).toEqual([
     ["checkout", 1, "price"],
     ["invoice", 1, "price"],
     ["receipt", 1, "tax"],
   ]);
-  expect(findDependents(incoming, ["price"], 0).dependents).toEqual([]);
-  expect(findDependents(incoming, ["isolated"]).dependents).toEqual([]);
+  expect(findDependents(graph, ["price"], 0).dependents).toEqual([]);
+  expect(findDependents(graph, ["isolated"]).dependents).toEqual([]);
 });
 
 test("rejects unknown targets and invalid depth limits", () => {
-  expect(() => findDependents(incoming, ["price", "missing"])).toThrow("Unknown symbol ID missing");
-  expect(() => findDependents(incoming, [])).toThrow("At least one symbol ID is required");
-  expect(() => findDependents(incoming, ["price"], -1)).toThrow("Maximum depth");
-  expect(() => findDependents(incoming, ["price"], 1.5)).toThrow("Maximum depth");
+  expect(() => findDependents(graph, ["price", "missing"])).toThrow("Unknown symbol ID missing");
+  expect(() => findDependents(graph, [])).toThrow("At least one symbol ID is required");
+  expect(() => findDependents(graph, ["price"], -1)).toThrow("Maximum depth");
+  expect(() => findDependents(graph, ["price"], 1.5)).toThrow("Maximum depth");
 });

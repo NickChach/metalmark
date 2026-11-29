@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import type { BindingName, EnumMember, Identifier, Node, SourceFile } from "typescript/ast";
 import {
   isClassDeclaration,
@@ -10,6 +11,9 @@ import {
   isTypeAliasDeclaration,
   isVariableStatement,
 } from "typescript/ast/is";
+import type { NodeHandle } from "typescript/sync";
+import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
+import type { TypeScriptProjectContext } from "./typescript-project.ts";
 
 type SymbolKind = "function" | "variable" | "class" | "enum" | "enum-member" | "interface" | "type-alias";
 
@@ -20,6 +24,39 @@ export interface TopLevelDeclaration {
   line: number;
   column: number;
   hasImplementation: boolean;
+}
+
+export interface TopLevelSymbol {
+  id: string;
+  kind: SymbolKind;
+  name: string;
+  file: string;
+  line: number;
+  column: number;
+}
+
+interface LocatedDeclaration extends TopLevelDeclaration {
+  node: Node;
+}
+
+interface IndexedSourceFile {
+  source: SourceFile;
+  file: string;
+  declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
+}
+
+export interface TypeScriptDeclarationIndex {
+  files: ReadonlyMap<SourceFile["path"], IndexedSourceFile>;
+  symbols: TopLevelSymbol[];
+}
+
+export function resolveIndexedDeclaration(index: TypeScriptDeclarationIndex, handle: NodeHandle) {
+  const declarations = index.files.get(handle.path)?.declarations;
+  if (!declarations) return;
+  const node = handle.resolve();
+  if (!node) return;
+  const symbols = declarations.get(node);
+  if (symbols) return { node, symbols, declarations };
 }
 
 interface NamedDeclaration {
@@ -41,13 +78,13 @@ function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
   }
 }
 
-export function enumMemberSymbolName(enumName: string, member: EnumMember): string | undefined {
+function enumMemberSymbolName(enumName: string, member: EnumMember): string | undefined {
   if (isIdentifier(member.name)) return `${enumName}.${member.name.text}`;
   const name = isComputedPropertyName(member.name) ? member.name.expression : member.name;
   if (isStringLiteralLikeNode(name)) return `${enumName}.${name.text}`;
 }
 
-export function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
+function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
   for (const node of sourceFile.statements) {
     if (isFunctionDeclaration(node) && node.name?.text) {
       yield { kind: "function", node, names: [node.name] };
@@ -67,33 +104,75 @@ export function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<Nam
   }
 }
 
-export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
-  const declarations: TopLevelDeclaration[] = [];
-
-  function addDeclaration(kind: SymbolKind, name: string, node: Node, hasImplementation = false) {
-    const position = sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile));
-    declarations.push({
+function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<LocatedDeclaration> {
+  function describe(kind: SymbolKind, name: string, node: Node, nameNode: Node, hasImplementation = false) {
+    const position = sourceFile.getLineAndCharacterOfPosition(nameNode.getStart(sourceFile));
+    return {
+      node,
       kind,
       name,
       file,
       line: position.line + 1,
       column: position.character + 1,
       hasImplementation,
-    });
+    };
   }
 
   for (const { kind, node, names } of namedTopLevelDeclarations(sourceFile)) {
     const hasImplementation = isFunctionDeclaration(node) && node.body !== undefined;
     for (const identifier of names) {
-      addDeclaration(kind, identifier.text, identifier, hasImplementation);
+      yield describe(kind, identifier.text, node, identifier, hasImplementation);
     }
     if (isEnumDeclaration(node)) {
       for (const member of node.members) {
         const name = enumMemberSymbolName(node.name.text, member);
         if (name === undefined) continue;
-        addDeclaration("enum-member", name, member.name);
+        yield describe("enum-member", name, member, member.name);
       }
     }
   }
-  return declarations;
+}
+
+export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
+  return Array.from(locatedDeclarations(sourceFile, file), ({ node, ...declaration }) => declaration);
+}
+
+/** The AST nodes in this index belong to the project's live compiler snapshot. */
+export function indexTypeScriptDeclarations(
+  { configPath, project, sourceFiles }: TypeScriptProjectContext,
+): TypeScriptDeclarationIndex {
+  const directory = dirname(configPath);
+  const files = new Map<SourceFile["path"], IndexedSourceFile>();
+  const symbols: TopLevelSymbol[] = [];
+
+  for (const path of [...sourceFiles].sort()) {
+    const source = project.program.getSourceFile(path);
+    if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
+
+    const declarations = new Map<Node, TopLevelSymbol[]>();
+    const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
+    for (const declaration of locatedDeclarations(source, path)) {
+      const { id, file } = getSymbolIdentity(directory, declaration);
+      const { node, kind, name, line, column, hasImplementation } = declaration;
+      const symbol = { id, kind, name, file, line, column };
+      const bindings = declarations.get(node);
+      if (bindings) {
+        bindings.push(symbol);
+      } else {
+        declarations.set(node, [symbol]);
+      }
+
+      const earlier = representatives.get(id);
+      if (!earlier || (hasImplementation && !earlier.hasImplementation)) {
+        representatives.set(id, { symbol, hasImplementation });
+      }
+    }
+
+    files.set(source.path, { source, file: relativeSourcePath(directory, path), declarations });
+    for (const { symbol } of representatives.values()) {
+      symbols.push(symbol);
+    }
+  }
+
+  return { files, symbols };
 }

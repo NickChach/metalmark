@@ -1,4 +1,4 @@
-import type { DependencyEdge } from "./dependency-graph.ts";
+import type { DependencyEdge, DependencyGraph } from "./dependency-graph.ts";
 
 interface ReachedDependent {
   id: string;
@@ -8,7 +8,7 @@ interface ReachedDependent {
 }
 
 export function findDependents(
-  incoming: ReadonlyMap<string, readonly DependencyEdge[]>,
+  { incoming }: Pick<DependencyGraph<unknown>, "incoming">,
   requestedIds: readonly string[],
   maxDepth?: number,
 ) {

@@ -62,8 +62,8 @@ const commands = new Map<string, ProjectCommand>([
         throw new Error("--max-depth must be a non-negative safe integer.");
       }
       const maxDepth = depth === undefined ? undefined : Number(depth);
-      const { configPath, incoming } = buildTypeScriptGraph(configFile);
-      return { configPath, ...findDependents(incoming, values.symbol, maxDepth) };
+      const graph = buildTypeScriptGraph(configFile);
+      return { configPath: graph.configPath, ...findDependents(graph, values.symbol, maxDepth) };
     },
   }],
 ]);

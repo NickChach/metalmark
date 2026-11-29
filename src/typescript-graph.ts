@@ -1,22 +1,18 @@
-import { buildDependencyGraph, type DependencyRelationship } from "./dependency-graph.ts";
+import { buildDependencyGraph } from "./dependency-graph.ts";
 import { collectTypeScriptCalls } from "./typescript-calls.ts";
-import { withTypeScriptProject } from "./typescript-project.ts";
-import { collectTypeScriptSymbols } from "./typescript-symbols.ts";
+import { indexTypeScriptDeclarations } from "./typescript-declarations.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
 import { collectTypeScriptTypeRelationships } from "./typescript-type-dependencies.ts";
 
-export function buildTypeScriptGraph(configFile: string) {
-  return withTypeScriptProject(configFile, context => {
-    const symbols = collectTypeScriptSymbols(context);
-    const calls = collectTypeScriptCalls(context).map(
-      ({ callerId, calleeId, file, line, column }): DependencyRelationship => ({
-        from: callerId,
-        kind: "CALLS",
-        to: calleeId,
-        evidence: { file, line, column },
-      }),
-    );
+/** Analyze a live project and return a graph detached from the compiler snapshot. */
+export function collectTypeScriptGraph(context: TypeScriptProjectContext) {
+  const index = indexTypeScriptDeclarations(context);
+  const { checker } = context.project;
+  const calls = collectTypeScriptCalls(checker, index);
+  const typeRelationships = collectTypeScriptTypeRelationships(checker, index);
+  return { configPath: context.configPath, ...buildDependencyGraph(index.symbols, [...calls, ...typeRelationships]) };
+}
 
-    const typeRelationships = collectTypeScriptTypeRelationships(context);
-    return { configPath: context.configPath, ...buildDependencyGraph(symbols, [...calls, ...typeRelationships]) };
-  });
+export function buildTypeScriptGraph(configFile: string) {
+  return withTypeScriptProject(configFile, collectTypeScriptGraph);
 }

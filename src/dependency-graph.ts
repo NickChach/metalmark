@@ -20,7 +20,7 @@ export interface DependencyEdge extends Dependency {
   evidence: readonly DependencyEvidence[];
 }
 
-interface DependencyGraph<Node> {
+export interface DependencyGraph<Node> {
   nodes: readonly Node[];
   edges: readonly DependencyEdge[];
   outgoing: ReadonlyMap<string, readonly DependencyEdge[]>;

@@ -1,26 +1,17 @@
-import { dirname } from "node:path";
 import {
   SyntaxKind, type EntityName, type Expression, type Identifier, type Node, type StringLiteralLikeNode,
 } from "typescript/ast";
 import {
-  isClassDeclaration, isElementAccessExpression, isEnumDeclaration, isEnumMember, isHeritageClause, isIdentifier, isImportTypeNode,
-  isInterfaceDeclaration, isParenthesizedExpression, isPropertyAccessExpression, isQualifiedName,
-  isSourceFile, isStringLiteralLikeNode, isTypeAliasDeclaration, isTypeReferenceNode,
+  isElementAccessExpression, isHeritageClause, isIdentifier, isImportTypeNode, isParenthesizedExpression,
+  isPropertyAccessExpression, isQualifiedName, isStringLiteralLikeNode, isTypeReferenceNode,
 } from "typescript/ast/is";
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
-import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
-import { enumMemberSymbolName, namedTopLevelDeclarations } from "./typescript-declarations.ts";
-import type { TypeScriptProjectContext } from "./typescript-project.ts";
+import {
+  resolveIndexedDeclaration, type TopLevelSymbol, type TypeScriptDeclarationIndex,
+} from "./typescript-declarations.ts";
 
-const typeDeclarationKinds = {
-  [SyntaxKind.ClassDeclaration]: "class",
-  [SyntaxKind.EnumDeclaration]: "enum",
-  [SyntaxKind.InterfaceDeclaration]: "interface",
-  [SyntaxKind.TypeAliasDeclaration]: "type-alias",
-} as const;
-
-type TypeRelationshipKind = Exclude<DependencyRelationship["kind"], "CALLS">;
+type TypeRelationshipKind = "EXTENDS" | "IMPLEMENTS" | "TYPE_DEPENDS_ON";
 
 interface TypeReference {
   name: Identifier | StringLiteralLikeNode;
@@ -53,56 +44,43 @@ function baseClassName(expression: Expression): TypeReference["name"] | undefine
 function* resolveTypeTargets(
   binding: Symbol | undefined,
   checker: Checker,
-): Iterable<{ kind: string; file: string; name: string }> {
+  index: TypeScriptDeclarationIndex,
+): Iterable<TopLevelSymbol> {
   if (!binding) return;
   const target = binding.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(binding) : binding;
 
   for (const handle of target.declarations) {
-    if (isEnumMember.Handle(handle)) {
-      const member = handle.resolve();
-      if (!member || !isEnumDeclaration(member.parent)) continue;
-      const owner = member.parent;
-      if (!owner.name.text || !isSourceFile(owner.parent)) continue;
-      const name = enumMemberSymbolName(owner.name.text, member);
-      if (name === undefined) continue;
-      const file = owner.parent.fileName;
-      yield { kind: "enum-member", file, name };
-      yield { kind: "enum", file, name: owner.name.text };
-      continue;
+    const declaration = resolveIndexedDeclaration(index, handle);
+    if (!declaration) continue;
+    const { node, symbols: [symbol], declarations } = declaration;
+    switch (symbol.kind) {
+      case "class":
+      case "enum":
+      case "interface":
+      case "type-alias":
+        yield symbol;
+        break;
+      case "enum-member":
+        yield symbol;
+        if (node.parent) yield* declarations.get(node.parent) ?? [];
+        break;
     }
-    if (!isClassDeclaration.Handle(handle) && !isInterfaceDeclaration.Handle(handle)
-      && !isTypeAliasDeclaration.Handle(handle) && !isEnumDeclaration.Handle(handle)) {
-      continue;
-    }
-    const declaration = handle.resolve();
-    if (!declaration?.name?.text || !isSourceFile(declaration.parent)) continue;
-    yield {
-      kind: typeDeclarationKinds[declaration.kind],
-      file: declaration.parent.fileName,
-      name: declaration.name.text,
-    };
   }
 }
 
 export function collectTypeScriptTypeRelationships(
-  { configPath, project, sourceFiles }: TypeScriptProjectContext,
+  checker: Checker,
+  index: TypeScriptDeclarationIndex,
 ): DependencyRelationship[] {
-  const projectDirectory = dirname(configPath);
-  const localFiles = new Set(sourceFiles);
-  const { checker, program } = project;
   const relationships: DependencyRelationship[] = [];
 
-  for (const path of sourceFiles) {
-    const source = program.getSourceFile(path);
-    if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
-    const file = relativeSourcePath(projectDirectory, path);
+  for (const { source, file, declarations } of index.files.values()) {
     const references: TypeReference[] = [];
 
-    for (const { kind: symbolKind, node, names } of namedTopLevelDeclarations(source)) {
-      const fromIds = Array.from(names, name =>
-        getSymbolIdentity(projectDirectory, { kind: symbolKind, file: path, name: name.text }).id,
-      );
-      if (!fromIds.length) continue;
+    for (const [node, symbols] of declarations) {
+      const symbolKind = symbols[0].kind;
+      if (symbolKind === "enum-member") continue;
+      const fromIds = symbols.map(({ id }) => id);
 
       const visit = (child: Node): void => {
         if (isHeritageClause(child) && child.parent === node) {
@@ -124,12 +102,12 @@ export function collectTypeScriptTypeRelationships(
     if (!references.length) continue;
 
     const bindings = checker.getSymbolAtLocation(references.map(({ name }) => name));
-    for (const [index, { name, fromIds, kind, classBase }] of references.entries()) {
+    for (const [position, { name, fromIds, kind, classBase }] of references.entries()) {
       const toIds = new Set<string>();
-      for (const target of resolveTypeTargets(bindings[index], checker)) {
-        if (!localFiles.has(target.file) || (classBase && target.kind !== "class")) continue;
+      for (const target of resolveTypeTargets(bindings[position], checker, index)) {
+        if (classBase && target.kind !== "class") continue;
         if (kind !== "TYPE_DEPENDS_ON" && (target.kind === "enum" || target.kind === "enum-member")) continue;
-        toIds.add(getSymbolIdentity(projectDirectory, target).id);
+        toIds.add(target.id);
       }
       if (!toIds.size) continue;
       const { line, character } = source.getLineAndCharacterOfPosition(name.getStart(source));
