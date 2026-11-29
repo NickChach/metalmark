@@ -1,13 +1,20 @@
 export const dependencyKinds = [
-  "CALLS", "EXTENDS", "IMPLEMENTS", "READS", "REFERENCES", "RENDERS", "TYPE_DEPENDS_ON", "WRITES",
+  "CALLS", "EXTENDS", "IMPLEMENTS", "IMPORTS", "READS", "REFERENCES", "RENDERS", "TYPE_DEPENDS_ON", "WRITES",
 ] as const;
 
 export type DependencyKind = typeof dependencyKinds[number];
+
+export interface ImportEvidence {
+  specifier: string;
+  kind: "runtime" | "type-only" | "side-effect";
+  resolution: "typescript" | "relative-path";
+}
 
 interface DependencyEvidence {
   file: string;
   line: number;
   column: number;
+  import?: ImportEvidence;
 }
 
 interface Dependency {

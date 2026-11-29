@@ -71,6 +71,14 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
+- `IMPORTS` links files to local files and external packages through static ES imports and re-exports. Each location
+  records the module specifier and whether the statement is `runtime`, `type-only`, or `side-effect` in its `import`
+  evidence. The classification describes the source syntax. Imports with both value and type bindings count as
+  runtime. Package subpaths such as `next/font/google`
+  group under the package node `package:next`. TypeScript resolves local aliases to file nodes such as
+  `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
+  `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
+  Package nodes cover resolved external imports. Dynamic imports and CommonJS loads are outside this scope.
 - `REFERENCES` links a simple top-level `const` alias such as `const price = calculatePrice` to the named local function
   in its initializer. This lets `impact` follow calls through the alias to the function.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
@@ -93,15 +101,18 @@ TypeScript resolves named imports, namespace imports, and re-exports for these r
 includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
 Type queries can also refer to top-level variables, such as `typeof settings` and `typeof import("…").settings`.
 
-Each edge points from the dependent symbol (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
+Each edge points from the dependent node (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 
-## Find affected symbols
+## Find affected symbols or files
 
 ```sh
 npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/source-identity.ts#relativeSourcePath'
 ```
 
-Use IDs from the `symbols` report. Repeat `--symbol` to query several targets together. The JSON lists the targets in `targetIds` and each other reachable symbol once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
+Use IDs from `symbols` or `graph`. To find files that directly import Next.js, use
+`--symbol package:next --edge-kind IMPORTS --max-depth 1`. Repeat `--symbol` to query several targets together.
+The JSON lists the targets in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means
+a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
 
 Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with
 source evidence, ordered from the dependent to that target. If a hop has more than one relationship kind, its
@@ -112,8 +123,8 @@ equally short, Metalmark picks one using the sorted target IDs and graph edge or
 - Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
   `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in
   `edgeKinds`. Distances, path evidence, and parallel edges reflect that selection.
-- Use `--per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected symbol.
-  Each group has its own shortest paths and distances. Selected symbols can appear along a path and are excluded
+- Use `--per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected node.
+  Each group has its own shortest paths and distances. Selected nodes can appear along a path and are excluded
   from the dependent lists.
 - Use `--no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report
   small for long chains of dependents.

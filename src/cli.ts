@@ -44,7 +44,7 @@ const commands = new Map<string, ProjectCommand>([
     },
   )],
   ["impact", {
-    description: "Find direct and transitive dependents of the selected symbols.",
+    description: "Find direct and transitive dependents of selected symbols, files, or packages.",
     extraUsage: " --symbol <id> [--symbol <id> ...] [--max-depth <n>] [--edge-kind <kind> ...] [--per-target] [--no-paths]",
     run(command, args) {
       const { values } = parseArgs({
@@ -111,7 +111,7 @@ try {
   }
 } catch (error) {
   if (error instanceof UnknownSymbolIdError) {
-    console.error(`${error.message} Use the symbols command to list IDs.`);
+      console.error(`${error.message} Use the symbols command for symbol IDs or the graph command for all node IDs.`);
   } else {
     console.error(error instanceof Error ? error.message : error);
   }

@@ -31,6 +31,8 @@ test("builds a detached graph from an in-memory configured project", () => {
   expect(graph.configPath).toBe(configPath);
   const quote = "interface:quote.ts#Quote";
   expect(graph.nodes.map(({ id }) => id)).toEqual([
+    "file:entry.ts",
+    "file:quote.ts",
     "function:entry.ts#checkout",
     "function:entry.ts#price",
     quote,
@@ -65,9 +67,10 @@ test("builds one typed edge per dependency and preserves call sites, recursion a
   const checkout = "function:checkout.ts#checkout";
   const receipt = "function:checkout.ts#receipt";
   const price = "function:pricing.ts#calculatePrice";
+  const calls = graph.edges.filter(({ kind }) => kind === "CALLS");
   expect(graph.configPath).toBe(configPath);
-  expect(graph.nodes.map(({ id }) => id)).toEqual([checkout, receipt, price]);
-  expect(graph.edges).toEqual([
+  expect(graph.nodes.map(({ id }) => id)).toEqual(["file:checkout.ts", "file:pricing.ts", checkout, receipt, price]);
+  expect(calls).toEqual([
     {
       from: checkout,
       kind: "CALLS",
@@ -84,12 +87,12 @@ test("builds one typed edge per dependency and preserves call sites, recursion a
       ],
     },
   ]);
-  expect(graph.outgoing.get(checkout)).toEqual(graph.edges);
-  expect(graph.incoming.get(checkout)).toEqual([graph.edges[0]]);
+  expect(graph.outgoing.get(checkout)).toEqual(calls);
+  expect(graph.incoming.get(checkout)).toEqual([calls[0]]);
   const incomingToPrice = graph.incoming.get(price);
   assert(incomingToPrice, `Expected incoming edges for ${price}`);
   expect(incomingToPrice).toHaveLength(1);
-  expect(incomingToPrice[0]).toBe(graph.edges[1]);
+  expect(incomingToPrice[0]).toBe(calls[1]);
   expect(graph.outgoing.get(receipt)).toEqual([]);
   expect(graph.incoming.get(receipt)).toEqual([]);
 });
@@ -149,7 +152,7 @@ test("resolves explicit type references and follows them alongside calls", () =>
     evidence: [{ file: "checkout.ts", line: 9, column: 30 }],
   };
   const quoteUsesRate = typeEdge(quote, rate, [6, 25]);
-  expect(edges).toEqual([
+  expect(edges.filter(({ kind }) => kind !== "IMPORTS")).toEqual([
     typeEdge("class:checkout.ts#Receipt", summary, [15, 26]),
     checkoutCall,
     quoteUsesRate,
@@ -221,7 +224,7 @@ test("traces enum members, named bases, and implemented types through aliases", 
   });
   const implementsDerived = edge(runner, "IMPLEMENTS", derived, 4, "Derived");
   const extendsContract = edge(derived, "EXTENDS", contract, 3, "Contract");
-  expect(edges).toEqual([
+  expect(edges.filter(({ kind }) => kind !== "IMPORTS")).toEqual([
     edge(job, "EXTENDS", base, 5, "Base"),
     edge(job, "TYPE_DEPENDS_ON", base, 5, "Parent"),
     edge(job, "TYPE_DEPENDS_ON", quick, 5, "Quick"),

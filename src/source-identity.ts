@@ -4,7 +4,7 @@ export function relativeSourcePath(rootDirectory: string, filePath: string): str
   return relative(rootDirectory, filePath).split(sep).join("/") || ".";
 }
 
-function escapeIdComponent(value: string): string {
+export function escapeIdComponent(value: string): string {
   return value.replaceAll("%", "%25").replaceAll("#", "%23");
 }
 
