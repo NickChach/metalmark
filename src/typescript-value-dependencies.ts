@@ -1,19 +1,21 @@
-import { SyntaxKind, type Expression, type Node, type ShorthandPropertyAssignment } from "typescript/ast";
 import {
-  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression,
-  isCallExpression, isConditionalExpression, isDeleteExpression, isExportAssignment,
-  isExpressionWithTypeArguments, isForInStatement, isForOfStatement, isHeritageClause, isIdentifier, isNewExpression,
-  isObjectLiteralExpression,
+  SyntaxKind, type Expression, type Node, type ObjectBindingPattern, type ShorthandPropertyAssignment,
+} from "typescript/ast";
+import {
+  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression, isBindingElement,
+  isCallExpression, isComputedPropertyName, isConditionalExpression, isDeleteExpression, isExportAssignment,
+  isExpressionWithTypeArguments, isForInStatement, isForOfStatement, isHeritageClause, isIdentifier, isMethodDeclaration,
+  isNewExpression, isNumericLiteral, isObjectBindingPattern, isObjectLiteralExpression,
   isPostfixUnaryExpression, isPrefixUnaryExpression, isPropertyAssignment, isPropertyDeclaration, isReturnStatement,
-  isShorthandPropertyAssignment,
-  isSpreadAssignment, isSpreadElement, isTypeNode, isVariableDeclaration,
+  isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement, isStringLiteralLikeNode, isTypeNode,
+  isVariableDeclaration,
 } from "typescript/ast/is";
 import { type Checker, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
 import { isExpressionWrapper, staticMemberAccess, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
+import { bindingIdentifiers, type TopLevelSymbol, type TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
 
 interface ValueReference {
   name: Node;
@@ -21,6 +23,7 @@ interface ValueReference {
   owners: readonly (TopLevelSymbol | FileNode)[];
   receiver?: Expression;
   shorthand?: ShorthandPropertyAssignment;
+  destructured?: { pattern: ObjectBindingPattern; key: string };
 }
 
 type AccessKind = "READS" | "WRITES";
@@ -68,6 +71,15 @@ function isFunctionValue(expression: Node): boolean {
     || (isArrowFunction(parent) && parent.body === value);
 }
 
+function isWithinBindingPattern(pattern: Node, root: Node): boolean {
+  for (let current = pattern; ; ) {
+    if (current === root) return true;
+    const binding = current.parent;
+    if (!binding || !isBindingElement(binding) || binding.name !== current || !binding.parent) return false;
+    current = binding.parent;
+  }
+}
+
 export function collectTypeScriptValueRelationships(checker: Checker, index: TypeScriptDeclarationIndex) {
   const nodes: FileNode[] = [];
   const relationships: DependencyRelationship[] = [];
@@ -76,7 +88,12 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     const scopes: [Node, ValueReference["owners"]][] = [];
     for (const [root, owners] of declarations) {
       const { kind } = owners[0];
-      if (kind === "function" || kind === "variable" || kind === "class" || kind === "enum") scopes.push([root, owners]);
+      if (kind === "function" || kind === "variable" || kind === "class" || kind === "enum") {
+        scopes.push([root, owners]);
+      } else if (kind === "method" && root.parent) {
+        // A method's accesses also affect its enclosing class.
+        scopes.push([root, [...owners, ...(declarations.get(root.parent) ?? [])]]);
+      }
     }
     for (const statement of source.statements) {
       const executable = statement.kind === SyntaxKind.Block
@@ -86,10 +103,26 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     const references: ValueReference[] = [];
     let hasFileEdges = false;
     for (const [root, owners] of scopes) {
+      const sharedBinding = owners.length > 1 && isVariableDeclaration(root) ? root.name : undefined;
       walkTypeScriptNodes([root], node => {
+        if (node !== root && isMethodDeclaration(node) && declarations.has(node)) return [];
         if (isExpressionWithTypeArguments(node)) return [node.expression];
         if (isTypeNode(node) || (isHeritageClause(node) && node.token === SyntaxKind.ImplementsKeyword)) return [];
-        if (isAccessExpression(node)) {
+        if (isBindingElement(node) && !node.dotDotDotToken && node.parent && isObjectBindingPattern(node.parent)) {
+          const property = node.propertyName ?? node.name;
+          const computed = property && isComputedPropertyName(property);
+          const name = computed ? property.expression : property;
+          if (name && ((!computed && isIdentifier(name)) || isStringLiteralLikeNode(name) || isNumericLiteral(name))) {
+            let bindingOwners = owners;
+            if (sharedBinding && node.name && isWithinBindingPattern(node.parent, sharedBinding)) {
+              const names = new Set(Array.from(bindingIdentifiers(node.name), identifier => identifier.text));
+              bindingOwners = owners.filter(owner => names.has(owner.name));
+            }
+            references.push({
+              name, expression: node, owners: bindingOwners, destructured: { pattern: node.parent, key: name.text },
+            });
+          }
+        } else if (isAccessExpression(node)) {
           const access = staticMemberAccess(node);
           if (access) references.push({ ...access, expression: node, owners });
         } else if (isIdentifier(node) && node.parent) {
@@ -106,8 +139,9 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     if (!references.length) continue;
 
     const bindings = checker.getSymbolAtLocation(references.map(({ name }) => name));
-    for (const [position, { name, expression, owners, receiver, shorthand }] of references.entries()) {
-      const binding = shorthand ? checker.getShorthandAssignmentValueSymbol(shorthand) : bindings[position];
+    for (const [position, { name, expression, owners, receiver, shorthand, destructured }] of references.entries()) {
+      const binding = destructured ? checker.getPropertyOfType(checker.getTypeAtLocation(destructured.pattern), destructured.key)
+        : shorthand ? checker.getShorthandAssignmentValueSymbol(shorthand) : bindings[position];
       const target = resolveAlias(checker, binding);
       if (!target) continue;
 
@@ -120,8 +154,8 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
           const symbol = index.resolveDeclaration(handle)?.symbol;
           if (symbol?.kind === "function") ids.add(symbol.id);
         }
-      } else if (receiver && (target.flags & SymbolFlags.Property)) {
-        kinds = accessKinds(expression);
+      } else if ((receiver || destructured) && (target.flags & SymbolFlags.Property)) {
+        kinds = destructured ? ["READS"] : accessKinds(expression);
         const properties = target.declarations.map(handle => index.resolveDeclaration(handle)?.symbol);
         const property = properties[0];
         if (property?.kind !== "property" || properties.some(candidate => candidate?.id !== property.id)) continue;

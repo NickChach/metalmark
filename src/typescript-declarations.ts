@@ -10,6 +10,7 @@ import {
   isMethodDeclaration,
   isNumericLiteral,
   isObjectLiteralExpression,
+  isPrivateIdentifier,
   isPropertyAssignment,
   isPropertyDeclaration,
   isPropertySignatureDeclaration,
@@ -75,7 +76,7 @@ interface NamedDeclaration {
   names: Iterable<Identifier>;
 }
 
-function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
+export function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
   const pending = [binding];
   for (let name = pending.pop(); name; name = pending.pop()) {
     if (isIdentifier(name)) {
@@ -99,7 +100,11 @@ function enumMemberSymbolName(enumName: string, member: EnumMember): string | un
 function memberName(owner: string, separator: "." | "#", property: PropertyName): string | undefined {
   const name = isComputedPropertyName(property) ? property.expression : property;
   if (isComputedPropertyName(property) && !isStringLiteralLikeNode(name) && !isNumericLiteral(name)) return;
-  if ("text" in name) return `${owner}${separator}${name.text}`;
+  if ("text" in name && typeof name.text === "string") {
+    // Quote public keys that could be mistaken for private identifiers or quoted keys.
+    const key = !isPrivateIdentifier(name) && /^[#"]/u.test(name.text) ? JSON.stringify(name.text) : name.text;
+    return `${owner}${separator}${key}`;
+  }
 }
 
 function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {

@@ -39,7 +39,8 @@ Method names can be identifiers, private names, or string or numeric literals, i
 Property nodes cover named class fields, interface properties, properties of named object type aliases, and
 properties declared in an object literal assigned to a top-level variable. Instance and type properties
 use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
-`state.total`. Each variable binding
+`state.total`. Public member keys beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`.
+Each variable binding
 has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
@@ -106,7 +107,9 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   symbol. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic
   tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
   points to the start of each opening or self-closing tag name.
-- `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. For
+- `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in
+  indexed class methods are attributed to both the method and its class. Object binding patterns record reads for
+  statically named source properties. For
   `cart.total = 10`, the access reads the `cart` binding and writes the `total` property. Compound assignments
   and increments both read and write their target. Two accesses that TypeScript resolves to the same
   property declaration share one graph node. A property target requires a static key and an unambiguous

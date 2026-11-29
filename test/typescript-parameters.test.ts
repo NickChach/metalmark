@@ -46,6 +46,10 @@ test("reports parameter types for callable declarations regardless of return ann
       " */",
       "/** @param {string | number} input */",
       "export function legacy(input) { return input; }",
+      "/** @this {{ value: string }}",
+      " * @param {number} count",
+      " */",
+      "export function repeat(count) { return this.value.repeat(count); }",
     ].join("\n"),
   });
 
@@ -72,6 +76,7 @@ test("reports parameter types for callable declarations regardless of return ann
     ["FunctionDeclaration", undefined, ["boolean"]],
     ["FunctionDeclaration", "legacy", ["string"]],
     ["FunctionDeclaration", "legacy", ["string | number"]],
+    ["FunctionDeclaration", "repeat", ["{ value: string; }", "number"]],
   ]);
   expect(parameterSignatures[0]).toMatchObject({
     file: "example.ts", line: 2, column: 1, ownerIds: ["function:example.ts#price"],
@@ -85,4 +90,6 @@ test("reports parameter types for callable declarations regardless of return ann
     parameters: [{ name: "label", optional: true }],
   });
   expect(parameterSignatures.filter(({ name }) => name === "legacy").map(({ line }) => line)).toEqual([1, 6]);
+  expect(parameterSignatures.find(({ name }) => name === "repeat")?.parameters.map(({ name }) => name))
+    .toEqual(["this", "count"]);
 });

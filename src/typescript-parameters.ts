@@ -1,5 +1,5 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
-import { isIndexSignatureDeclaration, isSignatureDeclaration } from "typescript/ast/is";
+import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker } from "typescript/sync";
 import { walkTypeScriptNodes } from "./typescript-ast.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
@@ -50,7 +50,7 @@ export function collectParameterSignatures(checker: Checker, index: TypeScriptDe
       const parameters = node.parameters.map(parameter => {
         const type = types[typeIndex++];
         return {
-          name: parameter.name.getText(source),
+          name: parameter.name.getText(source) || (isIdentifier(parameter.name) ? parameter.name.text : ""),
           type: type.isErrorType() ? null : checker.typeToString(type, node, TypeFormatFlags.NoTruncation),
           optional: !!parameter.questionToken,
           rest: !!parameter.dotDotDotToken,

@@ -173,6 +173,89 @@ test("traces writes and reads through different receivers to one declared proper
   ]);
   expect(graph.incoming.get("property:cart.ts#slots.0")?.map(({ from, kind }) => [from, kind]))
     .toEqual([["function:cart.ts#first", "READS"]]);
-  expect(graph.incoming.get("property:cart.ts#Counter%23%23count")?.map(({ kind }) => kind))
-    .toEqual(["READS", "WRITES"]);
+  expect(graph.incoming.get("property:cart.ts#Counter%23%23count")?.map(({ from, kind }) => [from, kind]))
+    .toEqual([
+      ["class:cart.ts#Counter", "READS"],
+      ["class:cart.ts#Counter", "WRITES"],
+      ["method:cart.ts#Counter%23add", "READS"],
+      ["method:cart.ts#Counter%23add", "WRITES"],
+    ]);
+});
+
+test("traces property impact through indexed methods and their callers", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-method-property-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "files": ["sales.ts"] }');
+  writeFileSync(join(fixture.path, "sales.ts"), [
+    "interface Model { price: number }",
+    "declare const model: Model;",
+    "class Sales { total() { return model.price; } }",
+    "function page() { return new Sales().total(); }",
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  const price = "property:sales.ts#Model%23price";
+  const method = "method:sales.ts#Sales%23total";
+  expect(graph.incoming.get(price)?.map(({ from, kind }) => [from, kind])).toEqual([
+    ["class:sales.ts#Sales", "READS"],
+    [method, "READS"],
+  ]);
+  expect(findDependents(graph, [price]).dependents.find(({ id }) => id === "function:sales.ts#page"))
+    .toMatchObject({ distance: 2, path: [{ kind: "CALLS", to: method }, { kind: "READS", to: price }] });
+});
+
+test("resolves static object binding keys to the source property", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-binding-property-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "compilerOptions": { "strict": true }, "files": ["model.ts"] }');
+  writeFileSync(join(fixture.path, "model.ts"), [
+    "interface Model { price: number; tax: number }",
+    "interface Order { model: Model }",
+    "declare const model: Model;",
+    "function pick({ price }: Model) { return price; }",
+    "function read() { const { price: amount } = model; return amount; }",
+    'function nested({ model: { ["price"]: price = 0 } }: Order) { return price; }',
+    "function rest({ ...other }: Model) { return other; }",
+    'function dynamic(key: "price", model: Model) { const { [key]: value } = model; return value; }',
+    "const { price: amount, tax } = model;",
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  const price = "property:model.ts#Model%23price";
+  const reads = (id: string) => graph.incoming.get(id)?.map(({ from, kind, evidence }) =>
+    [from, kind, evidence.map(({ line }) => line)]);
+  expect(reads(price)).toEqual([
+    ["function:model.ts#nested", "READS", [6]],
+    ["function:model.ts#pick", "READS", [4]],
+    ["function:model.ts#read", "READS", [5]],
+    ["variable:model.ts#amount", "READS", [9]],
+  ]);
+  expect(reads("property:model.ts#Order%23model")).toEqual([["function:model.ts#nested", "READS", [6]]]);
+  expect(reads("property:model.ts#Model%23tax")).toEqual([["variable:model.ts#tax", "READS", [9]]]);
+});
+
+test("keeps private and quoted public member keys distinct", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-member-key-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "compilerOptions": { "target": "es2022" }, "files": ["box.ts"] }');
+  writeFileSync(join(fixture.path, "box.ts"), [
+    "class Box {",
+    "  #id = 1;",
+    "  '#id' = 'label';",
+    "  privateId() { return this.#id; }",
+    "  publicId() { return this['#id']; }",
+    "}",
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  const privateId = "property:box.ts#Box%23%23id";
+  const publicId = 'property:box.ts#Box%23"%23id"';
+  expect(graph.nodes.filter(node => node.kind === "property")).toEqual([
+    expect.objectContaining({ id: publicId, inferredType: "string", line: 3 }),
+    expect.objectContaining({ id: privateId, inferredType: "number", line: 2 }),
+  ]);
+  expect(graph.incoming.get(privateId)?.map(({ from }) => from))
+    .toEqual(["class:box.ts#Box", "method:box.ts#Box%23privateId"]);
+  expect(graph.incoming.get(publicId)?.map(({ from }) => from))
+    .toEqual(["class:box.ts#Box", "method:box.ts#Box%23publicId"]);
 });

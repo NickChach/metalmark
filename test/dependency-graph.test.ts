@@ -187,7 +187,19 @@ test("resolves explicit type references and follows them alongside calls", () =>
     typeEdge("type-alias:checkout.ts#Inline", rate, [4, 34]),
     typeEdge("type-alias:checkout.ts#ScheduleInput", "class:pricing.ts#Schedule", [17, 22], [17, 44]),
     typeEdge(summary, rate, [3, 27], [3, 50]),
+    {
+      from: "variable:checkout.ts#first",
+      kind: "READS",
+      to: "property:checkout.ts#Pair%23first",
+      evidence: [{ file: "checkout.ts", line: 14, column: 9 }],
+    },
     typeEdge("variable:checkout.ts#first", pair, [14, 26]),
+    {
+      from: "variable:checkout.ts#second",
+      kind: "READS",
+      to: "property:checkout.ts#Pair%23second",
+      evidence: [{ file: "checkout.ts", line: 14, column: 16 }],
+    },
     typeEdge("variable:checkout.ts#second", pair, [14, 26]),
   ]);
   expect(findDependents(graph, [rate]).dependents.find(({ id }) => id === checkout)).toEqual({
