@@ -96,6 +96,12 @@ The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from t
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
   `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
+- `TESTS` links a test file to local functions, callable variables, and class methods directly called in inline
+  Vitest `test` or `it` callbacks. Metalmark recognizes named and namespace imports from `vitest`, inline `describe`
+  suites, and `.only`. Evidence points to each call site. Include the test files in the selected project, for example
+  by passing a test-specific tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are
+  outside this analysis. Calls inside nested functions are outside the test callback's direct scope. The edges
+  record static calls and can guide test selection without runtime coverage data.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also
 includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
@@ -113,6 +119,9 @@ Use IDs from `symbols` or `graph`. To find files that directly import Next.js, u
 `--symbol package:next --edge-kind IMPORTS --max-depth 1`. Repeat `--symbol` to query several targets together.
 The JSON lists the targets in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means
 a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
+
+Use `--edge-kind TESTS` to find test files that call a selected symbol directly. Combine it with `--edge-kind CALLS`
+to follow calls through helpers or application entry points.
 
 Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with
 source evidence, ordered from the dependent to that target. If a hop has more than one relationship kind, its

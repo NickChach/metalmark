@@ -1,5 +1,5 @@
 export const dependencyKinds = [
-  "CALLS", "EXTENDS", "IMPLEMENTS", "IMPORTS", "READS", "REFERENCES", "RENDERS", "TYPE_DEPENDS_ON", "WRITES",
+  "CALLS", "EXTENDS", "IMPLEMENTS", "IMPORTS", "READS", "REFERENCES", "RENDERS", "TESTS", "TYPE_DEPENDS_ON", "WRITES",
 ] as const;
 
 export type DependencyKind = typeof dependencyKinds[number];

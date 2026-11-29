@@ -36,7 +36,7 @@ function resolveNamedBinding(expression: Expression, checker: Checker) {
   }
 }
 
-function resolveCall(call: CallExpression, checker: Checker, index: TypeScriptDeclarationIndex) {
+export function resolveTypeScriptCall(call: CallExpression, checker: Checker, index: TypeScriptDeclarationIndex) {
   const { target, receiver } = resolveNamedBinding(unwrapExpression(call.expression), checker) ?? {};
   if (!target?.valueDeclaration) return;
   let handle = target.valueDeclaration;
@@ -79,6 +79,28 @@ function callRoots(declaration: Node): readonly Node[] {
   return [];
 }
 
+export function walkCallsInExecutionScope(roots: readonly Node[], visit: (call: CallExpression) => void): void {
+  walkTypeScriptNodes(roots, node => {
+    if (isFunctionLikeDeclaration(node)) {
+      const name = "name" in node ? node.name : undefined;
+      return name && isComputedPropertyName(name) ? [name.expression] : [];
+    }
+    if (isClassLikeDeclaration(node)) {
+      const evaluated: Node[] = node.modifiers?.filter(isDecorator) ?? [];
+      for (const clause of node.heritageClauses ?? []) {
+        if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
+        for (const base of clause.types) {
+          if (isExpressionWithTypeArguments(base)) evaluated.push(base.expression);
+        }
+      }
+      return evaluated;
+    }
+    if (isExpressionWithTypeArguments(node)) return [node.expression];
+    if (isTypeNode(node)) return [];
+    if (isCallExpression(node)) visit(node);
+  });
+}
+
 export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclarationIndex): DependencyRelationship[] {
   const calls: DependencyRelationship[] = [];
 
@@ -86,32 +108,13 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement);
       if (!roots.length) continue;
-      walkTypeScriptNodes(roots, node => {
-        if (isFunctionLikeDeclaration(node)) {
-          const name = "name" in node ? node.name : undefined;
-          return name && isComputedPropertyName(name) ? [name.expression] : [];
-        }
-        if (isClassLikeDeclaration(node)) {
-          const evaluated: Node[] = node.modifiers?.filter(isDecorator) ?? [];
-          for (const clause of node.heritageClauses ?? []) {
-            if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
-            for (const base of clause.types) {
-              if (isExpressionWithTypeArguments(base)) evaluated.push(base.expression);
-            }
-          }
-          return evaluated;
-        }
-        if (isExpressionWithTypeArguments(node)) return [node.expression];
-        if (isTypeNode(node)) return [];
-        if (isCallExpression(node)) {
-          const target = resolveCall(node, checker, index);
-          if (target) {
-            const position = source.getLineAndCharacterOfPosition(node.getStart(source));
-            const evidence = { file, line: position.line + 1, column: position.character + 1 };
-            for (const caller of callers) {
-              calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
-            }
-          }
+      walkCallsInExecutionScope(roots, call => {
+        const target = resolveTypeScriptCall(call, checker, index);
+        if (!target) return;
+        const position = source.getLineAndCharacterOfPosition(call.getStart(source));
+        const evidence = { file, line: position.line + 1, column: position.character + 1 };
+        for (const caller of callers) {
+          calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
         }
       });
     }

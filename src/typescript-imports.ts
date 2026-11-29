@@ -5,24 +5,13 @@ import {
 } from "typescript/ast/is";
 import type { Program } from "typescript/sync";
 import type { DependencyRelationship, ImportEvidence } from "./dependency-graph.ts";
-import { escapeIdComponent, relativeSourcePath } from "./source-identity.ts";
+import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "./source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "./typescript-declarations.ts";
-
-interface FileNode {
-  id: string;
-  kind: "file";
-  name: string;
-  file: string;
-}
 
 interface PackageNode {
   id: string;
   kind: "package";
   name: string;
-}
-
-function fileNode(file: string): FileNode {
-  return { id: `file:${escapeIdComponent(file)}`, kind: "file", name: file, file };
 }
 
 function packageName(specifier: string): string | undefined {
