@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { parseArgs } from "node:util";
+import { findDependents } from "./dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "./typescript-calls.ts";
 import { buildTypeScriptGraph } from "./typescript-graph.ts";
 import { inspectTypeScriptProject } from "./typescript-project.ts";
@@ -8,34 +9,68 @@ import { listTypeScriptSymbols } from "./typescript-symbols.ts";
 
 interface ProjectCommand {
   description: string;
-  query: (configFile: string) => unknown;
+  extraUsage?: string;
+  run: (command: string, args: string[]) => unknown;
+}
+
+function requireProject(command: string, configFile: string | undefined): string {
+  if (!configFile) throw new Error(`The ${command} command requires --project <tsconfig.json>.`);
+  return configFile;
+}
+
+function projectCommand(description: string, query: (configFile: string) => unknown): ProjectCommand {
+  return {
+    description,
+    run(command, args) {
+      const { values } = parseArgs({ args, options: { project: { type: "string" } } });
+      return query(requireProject(command, values.project));
+    },
+  };
 }
 
 const commands = new Map<string, ProjectCommand>([
-  ["inspect", {
-    description: "Show the configuration and source files TypeScript loaded.",
-    query: inspectTypeScriptProject,
-  }],
-  ["symbols", {
-    description: "List top-level functions, variables, classes, interfaces, and type aliases.",
-    query: listTypeScriptSymbols,
-  }],
-  ["calls", {
-    description: "Resolve direct calls between named top-level functions.",
-    query: resolveTypeScriptCalls,
-  }],
-  ["graph", {
-    description: "Build the symbol dependency graph with call-site evidence.",
-    query(configFile) {
+  ["inspect", projectCommand("Show the configuration and source files TypeScript loaded.", inspectTypeScriptProject)],
+  ["symbols", projectCommand(
+    "List top-level functions, variables, classes, interfaces, and type aliases.",
+    listTypeScriptSymbols,
+  )],
+  ["calls", projectCommand("Resolve direct calls between named top-level functions.", resolveTypeScriptCalls)],
+  ["graph", projectCommand(
+    "Build the symbol dependency graph with call-site evidence.",
+    configFile => {
       const { configPath, nodes, edges } = buildTypeScriptGraph(configFile);
       return { configPath, nodes, edges };
+    },
+  )],
+  ["impact", {
+    description: "Find direct and transitive dependents of the selected symbols.",
+    extraUsage: " --symbol <id> [--symbol <id> ...] [--max-depth <n>]",
+    run(command, args) {
+      const { values } = parseArgs({
+        args,
+        options: {
+          project: { type: "string" },
+          symbol: { type: "string", multiple: true },
+          "max-depth": { type: "string" },
+        },
+      });
+      const configFile = requireProject(command, values.project);
+      if (!values.symbol?.length) throw new Error("The impact command requires --symbol <id>.");
+
+      const depth = values["max-depth"];
+      if (depth !== undefined && !/^\d+$/u.test(depth)) {
+        throw new Error("--max-depth must be a non-negative safe integer.");
+      }
+      const maxDepth = depth === undefined ? undefined : Number(depth);
+      const { configPath, incoming } = buildTypeScriptGraph(configFile);
+      return { configPath, ...findDependents(incoming, values.symbol, maxDepth) };
     },
   }],
 ]);
 
 const usage = [
   "Usage:",
-  ...Array.from(commands.keys(), name => `  metalmark ${name} --project <tsconfig.json>`),
+  ...Array.from(commands, ([name, { extraUsage }]) => `  metalmark ${name} --project <tsconfig.json>${extraUsage ?? ""}`),
   "  metalmark --help",
   "",
   ...Array.from(commands, ([name, { description }]) => `${name}  ${description}`),
@@ -52,12 +87,7 @@ try {
       throw new Error(`Unexpected command: ${command}\n\n${usage}`);
     }
 
-    const { values } = parseArgs({ args, options: { project: { type: "string" } } });
-    if (!values.project) {
-      throw new Error(`The ${command} command requires --project <tsconfig.json>.`);
-    }
-
-    console.log(JSON.stringify(entry.query(values.project), null, 2));
+    console.log(JSON.stringify(entry.run(command, args), null, 2));
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

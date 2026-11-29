@@ -16,7 +16,7 @@ export interface DependencyRelationship extends Dependency {
   evidence: DependencyEvidence;
 }
 
-interface DependencyEdge extends Dependency {
+export interface DependencyEdge extends Dependency {
   evidence: readonly DependencyEvidence[];
 }
 

@@ -1,0 +1,52 @@
+import { expect, test } from "vitest";
+import { buildDependencyGraph } from "../src/dependency-graph.ts";
+import { findDependents } from "../src/dependency-traversal.ts";
+
+const nodes = ["price", "tax", "checkout", "invoice", "entry", "receipt", "isolated"].map(id => ({ id }));
+const relationships = [
+  ["price", "price"],
+  ["price", "entry"],
+  ["price", "tax"],
+  ["checkout", "price"],
+  ["invoice", "price"],
+  ["invoice", "tax"],
+  ["entry", "invoice"],
+  ["entry", "checkout"],
+  ["receipt", "invoice"],
+  ["receipt", "tax"],
+].map(([from, to], index) => ({ from, kind: "CALLS", to, evidence: { file: "store.ts", line: index + 1, column: 3 } }));
+const { edges, incoming } = buildDependencyGraph(nodes, relationships);
+
+test("finds minimum distances and returns shortest paths in dependency direction through cycles", () => {
+  const { targetIds, dependents } = findDependents(incoming, ["price"]);
+  expect(targetIds).toEqual(["price"]);
+  expect(dependents.map(({ id, distance }) => [id, distance])).toEqual([
+    ["checkout", 1],
+    ["invoice", 1],
+    ["entry", 2],
+    ["receipt", 2],
+  ]);
+  const { targetId, path } = dependents.find(({ id }) => id === "entry");
+  expect(targetId).toBe("price");
+  expect(path.map(({ from, to }) => [from, to])).toEqual([["entry", "checkout"], ["checkout", "price"]]);
+  expect(path[0]).toBe(edges.find(({ from, to }) => from === "entry" && to === "checkout"));
+});
+
+test("combines targets, keeps the nearest path and applies the inclusive depth boundary", () => {
+  const { targetIds, dependents } = findDependents(incoming, ["tax", "price", "tax"], 1);
+  expect(targetIds).toEqual(["price", "tax"]);
+  expect(dependents.map(({ id, distance, targetId }) => [id, distance, targetId])).toEqual([
+    ["checkout", 1, "price"],
+    ["invoice", 1, "price"],
+    ["receipt", 1, "tax"],
+  ]);
+  expect(findDependents(incoming, ["price"], 0).dependents).toEqual([]);
+  expect(findDependents(incoming, ["isolated"]).dependents).toEqual([]);
+});
+
+test("rejects unknown targets and invalid depth limits", () => {
+  expect(() => findDependents(incoming, ["price", "missing"])).toThrow("Unknown symbol ID missing");
+  expect(() => findDependents(incoming, [])).toThrow("At least one symbol ID is required");
+  expect(() => findDependents(incoming, ["price"], -1)).toThrow("Maximum depth");
+  expect(() => findDependents(incoming, ["price"], 1.5)).toThrow("Maximum depth");
+});

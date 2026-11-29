@@ -53,3 +53,13 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges. The first relationship kind is `CALLS` and has the same coverage as the `calls` command.
 
 Each edge points from the caller (`from`) to the callee (`to`). Calls between the same pair share one edge, with all call-site locations in its `evidence` array. Recursive calls appear as edges from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
+
+## Find affected symbols
+
+```sh
+npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/source-identity.ts#relativeSourcePath'
+```
+
+Use IDs from the `symbols` report. Repeat `--symbol` to query several targets together. The JSON lists the targets in `targetIds` and each other reachable symbol once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
+
+Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with call-site evidence, ordered from the dependent to that target. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
