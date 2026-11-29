@@ -1,0 +1,78 @@
+type DependencyKind = "CALLS";
+
+interface DependencyEvidence {
+  file: string;
+  line: number;
+  column: number;
+}
+
+interface Dependency {
+  from: string;
+  kind: DependencyKind;
+  to: string;
+}
+
+export interface DependencyRelationship extends Dependency {
+  evidence: DependencyEvidence;
+}
+
+interface DependencyEdge extends Dependency {
+  evidence: readonly DependencyEvidence[];
+}
+
+interface DependencyGraph<Node> {
+  nodes: readonly Node[];
+  edges: readonly DependencyEdge[];
+  outgoing: ReadonlyMap<string, readonly DependencyEdge[]>;
+  incoming: ReadonlyMap<string, readonly DependencyEdge[]>;
+}
+
+function compareText(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? -1 : 1;
+}
+
+export function buildDependencyGraph<Node extends { id: string }>(
+  symbols: readonly Node[],
+  relationships: Iterable<DependencyRelationship>,
+): DependencyGraph<Node> {
+  const nodes = [...symbols].sort((left, right) => compareText(left.id, right.id));
+  const outgoing = new Map<string, DependencyEdge[]>();
+  const incoming = new Map<string, DependencyEdge[]>();
+  for (const { id } of nodes) {
+    if (outgoing.has(id)) throw new Error(`Duplicate dependency graph node ${id}.`);
+    outgoing.set(id, []);
+    incoming.set(id, []);
+  }
+
+  const groupedEdges = new Map<string, Dependency & { evidence: DependencyEvidence[] }>();
+  for (const { from, kind, to, evidence } of relationships) {
+    for (const id of [from, to]) {
+      if (!outgoing.has(id)) {
+        throw new Error(`Unknown dependency graph node ${id} in ${kind} relationship from ${from} to ${to}.`);
+      }
+    }
+
+    const key = JSON.stringify([from, kind, to]);
+    const edge = groupedEdges.get(key);
+    if (edge) {
+      edge.evidence.push(evidence);
+    } else {
+      groupedEdges.set(key, { from, kind, to, evidence: [evidence] });
+    }
+  }
+
+  const edges = [...groupedEdges.values()].sort((left, right) =>
+    compareText(left.from, right.from) || compareText(left.kind, right.kind) || compareText(left.to, right.to),
+  );
+
+  for (const edge of edges) {
+    edge.evidence.sort((left, right) =>
+      compareText(left.file, right.file) || left.line - right.line || left.column - right.column,
+    );
+    outgoing.get(edge.from)!.push(edge);
+    incoming.get(edge.to)!.push(edge);
+  }
+
+  return { nodes, edges, outgoing, incoming };
+}

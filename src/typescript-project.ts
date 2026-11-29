@@ -10,7 +10,7 @@ interface ProjectInspection {
   projectReferences: string[];
 }
 
-interface TypeScriptProjectContext {
+export interface TypeScriptProjectContext {
   configPath: string;
   project: Project;
   sourceFiles: readonly string[];

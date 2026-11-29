@@ -2,6 +2,7 @@
 
 import { parseArgs } from "node:util";
 import { resolveTypeScriptCalls } from "./typescript-calls.ts";
+import { buildTypeScriptGraph } from "./typescript-graph.ts";
 import { inspectTypeScriptProject } from "./typescript-project.ts";
 import { listTypeScriptSymbols } from "./typescript-symbols.ts";
 
@@ -22,6 +23,13 @@ const commands = new Map<string, ProjectCommand>([
   ["calls", {
     description: "Resolve direct calls between named top-level functions.",
     query: resolveTypeScriptCalls,
+  }],
+  ["graph", {
+    description: "Build the symbol dependency graph with call-site evidence.",
+    query(configFile) {
+      const { configPath, nodes, edges } = buildTypeScriptGraph(configFile);
+      return { configPath, nodes, edges };
+    },
   }],
 ]);
 

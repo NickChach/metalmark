@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { getSymbolIdentity } from "./source-identity.ts";
 import { collectTopLevelDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
-import { withTypeScriptProject } from "./typescript-project.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
 
 interface TopLevelSymbol {
   id: string;
@@ -32,23 +32,28 @@ function summarizeDeclarations(projectDirectory: string, declarations: readonly 
   return Array.from(representatives.values(), ({ symbol }) => symbol);
 }
 
-export function listTypeScriptSymbols(configFile: string): SymbolReport {
-  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles }) => {
-    const projectDirectory = dirname(configPath);
-    const symbols: TopLevelSymbol[] = [];
+export function collectTypeScriptSymbols({ configPath, project, sourceFiles }: TypeScriptProjectContext): TopLevelSymbol[] {
+  const projectDirectory = dirname(configPath);
+  const symbols: TopLevelSymbol[] = [];
 
-    for (const path of [...sourceFiles].sort()) {
-      const sourceFile = project.program.getSourceFile(path);
-      if (!sourceFile) {
-        throw new Error(`TypeScript could not load the source file at ${path}`);
-      }
-
-      const declarations = collectTopLevelDeclarations(sourceFile, path);
-      for (const symbol of summarizeDeclarations(projectDirectory, declarations)) {
-        symbols.push(symbol);
-      }
+  for (const path of [...sourceFiles].sort()) {
+    const sourceFile = project.program.getSourceFile(path);
+    if (!sourceFile) {
+      throw new Error(`TypeScript could not load the source file at ${path}`);
     }
 
-    return { configPath, symbols };
-  });
+    const declarations = collectTopLevelDeclarations(sourceFile, path);
+    for (const symbol of summarizeDeclarations(projectDirectory, declarations)) {
+      symbols.push(symbol);
+    }
+  }
+
+  return symbols;
+}
+
+export function listTypeScriptSymbols(configFile: string): SymbolReport {
+  return withTypeScriptProject(configFile, context => ({
+    configPath: context.configPath,
+    symbols: collectTypeScriptSymbols(context),
+  }));
 }

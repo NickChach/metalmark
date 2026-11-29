@@ -7,7 +7,7 @@ import {
 } from "typescript/ast/is";
 import { type Checker, SymbolFlags } from "typescript/sync";
 import { getSymbolIdentity } from "./source-identity.ts";
-import { withTypeScriptProject } from "./typescript-project.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
 
 interface ResolvedCall {
   callerId: string;
@@ -40,42 +40,47 @@ function resolveFunction(expression: Expression, checker: Checker) {
   }
 }
 
-export function resolveTypeScriptCalls(configFile: string) {
-  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles }) => {
-    const directory = dirname(configPath);
-    const localFiles = new Set(sourceFiles);
-    const calls: ResolvedCall[] = [];
+export function collectTypeScriptCalls({ configPath, project, sourceFiles }: TypeScriptProjectContext): ResolvedCall[] {
+  const directory = dirname(configPath);
+  const localFiles = new Set(sourceFiles);
+  const calls: ResolvedCall[] = [];
 
-    for (const path of [...sourceFiles].sort()) {
-      const source = project.program.getSourceFile(path);
-      if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
+  for (const path of [...sourceFiles].sort()) {
+    const source = project.program.getSourceFile(path);
+    if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
 
-      for (const statement of source.statements) {
-        if (!isFunctionDeclaration(statement) || !statement.name || !statement.body) continue;
-        const caller = getSymbolIdentity(directory, { kind: "function", name: statement.name.text, file: path });
+    for (const statement of source.statements) {
+      if (!isFunctionDeclaration(statement) || !statement.name || !statement.body) continue;
+      const caller = getSymbolIdentity(directory, { kind: "function", name: statement.name.text, file: path });
 
-        const visit = (node: Node): void => {
-          if (isFunctionLikeDeclaration(node) || isClassLikeDeclaration(node) || isTypeNode(node)) return;
-          if (isCallExpression(node)) {
-            const target = resolveFunction(node.expression, project.checker);
-            if (target && localFiles.has(target.file)) {
-              const position = source.getLineAndCharacterOfPosition(node.getStart(source));
-              calls.push({
-                callerId: caller.id,
-                calleeId: getSymbolIdentity(directory, target).id,
-                file: caller.file,
-                line: position.line + 1,
-                column: position.character + 1,
-              });
-            }
+      const visit = (node: Node): void => {
+        if (isFunctionLikeDeclaration(node) || isClassLikeDeclaration(node) || isTypeNode(node)) return;
+        if (isCallExpression(node)) {
+          const target = resolveFunction(node.expression, project.checker);
+          if (target && localFiles.has(target.file)) {
+            const position = source.getLineAndCharacterOfPosition(node.getStart(source));
+            calls.push({
+              callerId: caller.id,
+              calleeId: getSymbolIdentity(directory, target).id,
+              file: caller.file,
+              line: position.line + 1,
+              column: position.character + 1,
+            });
           }
-          node.forEachChild(visit);
-        };
+        }
+        node.forEachChild(visit);
+      };
 
-        statement.parameters.forEach(visit);
-        visit(statement.body);
-      }
+      statement.parameters.forEach(visit);
+      visit(statement.body);
     }
-    return { configPath, calls };
-  });
+  }
+  return calls;
+}
+
+export function resolveTypeScriptCalls(configFile: string) {
+  return withTypeScriptProject(configFile, context => ({
+    configPath: context.configPath,
+    calls: collectTypeScriptCalls(context),
+  }));
 }

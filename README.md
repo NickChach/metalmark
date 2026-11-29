@@ -43,3 +43,13 @@ npm run dev -- calls --project ./tsconfig.json
 The JSON report has one entry per resolved call site. Each entry contains `callerId` and `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the call starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
 Both endpoints must be named top-level function declarations in the selected project's local files. The resolver visits function bodies and parameter initializers. It skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
+
+## Build the dependency graph
+
+```sh
+npm run dev -- graph --project ./tsconfig.json
+```
+
+The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges. The first relationship kind is `CALLS` and has the same coverage as the `calls` command.
+
+Each edge points from the caller (`from`) to the callee (`to`). Calls between the same pair share one edge, with all call-site locations in its `evidence` array. Recursive calls appear as edges from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
