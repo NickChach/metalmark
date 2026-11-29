@@ -86,6 +86,7 @@ test("extracts named top-level declarations and individual destructured bindings
     { id: "variable:catalog.ts#remaining", line: 7 },
     { id: "variable:catalog.ts#other", line: 7 },
     { id: "class:catalog.ts#Catalog", name: "Catalog", kind: "class", line: 8, column: 14 },
+    { id: "method:catalog.ts#Catalog%23lookup", name: "Catalog#lookup", kind: "method", line: 8, column: 24 },
   ]);
 });
 

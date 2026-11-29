@@ -60,6 +60,7 @@ test("traces initializer calls, imported variable reads, and type queries throug
     [settings, loader, 2],
     ["variable:settings.ts#otherRate", loader, 4],
     ["variable:settings.ts#otherLimit", loader, 4],
+    ["variable:settings.ts#refresh", loader, 5],
   ]);
 });
 

@@ -74,7 +74,7 @@ export function collectTypeScriptTypeRelationships(
 
     for (const [node, symbols] of declarations) {
       const symbolKind = symbols[0].kind;
-      if (symbolKind === "enum-member") continue;
+      if (symbolKind === "enum-member" || symbolKind === "method") continue;
       const fromIds = symbols.map(({ id }) => id);
 
       walkTypeScriptNodes([node], child => {

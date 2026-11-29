@@ -55,7 +55,8 @@ export function collectTypeScriptVariableRelationships(
   for (const { source, file, declarations } of index.sourceFiles()) {
     const references: VariableReference[] = [];
     for (const [root, owners] of declarations) {
-      if (owners[0].kind === "enum-member" || isInterfaceDeclaration(root) || isTypeAliasDeclaration(root)) continue;
+      const { kind } = owners[0];
+      if (kind === "enum-member" || kind === "method" || isInterfaceDeclaration(root) || isTypeAliasDeclaration(root)) continue;
 
       walkTypeScriptNodes([root], node => {
         if (isExpressionWithTypeArguments(node)) return [node.expression];

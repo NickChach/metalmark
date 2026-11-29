@@ -1,5 +1,5 @@
 import { dirname } from "node:path";
-import type { BindingName, EnumMember, Identifier, Node, SourceFile } from "typescript/ast";
+import { SyntaxKind, type BindingName, type EnumMember, type Identifier, type MethodDeclaration, type Node, type SourceFile } from "typescript/ast";
 import {
   isClassDeclaration,
   isComputedPropertyName,
@@ -7,6 +7,8 @@ import {
   isFunctionDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
+  isMethodDeclaration,
+  isNumericLiteral,
   isStringLiteralLikeNode,
   isTypeAliasDeclaration,
   isVariableStatement,
@@ -15,7 +17,7 @@ import type { NodeHandle } from "typescript/sync";
 import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
 import type { TypeScriptProjectContext } from "./typescript-project.ts";
 
-type SymbolKind = "function" | "variable" | "class" | "enum" | "enum-member" | "interface" | "type-alias";
+type SymbolKind = "function" | "variable" | "class" | "method" | "enum" | "enum-member" | "interface" | "type-alias";
 
 export interface TopLevelDeclaration {
   kind: SymbolKind;
@@ -85,6 +87,14 @@ function enumMemberSymbolName(enumName: string, member: EnumMember): string | un
   if (isStringLiteralLikeNode(name)) return `${enumName}.${name.text}`;
 }
 
+function classMethodName(className: string, member: MethodDeclaration): string | undefined {
+  const name = isComputedPropertyName(member.name) ? member.name.expression : member.name;
+  if (isComputedPropertyName(member.name) && !isStringLiteralLikeNode(name) && !isNumericLiteral(name)) return;
+  if (!("text" in name)) return;
+  const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
+  return `${className}${separator}${name.text}`;
+}
+
 function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
   for (const node of sourceFile.statements) {
     if (isFunctionDeclaration(node) && node.name?.text) {
@@ -125,7 +135,13 @@ function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<Lo
     for (const identifier of names) {
       yield describe(kind, identifier.text, node, identifier, hasImplementation);
     }
-    if (isEnumDeclaration(node)) {
+    if (isClassDeclaration(node) && node.name) {
+      for (const member of node.members) {
+        if (!isMethodDeclaration(member)) continue;
+        const name = classMethodName(node.name.text, member);
+        if (name !== undefined) yield describe("method", name, member, member.name, member.body !== undefined);
+      }
+    } else if (isEnumDeclaration(node)) {
       for (const member of node.members) {
         const name = enumMemberSymbolName(node.name.text, member);
         if (name === undefined) continue;

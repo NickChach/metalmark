@@ -1,5 +1,5 @@
 import { buildDependencyGraph } from "./dependency-graph.ts";
-import { collectTypeScriptCalls } from "./typescript-calls.ts";
+import { collectTypeScriptCalls, collectTypeScriptFunctionAliases } from "./typescript-calls.ts";
 import { indexTypeScriptDeclarations } from "./typescript-declarations.ts";
 import { collectTypeScriptRenderRelationships } from "./typescript-jsx-dependencies.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
@@ -11,11 +11,12 @@ export function collectTypeScriptGraph(context: TypeScriptProjectContext) {
   const index = indexTypeScriptDeclarations(context);
   const { checker } = context.project;
   const calls = collectTypeScriptCalls(checker, index);
+  const functionAliases = collectTypeScriptFunctionAliases(checker, index);
   const renderRelationships = collectTypeScriptRenderRelationships(checker, index);
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index);
   const variableRelationships = collectTypeScriptVariableRelationships(checker, index);
   const graph = buildDependencyGraph(index.symbols, [
-    ...calls, ...renderRelationships, ...typeRelationships, ...variableRelationships,
+    ...calls, ...functionAliases, ...renderRelationships, ...typeRelationships, ...variableRelationships,
   ]);
   return { configPath: context.configPath, ...graph };
 }

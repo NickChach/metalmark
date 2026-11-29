@@ -26,20 +26,22 @@ npm run dev -- inspect --project ./tsconfig.json
 The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's config to `inspect` to inspect it individually.
 Project commands report a TypeScript error when a source file listed in the configuration is missing.
 
-## List top-level symbols
+## List symbols
 
 ```sh
 npm run dev -- symbols --project ./tsconfig.json
 ```
 
 The JSON report lists named top-level functions, variables, classes, interfaces, type aliases, and enums from the same local
-source files as `inspect`. Each enum member has an entry with a qualified name such as `Mode.Fast`. Each variable binding
+source files as `inspect`. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
+top-level classes have their own entries. For example, `Service#run` is an instance method and `Service.run` is static.
+Method names can be identifiers, private names, or string or numeric literals, including computed literal names. Each variable binding
 has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
-Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.
+Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
 Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`.
 
-## Resolve direct function calls
+## Resolve calls
 
 ```sh
 npm run dev -- calls --project ./tsconfig.json
@@ -47,7 +49,18 @@ npm run dev -- calls --project ./tsconfig.json
 
 The JSON report has one entry per resolved call site. Each entry contains `callerId` and `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the call starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
-The callee must be a named top-level function declaration in the selected project's local files. For overloads declared across files, the selected signature identifies the target file. The resolver visits top-level function bodies and parameter initializers and top-level variable initializers. It includes computed object method names and nested class superclass expressions evaluated there. A call in a destructured variable's initializer is attributed to each binding. The resolver skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
+The callee can be a named top-level function, a top-level variable binding, or an indexed class method in the selected
+project's local files. Calls through mutable variables point to the binding. The resolver uses the selected signature
+for function overloads declared across files.
+
+The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It also visits top-level
+variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
+A call in a destructured variable's initializer is attributed to each binding. Computed object method names and nested
+class superclass expressions evaluated in those scopes are visited. Other nested function and class bodies are skipped.
+
+Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through
+`this` and `super`. The resolver skips interface-only targets, ambiguous receiver types, dynamic method keys,
+parameters, local variable bindings, and external or unresolved targets. Runtime overrides are outside this analysis.
 
 ## Build the dependency graph
 
@@ -58,6 +71,8 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
+- `REFERENCES` links a simple top-level `const` alias such as `const price = calculatePrice` to the named local function
+  in its initializer. This lets `impact` follow calls through the alias to the function.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
   use the project's `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level
   symbol. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic

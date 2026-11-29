@@ -31,10 +31,10 @@ function projectCommand(description: string, query: (configFile: string) => unkn
 const commands = new Map<string, ProjectCommand>([
   ["inspect", projectCommand("Show the configuration and source files TypeScript loaded.", inspectTypeScriptProject)],
   ["symbols", projectCommand(
-    "List top-level functions, variables, classes, interfaces, type aliases, enums, and enum members.",
+    "List top-level symbols, class methods, and enum members.",
     listTypeScriptSymbols,
   )],
-  ["calls", projectCommand("Resolve direct calls from top-level functions and variable initializers.", resolveTypeScriptCalls)],
+  ["calls", projectCommand("Resolve calls to local functions, variable bindings, and class methods.", resolveTypeScriptCalls)],
   ["graph", projectCommand(
     "Build the symbol dependency graph with source locations.",
     configFile => {
