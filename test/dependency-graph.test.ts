@@ -66,10 +66,12 @@ test("resolves explicit type references and follows them alongside calls", () =>
   writeFileSync(join(fixture.path, "pricing.ts"), [
     "export interface Rate { cents: number }",
     "export interface Rate { currency?: string }",
+    "export class Schedule {}",
+    "export default class {}",
   ].join("\n"));
-  writeFileSync(join(fixture.path, "barrel.ts"), 'export type { Rate as Price } from "./pricing";');
+  writeFileSync(join(fixture.path, "barrel.ts"), 'export type { Rate as Price, Schedule } from "./pricing";');
   writeFileSync(join(fixture.path, "checkout.ts"), [
-    'import type { Price as Rate } from "./barrel";',
+    'import type { Price as Rate, Schedule as LocalSchedule } from "./barrel";',
     'import type * as rates from "./barrel";',
     "type Summary = { primary: Rate; secondary: rates.Price };",
     'type Inline = import("./barrel").Price;',
@@ -85,6 +87,8 @@ test("resolves explicit type references and follows them alongside calls", () =>
     'const { first, second }: Pair = { first: "", second: "" }, extra = 1;',
     "class Receipt { detail!: Summary; }",
     "interface Container { amount: Rate }",
+    "type ScheduleInput = LocalSchedule | rates.Schedule;",
+    'type Anonymous = import("./pricing").default;',
   ].join("\n"));
 
   const { edges, incoming } = buildTypeScriptGraph(configPath);
@@ -113,6 +117,7 @@ test("resolves explicit type references and follows them alongside calls", () =>
     typeEdge(quote, summary, [5, 19], [6, 32]),
     typeEdge("interface:checkout.ts#Container", rate, [16, 31]),
     typeEdge("type-alias:checkout.ts#Inline", rate, [4, 34]),
+    typeEdge("type-alias:checkout.ts#ScheduleInput", "class:pricing.ts#Schedule", [17, 22], [17, 44]),
     typeEdge(summary, rate, [3, 27], [3, 50]),
     typeEdge("variable:checkout.ts#first", pair, [14, 26]),
     typeEdge("variable:checkout.ts#second", pair, [14, 26]),

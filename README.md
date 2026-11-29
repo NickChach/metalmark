@@ -54,10 +54,11 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, and `edges`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
-- `TYPE_DEPENDS_ON` captures explicit type references to top-level interfaces and type aliases in the selected project's
+- `TYPE_DEPENDS_ON` captures explicit type references to top-level classes, interfaces, and type aliases in the selected project's
   local files. TypeScript resolves named imports, namespace imports, re-exports, and inline `import("…").Type` references.
   References in annotations and type arguments, including those in nested callbacks and class members, belong to the
-  enclosing top-level symbol. A destructured variable declaration attributes its references to each of its bindings.
+  enclosing top-level symbol. Class `implements` and interface `extends` targets also appear as type dependencies.
+  A destructured variable declaration attributes its references to each of its bindings.
 
 Each edge points from the dependent symbol (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a symbol to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 

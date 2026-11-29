@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import type { EntityName, Identifier, Node } from "typescript/ast";
 import {
-  isIdentifier, isImportTypeNode, isInterfaceDeclaration, isQualifiedName, isSourceFile,
+  isClassDeclaration, isIdentifier, isImportTypeNode, isInterfaceDeclaration, isQualifiedName, isSourceFile,
   isTypeAliasDeclaration, isTypeReferenceNode,
 } from "typescript/ast/is";
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
@@ -32,12 +32,16 @@ function resolveTypeIds(
   const target = binding.flags & SymbolFlags.Alias ? checker.getAliasedSymbol(binding) : binding;
 
   for (const handle of target.declarations) {
-    if (!isTypeAliasDeclaration.Handle(handle) && !isInterfaceDeclaration.Handle(handle)) continue;
+    if (!isClassDeclaration.Handle(handle) && !isInterfaceDeclaration.Handle(handle) && !isTypeAliasDeclaration.Handle(handle)) {
+      continue;
+    }
     const declaration = handle.resolve();
-    if (!declaration?.name.text || !isSourceFile(declaration.parent)) continue;
+    if (!declaration?.name?.text || !isSourceFile(declaration.parent)) continue;
     const file = declaration.parent.fileName;
     if (!localFiles.has(file)) continue;
-    const kind = isTypeAliasDeclaration(declaration) ? "type-alias" : "interface";
+    const kind = isClassDeclaration(declaration) ? "class"
+      : isInterfaceDeclaration(declaration) ? "interface"
+      : "type-alias";
     ids.add(getSymbolIdentity(projectDirectory, { kind, file, name: declaration.name.text }).id);
   }
   return ids;
