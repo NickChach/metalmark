@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { parseArgs } from "node:util";
+import { resolveTypeScriptCalls } from "./typescript-calls.ts";
 import { inspectTypeScriptProject } from "./typescript-project.ts";
 import { listTypeScriptSymbols } from "./typescript-symbols.ts";
 
@@ -17,6 +18,10 @@ const commands = new Map<string, ProjectCommand>([
   ["symbols", {
     description: "List top-level functions, variables, classes, interfaces, and type aliases.",
     query: listTypeScriptSymbols,
+  }],
+  ["calls", {
+    description: "Resolve direct calls between named top-level functions.",
+    query: resolveTypeScriptCalls,
   }],
 ]);
 

@@ -33,3 +33,13 @@ npm run dev -- symbols --project ./tsconfig.json
 The JSON report lists named top-level functions, variables, classes, interfaces, and type aliases from the same local source files as `inspect`. Each variable binding has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions, the location points to the implementation when available and to the first declaration otherwise.
+
+## Resolve direct function calls
+
+```sh
+npm run dev -- calls --project ./tsconfig.json
+```
+
+The JSON report has one entry per resolved call site. Each entry contains `callerId` and `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the call starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
+
+Both endpoints must be named top-level function declarations in the selected project's local files. The resolver visits function bodies and parameter initializers. It skips nested function and class bodies, indirect calls through variables or parameters, methods, external targets, and unresolved names.
