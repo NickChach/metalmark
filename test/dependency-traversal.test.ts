@@ -142,9 +142,13 @@ test("reports each target independently, including paths through another selecte
   expect(tax.dependents.map(({ id }) => id)).not.toContain("price");
 });
 
-test("omits path data in compact reports for combined and per-target queries", () => {
+test("filters edge kinds and omits paths in compact combined and per-target reports", () => {
+  const mixedGraph = buildDependencyGraph(nodes, [
+    ...relationships,
+    { from: "entry", kind: "READS", to: "tax", evidence: { file: "store.ts", line: 20, column: 3 } },
+  ]);
   const options = { includePaths: false, edgeKinds: new Set<DependencyRelationship["kind"]>(["CALLS"]) };
-  const compact = findDependents(graph, ["tax", "price"], 1, options);
+  const compact = findDependents(mixedGraph, ["tax", "price"], 1, options);
   expect(compact).toEqual({
     targetIds: ["price", "tax"],
     dependents: [
@@ -153,7 +157,7 @@ test("omits path data in compact reports for combined and per-target queries", (
       { id: "receipt", distance: 1, targetId: "tax" },
     ],
   });
-  expect(findDependentsByTarget(graph, ["tax", "price"], 1, options)).toEqual({
+  expect(findDependentsByTarget(mixedGraph, ["tax", "price"], 1, options)).toEqual({
     targetIds: ["price", "tax"],
     byTarget: [
       { targetId: "price", dependents: compact.dependents.slice(0, 2) },

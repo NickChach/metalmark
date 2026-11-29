@@ -28,9 +28,10 @@ test("tracks package subpaths, local files, and import evidence through file-lev
         jsx: "preserve", module: "esnext", moduleResolution: "bundler", resolveJsonModule: true,
         paths: { "@app/*": ["./*"] },
       },
-      files: ["parent.ts"],
+      files: ["parent.ts", "barrel.ts"],
     }),
     "parent.ts": 'import "./page";',
+    "barrel.ts": 'export * from "./page";',
     "page.tsx": page.join("\n"),
     "globals.css": "body {}",
     "data.json": "{}",
@@ -71,12 +72,20 @@ test("tracks package subpaths, local files, and import evidence through file-lev
       ],
     },
   ]);
+  expect(graph.outgoing.get("file:barrel.ts")).toEqual([{
+    from: "file:barrel.ts", kind: "IMPORTS", to: importer,
+    evidence: [{
+      file: "barrel.ts", line: 1, column: 15,
+      import: { specifier: "./page", kind: "runtime", resolution: "typescript" },
+    }],
+  }]);
   expect(graph.nodes.filter(({ kind }) => kind === "package"))
     .toEqual([{ id: vendor, kind: "package", name: "@vendor/ui" }]);
   expect(findDependents(graph, [vendor]).dependents.map(({ id, distance, path }) => ({
     id, distance, kinds: path.map(({ kind }) => kind),
   }))).toEqual([
     { id: importer, distance: 1, kinds: ["IMPORTS"] },
+    { id: "file:barrel.ts", distance: 2, kinds: ["IMPORTS", "IMPORTS"] },
     { id: "file:parent.ts", distance: 2, kinds: ["IMPORTS", "IMPORTS"] },
   ]);
 });
