@@ -126,17 +126,79 @@ test("impact reports reads of enum members through an imported alias", async () 
   }]);
 });
 
+test("impact traces destructured functions, static class receivers, and enum initializers", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-value-paths-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+    "pricing.ts": [
+      "export function price() { return 1; }",
+      "export function tax() { return 2; }",
+      "export class Pricing { static base() { return 10; } }",
+    ].join("\n"),
+    "state.ts": [
+      "export function code() { return 200; }",
+      "export enum Status { Ready = code() }",
+    ].join("\n"),
+    "app.ts": [
+      'import * as pricing from "./pricing";',
+      'import { Pricing as Rates } from "./pricing";',
+      'import { Status } from "./state";',
+      'const { ["price"]: quote, tax } = pricing;',
+      "export function checkout() { return quote(); }",
+      "export function surcharge() { return tax(); }",
+      'export function minimum() { return Rates.base() + pricing.Pricing["base"](); }',
+      "export function isReady(n: number) { return n === Status.Ready; }",
+    ].join("\n"),
+  });
+
+  const price = "function:pricing.ts#price";
+  const code = "function:state.ts#code";
+  const pricing = "class:pricing.ts#Pricing";
+  const base = "method:pricing.ts#Pricing.base";
+  const quote = "variable:app.ts#quote";
+  const status = "enum:state.ts#Status";
+  const ready = "enum-member:state.ts#Status.Ready";
+  const report = await runProjectCommand(fixture.path, "impact", [
+    "--per-target", ...[price, code, pricing, base].flatMap(id => ["--symbol", id]),
+  ]);
+  expect(report.diagnostics).toBeUndefined();
+  expect(report.byTarget).toMatchObject([
+    { targetId: pricing, dependents: [{
+      id: "function:app.ts#minimum", distance: 1,
+      path: [{
+        kind: "READS", to: pricing,
+        evidence: [{ file: "app.ts", line: 7, column: 36 }, { file: "app.ts", line: 7, column: 59 }],
+      }],
+    }] },
+    { targetId: price, dependents: [
+      {
+        id: quote, distance: 1,
+        path: [{ kind: "REFERENCES", to: price, evidence: [{ file: "app.ts", line: 4, column: 10 }] }],
+      },
+      { id: "function:app.ts#checkout", distance: 2, path: [{ kind: "CALLS", to: quote }, { kind: "REFERENCES", to: price }] },
+    ] },
+    { targetId: code, dependents: [
+      { id: ready, distance: 1, path: [{ kind: "CALLS", to: code, evidence: [{ file: "state.ts", line: 2, column: 30 }] }] },
+      { id: status, distance: 1, path: [{ kind: "CALLS", to: code, evidence: [{ file: "state.ts", line: 2, column: 30 }] }] },
+      { id: "function:app.ts#isReady", distance: 2, path: [{ kind: "READS", to: ready }, { kind: "CALLS", to: code }] },
+    ] },
+    { targetId: base, dependents: [
+      { id: "function:app.ts#minimum", distance: 1, path: [{ kind: "CALLS", to: base }] },
+    ] },
+  ]);
+});
+
 test.each([
   {
     target: "interface:app.ts#Payload",
-    through: "method:app.ts#Service.process",
+    through: "class:app.ts#Service",
     consumer: "function:app.ts#invoke",
-    kinds: ["CALLS", "TYPE_DEPENDS_ON"],
+    kinds: ["READS", "TYPE_DEPENDS_ON"],
     lines: [4, 3],
   },
   {
     target: "variable:model.ts#defaultRate",
-    through: "property:app.ts#Tax.rate",
+    through: "class:app.ts#Tax",
     consumer: "function:app.ts#charge",
     kinds: ["READS", "READS"],
     lines: [6, 5],

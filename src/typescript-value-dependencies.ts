@@ -43,9 +43,14 @@ function accessKinds(expression: Node): readonly AccessKind[] {
   return ["READS"];
 }
 
-function isFunctionValue(expression: Node): boolean {
+function outerExpression(expression: Node): Node {
   let value = expression;
   while (value.parent && isExpressionWrapper(value.parent) && value.parent.expression === value) value = value.parent;
+  return value;
+}
+
+function isFunctionValue(expression: Node): boolean {
+  const value = outerExpression(expression);
   const parent = value.parent;
   if (!parent) return false;
   if (isShorthandPropertyAssignment(value)) return accessKinds(value)[0] === "READS";
@@ -117,11 +122,21 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
           if (declaration.enumOwner) ids.add(declaration.enumOwner.id);
         }
       } else if (target.flags & SymbolFlags.Function) {
-        if (!isFunctionValue(expression) || (receiver && !isNamespaceReference(receiver, checker))) continue;
+        if (!destructured && !isFunctionValue(expression)) continue;
+        if (receiver && !isNamespaceReference(receiver, checker)) continue;
         kinds = ["REFERENCES"];
         for (const handle of target.declarations) {
           const symbol = index.resolveDeclaration(handle)?.symbol;
           if (symbol?.kind === "function") ids.add(symbol.id);
+        }
+      } else if (target.flags & SymbolFlags.Class) {
+        const value = outerExpression(expression);
+        const access = value.parent;
+        if (!access || !isAccessExpression(access) || access.expression !== value) continue;
+        kinds = ["READS"];
+        for (const handle of target.declarations) {
+          const symbol = index.resolveDeclaration(handle)?.symbol;
+          if (symbol?.kind === "class") ids.add(symbol.id);
         }
       } else if ((receiver || destructured) && (target.flags & SymbolFlags.Property)) {
         kinds = destructured ? ["READS"] : accessKinds(expression);
@@ -140,7 +155,7 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
         continue;
       }
       if (!ids.size) continue;
-      const location = kinds[0] === "REFERENCES" ? expression : name;
+      const location = kinds[0] === "REFERENCES" && !destructured ? expression : name;
       const evidence = { file, ...sourceLocation(source, location) };
       for (const { id: from } of owners) {
         if (from === ownerFile.id) hasFileEdges = true;

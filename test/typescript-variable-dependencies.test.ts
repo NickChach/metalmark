@@ -167,6 +167,7 @@ test("traces writes and reads through different receivers to one declared proper
     .toEqual(["function:cart.ts#add", "function:cart.ts#set"]);
   expect(graph.incoming.get("variable:cart.ts#cart")?.map(({ kind }) => kind)).toEqual(["READS"]);
   expect(graph.outgoing.get("function:cart.ts#clear")?.map(({ kind, to }) => [kind, to])).toEqual([
+    ["READS", "class:cart.ts#Box"],
     ["READS", "property:cart.ts#Box.total"],
     ["TYPE_DEPENDS_ON", "class:cart.ts#Box"],
     ["WRITES", "property:cart.ts#Box%23total"],

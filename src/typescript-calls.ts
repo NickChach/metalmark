@@ -2,7 +2,7 @@ import { SyntaxKind, type CallOrNewExpression, type Expression, type Node } from
 import {
   isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isComputedPropertyName,
   isConstructorDeclaration, isDecorator,
-  isElementAccessExpression, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
+  isElementAccessExpression, isEnumMember, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
   isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isNumericLiteral, isPropertyAccessExpression,
   isPropertyDeclaration, isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
@@ -88,7 +88,9 @@ function callRoots(declaration: Node, { declarations }: SourceDeclarations): rea
     }
     return roots;
   }
-  if (isPropertyDeclaration(declaration) && declaration.initializer) return [declaration.initializer];
+  if ((isPropertyDeclaration(declaration) || isEnumMember(declaration)) && declaration.initializer) {
+    return [declaration.initializer];
+  }
   if (isVariableDeclaration(declaration)) {
     if (!declaration.initializer) return [declaration.name];
     const initializer = unwrapExpression(declaration.initializer);
@@ -147,7 +149,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement, indexedSource);
       if (!roots.length) continue;
-      const owners = isPropertyDeclaration(statement) && statement.parent
+      const owners = (isPropertyDeclaration(statement) || isEnumMember(statement)) && statement.parent
         ? [...callers, ...(declarations.get(statement.parent) ?? [])]
         : callers;
       walkCallsInExecutionScope(roots, call => {

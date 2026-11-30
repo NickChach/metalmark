@@ -84,7 +84,7 @@ for function overloads declared across files.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls
 in constructor bodies and parameter defaults to the class, and calls in field initializers to the class and, when
-indexed, the field. It also visits top-level
+indexed, the field. Calls in enum member initializers belong to both the member and the enum. It also visits top-level
 variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
 A call in a destructured variable's initializer is attributed to each binding. Computed object method names and nested
 class superclass expressions evaluated in those scopes are visited. Calls inside inline arrow functions and function
@@ -114,8 +114,9 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
   Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value.
-  This includes initializers, parameter defaults, assignments, arguments, returns, and object properties. Imported names resolve to
-  their declarations. At file scope, standalone expressions can produce a reference from the file node.
+  This includes initializers, parameter defaults, assignments, arguments, returns, object properties, and destructuring
+  statically named exports from a module namespace. Imported names resolve to their declarations. At file scope,
+  standalone expressions can produce a reference from the file node.
   Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
   use the project's `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level
@@ -131,6 +132,7 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   property declaration share one graph node. A property target requires a static key and an unambiguous
   declaration in the selected project.
   Reading an enum member by a static key records `READS` edges to the member and its enum.
+  Accessing a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
   including those in nested callbacks, belong to the enclosing top-level symbol. References within an indexed method
