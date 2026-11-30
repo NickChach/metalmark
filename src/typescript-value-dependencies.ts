@@ -2,11 +2,11 @@ import { SyntaxKind, type Node } from "typescript/ast";
 import {
   isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression,
   isCallExpression, isConditionalExpression, isDeleteExpression, isExportAssignment, isForInStatement, isForOfStatement,
-  isNewExpression, isObjectLiteralExpression, isPostfixUnaryExpression, isPrefixUnaryExpression, isPropertyAssignment,
-  isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment, isSpreadElement,
-  isVariableDeclaration,
+  isNewExpression, isObjectLiteralExpression, isParameterDeclaration, isPostfixUnaryExpression, isPrefixUnaryExpression,
+  isPropertyAssignment, isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment,
+  isSpreadElement, isVariableDeclaration,
 } from "typescript/ast/is";
-import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
+import { type Checker, IndexKind, type Symbol, SymbolFlags, type Type } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
 import { isExpressionWrapper, sourceLocation } from "./typescript-ast.ts";
@@ -50,7 +50,8 @@ function isFunctionValue(expression: Node): boolean {
   if (!parent) return false;
   if (isShorthandPropertyAssignment(value)) return accessKinds(value)[0] === "READS";
   if (isCallExpression(parent) || isNewExpression(parent)) return parent.expression !== value;
-  if (isVariableDeclaration(parent) || isPropertyAssignment(parent) || isPropertyDeclaration(parent)) {
+  if (isVariableDeclaration(parent) || isParameterDeclaration(parent)
+    || isPropertyAssignment(parent) || isPropertyDeclaration(parent)) {
     return parent.initializer === value;
   }
   if (isBinaryExpression(parent)) return parent.right === value && isAssignmentOperator(parent.operatorToken.kind);
@@ -69,6 +70,17 @@ function* bindValueReferences(references: readonly ValueReference[], checker: Ch
       case "destructured":
         binding = checker.getPropertyOfType(checker.getTypeAtLocation(reference.pattern), reference.key);
         break;
+      case "assignment-property": {
+        let type: Type | undefined = checker.getTypeAtLocation(reference.source);
+        for (const segment of reference.path) {
+          const receiver = checker.getNonNullableType(type);
+          type = checker.getTypeOfPropertyOfType(receiver, String(segment));
+          if (!type && typeof segment === "number") type = checker.getIndexTypeOfType(receiver, IndexKind.Number);
+          if (!type) break;
+        }
+        if (type) binding = checker.getPropertyOfType(checker.getNonNullableType(type), reference.key);
+        break;
+      }
       case "shorthand":
         binding = checker.getShorthandAssignmentValueSymbol(reference.expression);
         break;
@@ -92,7 +104,7 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     for (const { reference, target } of bindValueReferences(references, checker)) {
       const { name, expression, owners } = reference;
       const receiver = reference.kind === "member" ? reference.receiver : undefined;
-      const destructured = reference.kind === "destructured";
+      const destructured = reference.kind === "destructured" || reference.kind === "assignment-property";
       let kinds: readonly (AccessKind | "REFERENCES")[];
       const ids = new Set<string>();
       if (target.flags & SymbolFlags.EnumMember) {

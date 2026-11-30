@@ -190,6 +190,92 @@ test.each([
   });
 });
 
+test("impact traces qualified type queries, parameter defaults, and destructuring assignments", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-dependency-targets-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+    "model.ts": [
+      "export const settings = { retries: 3 };",
+      "export function price(n: number): number { return n; }",
+    ].join("\n"),
+    "app.ts": [
+      'import { settings, price as quote } from "./model";',
+      "type Retries = typeof settings.retries;",
+      'type InlineRetries = typeof import("./model").settings.retries;',
+      "export const retryBudget: Retries = 5;",
+      "export const inlineBudget: InlineRetries = 5;",
+      "export type Token = string;",
+      "export const Token = 42;",
+      "type RuntimeToken = typeof Token;",
+      "export const token: RuntimeToken = 42;",
+      "interface Cart { amount: number }",
+      "interface Order { carts: Cart[] }",
+      "let amount = 0;",
+      "export function total(cart: Cart) { ({ amount } = cart); return amount; }",
+      'export function nested(order: Order) { ({ carts: [{ ["amount"]: amount = 1 }] } = order); }',
+      "export function checkout(calculate = (quote)): number { return calculate(1); }",
+      "export function invoice(): number { return checkout(); }",
+      "function copy(amount: number) { return { amount }; }",
+    ].join("\n"),
+  });
+
+  const retries = "property:model.ts#settings.retries";
+  const price = "function:model.ts#price";
+  const cartAmount = "property:app.ts#Cart%23amount";
+  const typeToken = "type-alias:app.ts#Token";
+  const valueToken = "variable:app.ts#Token";
+  const amount = "variable:app.ts#amount";
+  const targets = [retries, price, cartAmount, typeToken, valueToken, amount];
+  const report = await runProjectCommand(fixture.path, "impact", [
+    "--per-target", ...targets.flatMap(id => ["--symbol", id]),
+  ]);
+  const dependents = (target: string) => report.byTarget.find(
+    ({ targetId }: { targetId: string }) => targetId === target,
+  ).dependents;
+  const edge = (from: string, kind: string, to: string, line: number) => ({
+    from, kind, to, evidence: [{ file: "app.ts", line }],
+  });
+
+  expect(report.diagnostics).toBeUndefined();
+  const retryChecks = [
+    ["variable:app.ts#retryBudget", "type-alias:app.ts#Retries", 4, 2],
+    ["variable:app.ts#inlineBudget", "type-alias:app.ts#InlineRetries", 5, 3],
+  ] as const;
+  for (const [consumer, alias, consumerLine, aliasLine] of retryChecks) {
+    expect(dependents(retries).find(({ id }: { id: string }) => id === consumer)).toMatchObject({
+      id: consumer, distance: 2,
+      path: [
+        edge(consumer, "TYPE_DEPENDS_ON", alias, consumerLine),
+        edge(alias, "TYPE_DEPENDS_ON", retries, aliasLine),
+      ],
+    });
+  }
+  expect(dependents(typeToken)).toEqual([]);
+  expect(dependents(valueToken)).toMatchObject([
+    { id: "type-alias:app.ts#RuntimeToken", distance: 1 },
+    { id: "variable:app.ts#token", distance: 2 },
+  ]);
+
+  const checkout = "function:app.ts#checkout";
+  const invoice = "function:app.ts#invoice";
+  expect(dependents(price)).toMatchObject([
+    { id: checkout, distance: 1 },
+    { id: invoice, distance: 2, path: [edge(invoice, "CALLS", checkout, 16), edge(checkout, "REFERENCES", price, 15)] },
+  ]);
+
+  const nested = "function:app.ts#nested";
+  const total = "function:app.ts#total";
+  expect(dependents(cartAmount)).toMatchObject([
+    { id: nested, distance: 1, path: [edge(nested, "READS", cartAmount, 14)] },
+    { id: total, distance: 1, path: [edge(total, "READS", cartAmount, 13)] },
+  ]);
+  expect(dependents(amount)).toMatchObject([
+    { id: nested, distance: 1, path: [edge(nested, "WRITES", amount, 14)] },
+    { id: total, distance: 1, path: [edge(total, "READS", amount, 13)] },
+  ]);
+  expect(dependents(amount)[1].path[0].parallelEdges).toMatchObject([edge(total, "WRITES", amount, 13)]);
+});
+
 test("impact includes syntax and unresolved import errors in a partial report", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-diagnostics-"));
   writeFixtureFiles(fixture.path, {

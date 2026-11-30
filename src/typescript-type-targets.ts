@@ -3,7 +3,7 @@ import type { Checker, Symbol, Type } from "typescript/sync";
 import { resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
-export type TypeQueryTargetMode = "value" | "variable-prefix";
+export type TypeQueryTargetMode = "value" | "prefix";
 
 export function* resolveTypeTargets(
   binding: Symbol | undefined,
@@ -18,7 +18,7 @@ export function* resolveTypeTargets(
     if (typeQuery) {
       const variable = index.resolveVariable(handle);
       if (variable) yield variable;
-      if (variable || typeQuery === "variable-prefix") continue;
+      if (variable) continue;
     }
     const declaration = index.resolveDeclaration(handle);
     if (!declaration) continue;
@@ -26,16 +26,23 @@ export function* resolveTypeTargets(
     switch (symbol.kind) {
       case "class":
       case "enum":
+        if (typeQuery !== "prefix") yield symbol;
+        break;
       case "interface":
       case "type-alias":
-        yield symbol;
+        if (!typeQuery) yield symbol;
         break;
       case "enum-member":
+        if (typeQuery === "prefix") break;
         yield symbol;
         if (enumOwner) yield enumOwner;
         break;
       case "function":
+      case "method":
         if (typeQuery === "value") yield symbol;
+        break;
+      case "property":
+        if (typeQuery) yield symbol;
         break;
     }
   }

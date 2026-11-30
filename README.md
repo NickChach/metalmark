@@ -114,7 +114,7 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
   Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value.
-  This includes initializers, assignments, arguments, returns, and object properties. Imported names resolve to
+  This includes initializers, parameter defaults, assignments, arguments, returns, and object properties. Imported names resolve to
   their declarations. At file scope, standalone expressions can produce a reference from the file node.
   Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
@@ -124,7 +124,8 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   points to the start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in
   indexed class methods and field initializers are attributed to both the member and its class. Object binding patterns
-  record reads for statically named source properties. In `cart.total = 10`, the access reads the `cart` binding and
+  and destructuring assignments with `=` record reads for statically named source properties. In `cart.total = 10`,
+  the access reads the `cart` binding and
   writes the `total` property. Compound assignments
   and increments both read and write their target. Two accesses that TypeScript resolves to the same
   property declaration share one graph node. A property target requires a static key and an unambiguous
@@ -150,8 +151,8 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also
 includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
-Type queries can also refer to top-level functions and variables, such as `typeof calculatePrice` and
-`typeof import("…").settings`.
+Type queries also link to local value declarations, including top-level functions and variables and indexed members.
+For example, `typeof settings.retries` records dependencies on both the `settings` binding and the `retries` property.
 
 Each edge points from the dependent node (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 

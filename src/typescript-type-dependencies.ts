@@ -107,7 +107,7 @@ function addExplicitTypeRelationships(
           if (name) references.push({ name, fromIds, kind: "TYPE_DEPENDS_ON", typeQuery });
           if (!isQualifiedName(qualifier)) break;
           qualifier = qualifier.left;
-          typeQuery = "variable-prefix";
+          typeQuery = "prefix";
         }
       } else {
         const name = isTypeReferenceNode(child) ? lastIdentifier(child.typeName)
