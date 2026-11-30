@@ -1,6 +1,6 @@
 import { SyntaxKind, type Node } from "typescript/ast";
 import {
-  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression,
+  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression, isBindingElement,
   isCallExpression, isConditionalExpression, isDeleteExpression, isExportAssignment, isForInStatement, isForOfStatement,
   isNewExpression, isObjectLiteralExpression, isParameterDeclaration, isPostfixUnaryExpression, isPrefixUnaryExpression,
   isPropertyAssignment, isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment,
@@ -54,12 +54,17 @@ function isFunctionValue(expression: Node): boolean {
   const parent = value.parent;
   if (!parent) return false;
   if (isShorthandPropertyAssignment(value)) return accessKinds(value)[0] === "READS";
+  if (isShorthandPropertyAssignment(parent)) return parent.objectAssignmentInitializer === value;
   if (isCallExpression(parent) || isNewExpression(parent)) return parent.expression !== value;
-  if (isVariableDeclaration(parent) || isParameterDeclaration(parent)
+  if (isVariableDeclaration(parent) || isParameterDeclaration(parent) || isBindingElement(parent)
     || isPropertyAssignment(parent) || isPropertyDeclaration(parent)) {
     return parent.initializer === value;
   }
-  if (isBinaryExpression(parent)) return parent.right === value && isAssignmentOperator(parent.operatorToken.kind);
+  if (isBinaryExpression(parent)) {
+    const operator = parent.operatorToken.kind;
+    return operator === SyntaxKind.QuestionQuestionToken || operator === SyntaxKind.BarBarToken
+      || (parent.right === value && isAssignmentOperator(operator));
+  }
   if (isConditionalExpression(parent)) return parent.whenTrue === value || parent.whenFalse === value;
   return isExportAssignment(parent) || isReturnStatement(parent) || isArrayLiteralExpression(parent)
     || (isArrowFunction(parent) && parent.body === value);

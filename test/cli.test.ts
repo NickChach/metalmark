@@ -188,6 +188,70 @@ test("impact traces destructured functions, static class receivers, and enum ini
   ]);
 });
 
+test("impact follows function values in fallbacks and destructuring defaults", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-function-defaults-"));
+  const source = [
+    'import { price, price as renamed } from "./pricing";',
+    'import * as pricing from "./pricing";',
+    'import { quote } from "./barrel";',
+    "type Fn = () => number;",
+    "interface Options { fn?: Fn }",
+    "declare const maybe: Fn | undefined;",
+    "function other() { return 2; }",
+  ];
+  const expectedReferences: [id: string, line: number, column: number][] = [];
+  const forms = ["price", "renamed", "pricing.price", 'pricing["price"]', "quote", "(renamed)"];
+  for (const [index, form] of forms.entries()) {
+    const uses = [
+      [`variable:app.ts#nullish${index}`, `const nullish${index} = maybe ?? `, ";"],
+      [`variable:app.ts#logical${index}`, `const logical${index} = maybe || `, ";"],
+      [`function:app.ts#object${index}`, `function object${index}({ fn = `, " }: Options) { return fn(); }"],
+      [`function:app.ts#array${index}`, `function array${index}([fn = `, "]: [Fn?]) { return fn(); }"],
+    ];
+    for (const [id, prefix, suffix] of uses) {
+      expectedReferences.push([id, source.length + 1, prefix.length + (form.startsWith("(") ? 2 : 1)]);
+      source.push(prefix + form + suffix);
+    }
+  }
+  const extraUses = [
+    ["variable:app.ts#left", "const left = (", "renamed", " as Fn | undefined) ?? other;"],
+    ["function:app.ts#assign", "function assign(options: Options) { let fn = other; ({ fn = ", "pricing.price",
+      " } = options); return fn(); }"],
+  ];
+  for (const [id, prefix, form, suffix] of extraUses) {
+    expectedReferences.push([id, source.length + 1, prefix.length + 1]);
+    source.push(prefix + form + suffix);
+  }
+  source.push(
+    "function checkout() { return nullish0(); }",
+    "function shadow(price: Fn, options: Options) { const { fn = price } = options; return (maybe || price)(); }",
+  );
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+    "pricing.ts": "export function price() { return 1; }",
+    "barrel.ts": 'export { price as quote } from "./pricing";',
+    "app.ts": source.join("\n"),
+  });
+
+  const price = "function:pricing.ts#price";
+  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", price]);
+  expect(report.diagnostics).toBeUndefined();
+  expect(report.dependents).toHaveLength(expectedReferences.length + 1);
+  expect(report.dependents).toEqual(expect.arrayContaining([
+    ...expectedReferences.map(([id, line, column]) => ({
+      id, targetId: price, distance: 1,
+      path: [{ kind: "REFERENCES", from: id, to: price, evidence: [{ file: "app.ts", line, column }] }],
+    })),
+    expect.objectContaining({
+      id: "function:app.ts#checkout", distance: 2,
+      path: [
+        expect.objectContaining({ kind: "CALLS", to: "variable:app.ts#nullish0" }),
+        expect.objectContaining({ kind: "REFERENCES", to: price }),
+      ],
+    }),
+  ]));
+});
+
 test.each([
   {
     target: "interface:app.ts#Payload",
