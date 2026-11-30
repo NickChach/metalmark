@@ -123,19 +123,19 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
   points to the start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in
-  indexed class methods are attributed to both the method and its class. Object binding patterns record reads for
-  statically named source properties. For
-  `cart.total = 10`, the access reads the `cart` binding and writes the `total` property. Compound assignments
+  indexed class methods and field initializers are attributed to both the member and its class. Object binding patterns
+  record reads for statically named source properties. In `cart.total = 10`, the access reads the `cart` binding and
+  writes the `total` property. Compound assignments
   and increments both read and write their target. Two accesses that TypeScript resolves to the same
   property declaration share one graph node. A property target requires a static key and an unambiguous
   declaration in the selected project.
   Reading an enum member by a static key records `READS` edges to the member and its enum.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
-  including those in nested callbacks and class members, belong to the enclosing top-level symbol. A destructured
-  variable declaration attributes its explicit references to each of its bindings. It also captures local types
-  inferred for individual variable bindings, properties, and unannotated returns from indexed functions, class methods,
-  and variables initialized with inline functions.
+  including those in nested callbacks, belong to the enclosing top-level symbol. References within an indexed method
+  or property also belong to that member. A destructured variable declaration attributes its explicit references to
+  each of its bindings. This edge kind also captures local types inferred for individual variable bindings,
+  properties, and unannotated returns from indexed functions, class methods, and variables initialized with inline functions.
   The analyzer follows union and intersection members, type arguments, and properties of anonymous object types.
   Evidence for inferred relationships points to the declaration name.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
@@ -150,7 +150,8 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also
 includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
-Type queries can also refer to top-level variables, such as `typeof settings` and `typeof import("…").settings`.
+Type queries can also refer to top-level functions and variables, such as `typeof calculatePrice` and
+`typeof import("…").settings`.
 
 Each edge points from the dependent node (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
 

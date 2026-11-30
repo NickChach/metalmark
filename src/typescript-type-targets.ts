@@ -3,22 +3,22 @@ import type { Checker, Symbol, Type } from "typescript/sync";
 import { resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
-export type VariableTargets = "include" | "only";
+export type TypeQueryTargetMode = "value" | "variable-prefix";
 
 export function* resolveTypeTargets(
   binding: Symbol | undefined,
   checker: Checker,
   index: TypeScriptDeclarationIndex,
-  variableTargets: VariableTargets | undefined,
+  typeQuery?: TypeQueryTargetMode,
 ): Iterable<TopLevelSymbol> {
   const target = resolveAlias(checker, binding);
   if (!target) return;
 
   for (const handle of target.declarations) {
-    if (variableTargets) {
+    if (typeQuery) {
       const variable = index.resolveVariable(handle);
       if (variable) yield variable;
-      if (variable || variableTargets === "only") continue;
+      if (variable || typeQuery === "variable-prefix") continue;
     }
     const declaration = index.resolveDeclaration(handle);
     if (!declaration) continue;
@@ -34,6 +34,9 @@ export function* resolveTypeTargets(
         yield symbol;
         if (enumOwner) yield enumOwner;
         break;
+      case "function":
+        if (typeQuery === "value") yield symbol;
+        break;
     }
   }
 }
@@ -47,13 +50,13 @@ export function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeS
     if (visited.has(current.id) || current.isErrorType()) continue;
     visited.add(current.id);
 
-    const aliasedTargets = [...resolveTypeTargets(current.getAliasSymbol(), checker, index, undefined)];
+    const aliasedTargets = [...resolveTypeTargets(current.getAliasSymbol(), checker, index)];
     for (const target of aliasedTargets) targets.add(target.id);
     for (const argument of current.getAliasTypeArguments()) pending.push(argument);
     if (aliasedTargets.length) continue;
 
     const binding = current.getSymbol();
-    const namedTargets = [...resolveTypeTargets(binding, checker, index, undefined)];
+    const namedTargets = [...resolveTypeTargets(binding, checker, index)];
     for (const target of namedTargets) targets.add(target.id);
 
     if (current.isTypeReference()) {

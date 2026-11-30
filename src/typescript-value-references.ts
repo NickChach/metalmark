@@ -2,7 +2,7 @@ import { SyntaxKind, type Expression, type Node, type ObjectBindingPattern, type
 import {
   isAccessExpression, isBindingElement, isComputedPropertyName, isExportAssignment, isExpressionWithTypeArguments,
   isHeritageClause, isIdentifier, isMethodDeclaration, isNumericLiteral, isObjectBindingPattern,
-  isShorthandPropertyAssignment, isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
+  isPropertyDeclaration, isShorthandPropertyAssignment, isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { FileNode } from "./source-identity.ts";
 import { staticMemberAccess, walkTypeScriptNodes } from "./typescript-ast.ts";
@@ -36,8 +36,8 @@ export function collectValueReferences(
     const { kind } = owners[0];
     if (kind === "function" || kind === "variable" || kind === "class" || kind === "enum") {
       scopes.push([root, owners]);
-    } else if (kind === "method" && root.parent) {
-      // A method's accesses also affect its enclosing class.
+    } else if ((kind === "method" || isPropertyDeclaration(root)) && root.parent) {
+      // Attribute class member accesses to the member and the class.
       scopes.push([root, [...owners, ...(declarations.get(root.parent) ?? [])]]);
     }
   }
@@ -50,7 +50,7 @@ export function collectValueReferences(
   for (const [root, owners] of scopes) {
     const sharedBinding = owners.length > 1 && isVariableDeclaration(root) ? root.name : undefined;
     walkTypeScriptNodes([root], node => {
-      if (node !== root && isMethodDeclaration(node) && declarations.has(node)) return [];
+      if (node !== root && (isMethodDeclaration(node) || isPropertyDeclaration(node)) && declarations.has(node)) return [];
       if (isExpressionWithTypeArguments(node)) return [node.expression];
       if (isTypeNode(node) || (isHeritageClause(node) && node.token === SyntaxKind.ImplementsKeyword)) return [];
       if (isBindingElement(node) && !node.dotDotDotToken && node.parent && isObjectBindingPattern(node.parent)) {

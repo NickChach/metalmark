@@ -2,7 +2,7 @@ import {
   SyntaxKind, type EntityName, type Expression, type Identifier, type Node, type StringLiteralLikeNode,
 } from "typescript/ast";
 import {
-  isArrowFunction, isFunctionDeclaration, isFunctionExpression, isHeritageClause, isIdentifier, isImportTypeNode,
+  isArrowFunction, isClassDeclaration, isFunctionDeclaration, isFunctionExpression, isHeritageClause, isIdentifier, isImportTypeNode,
   isMethodDeclaration, isQualifiedName, isStringLiteralLikeNode,
   isTypeQueryNode, isTypeReferenceNode, isVariableDeclaration,
 } from "typescript/ast/is";
@@ -11,7 +11,7 @@ import type { DependencyRelationship } from "./dependency-graph.ts";
 import { sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 import type { InferredSymbolType } from "./typescript-inferred-types.ts";
-import { inferredTypeTargetIds, resolveTypeTargets, type VariableTargets } from "./typescript-type-targets.ts";
+import { inferredTypeTargetIds, resolveTypeTargets, type TypeQueryTargetMode } from "./typescript-type-targets.ts";
 
 type TypeRelationshipKind = "EXTENDS" | "IMPLEMENTS" | "TYPE_DEPENDS_ON";
 
@@ -20,7 +20,7 @@ interface TypeReference {
   fromIds: readonly string[];
   kind: TypeRelationshipKind;
   classBase?: boolean;
-  variableTargets?: VariableTargets;
+  typeQuery?: TypeQueryTargetMode;
 }
 
 function lastIdentifier(name: EntityName | undefined): Identifier | undefined {
@@ -79,15 +79,18 @@ function addExplicitTypeRelationships(
   relationships: DependencyRelationship[],
 ): void {
   const references: TypeReference[] = [];
-  for (const [node, symbols] of declarations) {
-    const symbolKind = symbols[0].kind;
-    if (symbolKind === "enum-member" || symbolKind === "method" || symbolKind === "property") continue;
-    const fromIds = symbols.map(({ id }) => id);
-
-    walkTypeScriptNodes([node], child => {
-      if (isHeritageClause(child) && child.parent === node) {
+  function collectReferences(root: Node, fromIds: readonly string[]): void {
+    walkTypeScriptNodes([root], child => {
+      if (child !== root) {
+        const member = declarations.get(child)?.[0];
+        if (member?.kind === "method" || member?.kind === "property") {
+          collectReferences(child, [...fromIds, member.id]);
+          return [];
+        }
+      }
+      if (isHeritageClause(child) && child.parent === root) {
         const kind = child.token === SyntaxKind.ExtendsKeyword ? "EXTENDS" : "IMPLEMENTS";
-        const classBase = symbolKind === "class" && kind === "EXTENDS";
+        const classBase = isClassDeclaration(root) && kind === "EXTENDS";
         const children: Node[] = [];
         for (const base of child.types) {
           const name = isTypeReferenceNode(base) ? lastIdentifier(base.typeName) : baseClassName(base.expression);
@@ -98,13 +101,13 @@ function addExplicitTypeRelationships(
       }
       if (isTypeQueryNode(child) || (isImportTypeNode(child) && child.isTypeOf)) {
         let qualifier = isTypeQueryNode(child) ? child.exprName : child.qualifier;
-        let variableTargets: VariableTargets = "include";
+        let typeQuery: TypeQueryTargetMode = "value";
         while (qualifier) {
           const name = lastIdentifier(qualifier);
-          if (name) references.push({ name, fromIds, kind: "TYPE_DEPENDS_ON", variableTargets });
+          if (name) references.push({ name, fromIds, kind: "TYPE_DEPENDS_ON", typeQuery });
           if (!isQualifiedName(qualifier)) break;
           qualifier = qualifier.left;
-          variableTargets = "only";
+          typeQuery = "variable-prefix";
         }
       } else {
         const name = isTypeReferenceNode(child) ? lastIdentifier(child.typeName)
@@ -113,12 +116,18 @@ function addExplicitTypeRelationships(
       }
     });
   }
+
+  for (const [node, symbols] of declarations) {
+    const symbolKind = symbols[0].kind;
+    if (symbolKind === "enum-member" || symbolKind === "method" || symbolKind === "property") continue;
+    collectReferences(node, symbols.map(({ id }) => id));
+  }
   if (!references.length) return;
 
   const bindings = checker.getSymbolAtLocation(references.map(({ name }) => name));
-  for (const [position, { name, fromIds, kind, classBase, variableTargets }] of references.entries()) {
+  for (const [position, { name, fromIds, kind, classBase, typeQuery }] of references.entries()) {
     const toIds = new Set<string>();
-    for (const target of resolveTypeTargets(bindings[position], checker, index, variableTargets)) {
+    for (const target of resolveTypeTargets(bindings[position], checker, index, typeQuery)) {
       if (classBase && target.kind !== "class") continue;
       if (kind !== "TYPE_DEPENDS_ON" && (target.kind === "enum" || target.kind === "enum-member")) continue;
       toIds.add(target.id);

@@ -126,6 +126,70 @@ test("impact reports reads of enum members through an imported alias", async () 
   }]);
 });
 
+test.each([
+  {
+    target: "interface:app.ts#Payload",
+    through: "method:app.ts#Service.process",
+    consumer: "function:app.ts#invoke",
+    kinds: ["CALLS", "TYPE_DEPENDS_ON"],
+    lines: [4, 3],
+  },
+  {
+    target: "variable:model.ts#defaultRate",
+    through: "property:app.ts#Tax.rate",
+    consumer: "function:app.ts#charge",
+    kinds: ["READS", "READS"],
+    lines: [6, 5],
+  },
+  {
+    target: "function:model.ts#price",
+    through: "type-alias:app.ts#PriceInput",
+    consumer: "function:app.ts#usePriceInput",
+    kinds: ["TYPE_DEPENDS_ON", "TYPE_DEPENDS_ON"],
+    lines: [8, 7],
+  },
+  {
+    target: "function:model.ts#price",
+    through: "type-alias:app.ts#InlinePriceInput",
+    consumer: "function:app.ts#useInlinePriceInput",
+    kinds: ["TYPE_DEPENDS_ON", "TYPE_DEPENDS_ON"],
+    lines: [10, 9],
+  },
+])("impact traces $target to $consumer", async ({ target, through, consumer, kinds, lines }) => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-transitive-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+    "model.ts": [
+      "export const defaultRate = 2;",
+      "export function price(n: number): number { return n; }",
+    ].join("\n"),
+    "app.ts": [
+      'import { defaultRate, price as quote } from "./model";',
+      "export interface Payload { text: string }",
+      "export class Service { static process(payload: Payload): string { return payload.text; } }",
+      'export function invoke() { return Service.process({ text: "ok" }); }',
+      "export class Tax { static rate = defaultRate; }",
+      "export function charge(): number { return Tax.rate; }",
+      "type PriceInput = Parameters<typeof quote>[0];",
+      "export function usePriceInput(n: PriceInput): number { return n; }",
+      'type InlinePriceInput = Parameters<typeof import("./model").price>[0];',
+      "export function useInlinePriceInput(n: InlinePriceInput): number { return n; }",
+    ].join("\n"),
+  });
+
+  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", target]);
+  expect(report.diagnostics).toBeUndefined();
+  expect(report.dependents.find(({ id }: { id: string }) => id === consumer)).toMatchObject({
+    id: consumer,
+    targetId: target,
+    distance: 2,
+    path: [
+      { from: consumer, to: through, kind: kinds[0], evidence: [{ file: "app.ts", line: lines[0] }] },
+      { from: through, to: target, kind: kinds[1], evidence: [{ file: "app.ts", line: lines[1] }] },
+    ],
+  });
+});
+
 test("impact includes syntax and unresolved import errors in a partial report", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-diagnostics-"));
   writeFixtureFiles(fixture.path, {
