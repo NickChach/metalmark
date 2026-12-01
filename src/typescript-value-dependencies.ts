@@ -63,7 +63,7 @@ function isFunctionValue(expression: Node): boolean {
   if (isBinaryExpression(parent)) {
     const operator = parent.operatorToken.kind;
     return operator === SyntaxKind.QuestionQuestionToken || operator === SyntaxKind.BarBarToken
-      || (parent.right === value && isAssignmentOperator(operator));
+      || (parent.right === value && (operator === SyntaxKind.AmpersandAmpersandToken || isAssignmentOperator(operator)));
   }
   if (isConditionalExpression(parent)) return parent.whenTrue === value || parent.whenFalse === value;
   return isExportAssignment(parent) || isReturnStatement(parent) || isArrayLiteralExpression(parent)

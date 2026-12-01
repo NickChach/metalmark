@@ -12,6 +12,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
+		"audit:phase-i": "npm run typecheck:test && npm test -- --maxWorkers=2 && npm run build && node test/acceptance/phase-i.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"typecheck:test": "tsc -p tsconfig.test.json",
 		"test": "vitest run",

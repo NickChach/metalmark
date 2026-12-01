@@ -13,6 +13,7 @@ import {
   isMethodDeclaration,
   isNumericLiteral,
   isObjectLiteralExpression,
+  isParenthesizedTypeNode,
   isPrivateIdentifier,
   isPropertyAssignment,
   isPropertyDeclaration,
@@ -128,7 +129,8 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iter
         yield describe(method ? "method" : "property", name, member, member.name, method && !!member.body);
       }
     } else if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) {
-      const body = isInterfaceDeclaration(node) ? node : node.type;
+      let body = isInterfaceDeclaration(node) ? node : node.type;
+      while (isParenthesizedTypeNode(body)) body = body.type;
       if (!isInterfaceDeclaration(body) && !isTypeLiteralNode(body)) continue;
       const members = body.members;
       for (const member of members) {

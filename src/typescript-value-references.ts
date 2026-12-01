@@ -97,17 +97,27 @@ export function collectValueReferences(
           collectAssignmentReads(target, node.right, owners, references);
         }
       }
-      if (isBindingElement(node) && !node.dotDotDotToken && node.parent && isObjectBindingPattern(node.parent)) {
-        const name = staticPropertyName(node.propertyName ?? node.name);
-        if (name) {
-          let bindingOwners = owners;
-          if (sharedBinding && node.name && isWithinBindingPattern(node.parent, sharedBinding)) {
-            const names = new Set(Array.from(bindingIdentifiers(node.name), identifier => identifier.text));
-            bindingOwners = owners.filter(owner => names.has(owner.name));
-          }
+      if (isBindingElement(node) && node.parent) {
+        const pattern = isObjectBindingPattern(node.parent) ? node.parent : undefined;
+        const name = pattern && !node.dotDotDotToken ? staticPropertyName(node.propertyName ?? node.name) : undefined;
+        let bindingOwners = owners;
+        if ((name || node.initializer) && sharedBinding && node.name && isWithinBindingPattern(node.parent, sharedBinding)) {
+          const names = new Set(Array.from(bindingIdentifiers(node.name), identifier => identifier.text));
+          bindingOwners = owners.filter(owner => names.has(owner.name));
+        }
+        if (name && pattern) {
           references.push({
-            kind: "destructured", name, expression: node, owners: bindingOwners, pattern: node.parent, key: name.text,
+            kind: "destructured", name, expression: node, owners: bindingOwners, pattern, key: name.text,
           });
+        }
+        if (node.initializer && bindingOwners !== owners) {
+          // A binding default supplies only the names introduced by this element.
+          scopes.push([node.initializer, bindingOwners]);
+          const children: Node[] = [];
+          node.forEachChild(child => {
+            if (child !== node.initializer) children.push(child);
+          });
+          return children;
         }
       } else if (isAccessExpression(node)) {
         const access = staticMemberAccess(node);

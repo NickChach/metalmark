@@ -241,6 +241,30 @@ test("resolves static object binding keys to the source property", () => {
   expect(reads("property:model.ts#Model%23tax")).toEqual([["variable:model.ts#tax", "READS", [9]]]);
 });
 
+test("attributes nested destructuring defaults to the bindings they supply", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-binding-defaults-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "compilerOptions": { "strict": true }, "files": ["model.ts"] }');
+  writeFileSync(join(fixture.path, "model.ts"), [
+    "function price() { return 1; }",
+    "const rate = 2;",
+    "declare const options: [{ first?: () => number; second: number }?, string?];",
+    "const [{ first = price, second } = { second: rate }, third] = options;",
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath);
+  const inputs = [
+    ["function:model.ts#price", "REFERENCES", ["first"]],
+    ["variable:model.ts#rate", "READS", ["first", "second"]],
+    ["variable:model.ts#options", "READS", ["first", "second", "third"]],
+  ] as const;
+  for (const [target, kind, bindings] of inputs) {
+    expect(graph.incoming.get(target)?.map(edge => [edge.kind, edge.from])).toEqual(
+      bindings.map(name => [kind, `variable:model.ts#${name}`]),
+    );
+  }
+});
+
 test("keeps private and quoted public member keys distinct", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-member-key-"));
   const configPath = join(fixture.path, "tsconfig.json");

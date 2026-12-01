@@ -17,6 +17,8 @@ npm start -- --help
 
 Run `npm run dev -- --help` to invoke the CLI directly from source.
 
+Run `npm run audit:phase-i` for the [Phase I acceptance checks](test/acceptance/README.md).
+
 ## Inspect a TypeScript project
 
 ```sh
@@ -114,8 +116,9 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
   Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value.
-  This includes initializers, parameter and destructuring defaults, `??` and `||` expressions, assignments, arguments,
-  returns, object properties, and destructuring statically named exports from a module namespace.
+  This includes initializers, parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`,
+  assignments, arguments, returns, object properties, and destructuring statically named exports from a module namespace.
+  A default in a top-level destructuring declaration belongs to the bindings it supplies.
   Imported names resolve to their declarations. At file scope,
   standalone expressions can produce a reference from the file node.
   Direct invocations use `CALLS`.
