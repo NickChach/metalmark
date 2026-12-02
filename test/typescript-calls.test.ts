@@ -145,12 +145,14 @@ test("resolves statically named calls through namespace re-exports and expressio
       "  price!();",
       "  (price satisfies typeof price)();",
       "  const indirect = ns; indirect.price();",
+      '  ns[("price")]();',
+      '  barrel[("rates")][("price")]();',
       "}",
     ].join("\n"),
   });
 
   const { calls } = resolveTypeScriptCalls(configPath);
-  expect(calls).toEqual([6, 7, 8, 9, 10, 11, 12].map(line => ({
+  expect(calls).toEqual([6, 7, 8, 9, 10, 11, 12, 14, 15].map(line => ({
     callerId: "function:checkout.ts#checkout",
     calleeId: "function:pricing.ts#price",
     file: "checkout.ts",
@@ -226,6 +228,33 @@ test("attributes class initialization calls to the top-level class", () => {
     ["class:checkout.ts#Child", "function:checkout.ts#chooseBase", 7],
     ["class:checkout.ts#Child", "function:checkout.ts#initialize", 9],
   ]);
+});
+
+test("attributes decorator factory calls on class members to the class", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
+  const configPath = writeCheckoutProject(fixture.path, {
+    "checkout.ts": [
+      "function decorate() { return (_value: unknown, _context: unknown) => {}; }",
+      "function initialize() { return 1; }",
+      "export class Service {",
+      "  @decorate()",
+      "  field = initialize();",
+      "  @decorate()",
+      "  run() { return this.field; }",
+      "  @decorate()",
+      "  get extra() { return this.field; }",
+      "}",
+    ].join("\n"),
+  });
+
+  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  expect(diagnostics).toBeUndefined();
+  expect(calls.filter(({ calleeId }) => calleeId === "function:checkout.ts#decorate")).toEqual(
+    [4, 6, 8].map(line => ({
+      callerId: "class:checkout.ts#Service", calleeId: "function:checkout.ts#decorate",
+      file: "checkout.ts", line, column: 4,
+    })),
+  );
 });
 
 test("attributes calls in nested destructuring defaults to the bindings they supply", () => {
@@ -315,10 +344,12 @@ test("traces class method calls to their declared targets and through their bodi
       "  Service.run();",
       "  Service.create();",
       "  service[7]();",
+      '  service[("named")]();',
+      "  service?.[((7))]();",
       "}",
       "export function checkChild(child: Child) { child.run(0); }",
       "export function checkContract(service: Contract) { service.run(0); }",
-      "export function checkUnion(service: Service | Other) { service.run(0); }",
+      'export function checkUnion(service: Service | Other) { service.run(0); service[("run")](0); }',
       'export function checkComputed(service: Service, key: "named") { service[key](); }',
     ].join("\n"),
   });
@@ -336,7 +367,9 @@ test("traces class method calls to their declared targets and through their bodi
       [checkout, staticRun, 4],
       [checkout, "method:service.ts#Service.create", 5],
       [checkout, "method:service.ts#Service%237", 6],
-      [checkChild, childRun, 8],
+      [checkout, named, 7],
+      [checkout, "method:service.ts#Service%237", 8],
+      [checkChild, childRun, 10],
       [run, helper, 6],
       [run, "method:service.ts#Service%23%23log", 6],
       ["method:service.ts#Service.create", "class:service.ts#Service", 9],

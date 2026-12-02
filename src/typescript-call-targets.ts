@@ -2,7 +2,7 @@ import type { CallOrNewExpression, Expression } from "typescript/ast";
 import { isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isNewExpression } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
-import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
+import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "./typescript-bindings.ts";
 import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 function resolveNamedBinding(expression: Expression, checker: Checker) {
@@ -11,7 +11,7 @@ function resolveNamedBinding(expression: Expression, checker: Checker) {
   }
   const member = staticMemberAccess(expression);
   if (member) {
-    return { target: resolveAlias(checker, checker.getSymbolAtLocation(member.name)), receiver: member.receiver };
+    return { target: resolveStaticMemberBinding(checker, member), receiver: member.receiver };
   }
 }
 

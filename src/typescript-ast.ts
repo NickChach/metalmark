@@ -49,8 +49,10 @@ export function staticMemberAccess(expression: Expression) {
   if (isPropertyAccessExpression(expression) && (isIdentifier(expression.name) || isPrivateIdentifier(expression.name))) {
     return { receiver: expression.expression, name: expression.name };
   }
-  if (isElementAccessExpression(expression) && isLiteralPropertyName(expression.argumentExpression)) {
-    return { receiver: expression.expression, name: expression.argumentExpression };
+  if (isElementAccessExpression(expression)) {
+    let name = expression.argumentExpression;
+    while (isParenthesizedExpression(name)) name = name.expression;
+    if (isLiteralPropertyName(name)) return { receiver: expression.expression, name };
   }
 }
 

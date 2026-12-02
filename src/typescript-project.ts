@@ -41,14 +41,14 @@ function projectReportMetadata(
   configPath: string,
   { program, parsedCommandLine }: Project,
   sourceFiles: readonly string[],
-  programDiagnostics: readonly Diagnostic[],
+  initialDiagnostics: readonly Diagnostic[],
 ): ProjectReportMetadata {
   const directory = dirname(configPath);
   const references = parsedCommandLine.projectReferences ?? [];
   const solutionOnly = sourceFiles.length === 0 && references.length > 0 && parsedCommandLine.fileNames.length === 0;
 
   const diagnostics: ProjectDiagnostic[] = [];
-  const compilerDiagnostics = [...programDiagnostics];
+  const compilerDiagnostics = [...initialDiagnostics];
   if (solutionOnly) {
     diagnostics.push({
       code: "SOLUTION_CONFIG",
@@ -81,7 +81,10 @@ function projectReportMetadata(
   return diagnostics.length ? { configPath, diagnostics } : { configPath };
 }
 
-/** Return data detached from the compiler snapshot, which is disposed when the query returns. */
+/**
+ * Return data detached from the compiler snapshot, which is disposed when the query returns.
+ * Virtual snapshots can return partial results with diagnostics for missing inputs.
+ */
 export function withTypeScriptProject<T>(
   configFile: string,
   query: (context: TypeScriptProjectContext) => T & SynchronousResult<T>,
@@ -98,16 +101,22 @@ export function withTypeScriptProject<T>(
 
   const { program } = project;
   const configDiagnostics = program.getConfigFileParsingDiagnostics();
-  if (configDiagnostics.length > 0) {
-    throw new Error(formatDiagnostics(configDiagnostics, api).trimEnd());
+  // Removing the last matching source in a virtual snapshot can leave an empty program.
+  const fatalConfigDiagnostics = fileSystem
+    ? configDiagnostics.filter(({ code }) => code !== 18003) // No inputs found.
+    : configDiagnostics;
+  if (fatalConfigDiagnostics.length > 0) {
+    throw new Error(formatDiagnostics(fatalConfigDiagnostics, api).trimEnd());
   }
 
   const programDiagnostics = program.getProgramDiagnostics();
-  const missingFileDiagnostics = programDiagnostics.filter(({ code }) =>
-    code === 6053 || code === 6231, // File not found or path could not be resolved.
-  );
-  if (missingFileDiagnostics.length > 0) {
-    throw new Error(formatDiagnostics(missingFileDiagnostics, api).trimEnd());
+  if (!fileSystem) {
+    const missingFileDiagnostics = programDiagnostics.filter(({ code }) =>
+      code === 6053 || code === 6231, // File not found or path could not be resolved.
+    );
+    if (missingFileDiagnostics.length > 0) {
+      throw new Error(formatDiagnostics(missingFileDiagnostics, api).trimEnd());
+    }
   }
 
   const sourceFiles = program.getSourceFileNames().filter(path => {
@@ -120,7 +129,7 @@ export function withTypeScriptProject<T>(
   return query({
     configPath, project, sourceFiles,
     get reportMetadata() {
-      return projectReportMetadata(configPath, project, sourceFiles, programDiagnostics);
+      return projectReportMetadata(configPath, project, sourceFiles, [...configDiagnostics, ...programDiagnostics]);
     },
     resolveRequire(specifier, containingDirectory) {
       // The program may not have cached resolutions for require calls in TypeScript files.

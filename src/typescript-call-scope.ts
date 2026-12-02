@@ -25,6 +25,9 @@ export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<No
   if (isClassDeclaration(declaration)) {
     const roots = classHeaderExpressions(declaration);
     for (const member of declaration.members) {
+      member.forEachChild(child => {
+        if (isDecorator(child)) roots.push(child);
+      });
       if (isConstructorDeclaration(member) && member.body) {
         roots.push(...member.parameters, member.body);
       } else if (isPropertyDeclaration(member) && member.initializer && !indexedDeclarations.has(member)) {

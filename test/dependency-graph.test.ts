@@ -1,7 +1,7 @@
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFileSystemWithLib } from "typescript/fs";
+import { createFileSystemLayer, createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
 import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship } from "../src/dependency-graph.ts";
 import { findDependents } from "../src/dependency-traversal.ts";
@@ -45,6 +45,60 @@ test("builds a detached graph from an in-memory configured project", () => {
     { id: "function:entry.ts#checkout", kinds: ["TYPE_DEPENDS_ON"] },
     { id: "function:entry.ts#price", kinds: ["TYPE_DEPENDS_ON"] },
   ]);
+});
+
+test("returns a partial graph and diagnostics after virtual removal of a configured file", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-removed-root-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  const quotePath = join(fixture.path, "quote.ts");
+  const quoteSource = "export function quote() { return 5; }";
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+      files: ["entry.ts", "quote.ts"],
+    }),
+    "entry.ts": 'import { quote } from "./quote"; export function checkout() { return quote(); }',
+    "quote.ts": quoteSource,
+  });
+
+  const fileSystem = createFileSystemLayer([], { removedPaths: [quotePath] });
+  const baseline = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  const { graph, diagnostics } = withTypeScriptProject(configPath, context => ({
+    graph: collectTypeScriptGraph(context), diagnostics: context.reportMetadata.diagnostics,
+  }), fileSystem);
+
+  const quoteId = "function:quote.ts#quote";
+  const checkoutId = "function:entry.ts#checkout";
+  expect(baseline.diagnostics).toBeUndefined();
+  expect(baseline.edges).toContainEqual(expect.objectContaining({ from: checkoutId, kind: "CALLS", to: quoteId }));
+  expect(graph.nodes.map(({ id }) => id)).toContain(checkoutId);
+  expect(graph.nodes.map(({ id }) => id)).not.toContain(quoteId);
+  expect(graph.edges.some(({ to }) => to === quoteId)).toBe(false);
+  expect(diagnostics).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "TS6053", severity: "error", message: expect.stringContaining("quote.ts") }),
+    expect.objectContaining({ code: "TS2307", severity: "error", file: "entry.ts", line: 1 }),
+  ]));
+  expect(readFileSync(quotePath, "utf8")).toBe(quoteSource);
+});
+
+test.each([
+  { config: { files: ["entry"] }, code: "TS6231" },
+  { config: { include: ["*.ts"] }, code: "TS18003" },
+])("returns $code and an empty graph after virtual removal of the last source", ({ config, code }) => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-removed-root-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  const sourcePath = join(fixture.path, "entry.ts");
+  writeFileSync(configPath, JSON.stringify(config));
+  writeFileSync(sourcePath, "export const entry = 1;");
+
+  const fileSystem = createFileSystemLayer([], { removedPaths: [sourcePath] });
+  const { graph, diagnostics } = withTypeScriptProject(configPath, context => ({
+    graph: collectTypeScriptGraph(context), diagnostics: context.reportMetadata.diagnostics,
+  }), fileSystem);
+
+  expect(graph.nodes).toEqual([]);
+  expect(graph.edges).toEqual([]);
+  expect(diagnostics).toEqual([expect.objectContaining({ code, severity: "error" })]);
 });
 
 test("builds one typed edge per dependency and preserves call sites, recursion and isolated symbols", () => {
