@@ -55,6 +55,37 @@ test("impact --per-target prints a JSON report for each requested symbol", async
   });
 });
 
+test("impact filters edge kinds and stops at the requested depth", async () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-impact-filters-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"files":["store.ts"]}',
+    "store.ts": [
+      "function price() {}",
+      "function checkout() { price(); }",
+      "function invoice() { checkout(); }",
+      "const saved = price;",
+    ].join("\n"),
+  });
+
+  const price = "function:store.ts#price";
+  const checkout = "function:store.ts#checkout";
+  const report = await runProjectCommand(fixture.path, "impact", [
+    "--symbol", price, "--edge-kind", "CALLS", "--max-depth", "1",
+  ]);
+  expect(report).toEqual({
+    configPath: join(fixture.path, "tsconfig.json"),
+    edgeKinds: ["CALLS"],
+    targetIds: [price],
+    dependents: [{
+      id: checkout, targetId: price, distance: 1,
+      path: [{
+        from: checkout, to: price, kind: "CALLS",
+        evidence: [{ file: "store.ts", line: 2, column: 23 }],
+      }],
+    }],
+  });
+});
+
 test("impact follows constructor, class field, and anonymous default function calls", async () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-calls-"));
   writeFixtureFiles(fixture.path, {

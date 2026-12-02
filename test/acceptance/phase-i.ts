@@ -144,11 +144,13 @@ const inspection = clean<{ sourceFiles: string[]; rootFiles: string[]; configFil
 check(isDeepStrictEqual(inspection.rootFiles, [...roots].sort()), "configured roots");
 check(isDeepStrictEqual(inspection.sourceFiles, [...roots, "barrel.ts", "model.ts"].sort()), "local source files");
 check(isDeepStrictEqual(inspection.configFiles, ["base.json", "tsconfig.json"]), "inherited configuration");
-const symbols = clean<{ symbols: SymbolNode[]; parameterSignatures: unknown[] }>("symbols");
-const graph = clean<{ nodes: SymbolNode[]; edges: Edge[]; parameterSignatures: unknown[] }>("graph");
+const symbols = clean<{ symbols: SymbolNode[]; parameterSignatures: unknown }>("symbols");
+const graph = clean<{ nodes: SymbolNode[]; edges: Edge[]; parameterSignatures: unknown }>("graph");
 const nodeIds = new Set(graph.nodes.map(n => n.id));
 check(nodeIds.size === graph.nodes.length && symbols.symbols.every(s => nodeIds.has(s.id)), "unique graph nodes and symbol inclusion");
-check(isDeepStrictEqual(symbols.parameterSignatures, graph.parameterSignatures), "consistent parameter signatures");
+const { parameterSignatures } = symbols;
+check(Array.isArray(parameterSignatures) && isDeepStrictEqual(parameterSignatures, graph.parameterSignatures),
+  "consistent parameter signatures");
 check(graph.edges.every(e => nodeIds.has(e.from) && nodeIds.has(e.to)), "all edge endpoints exist");
 
 for (const file of roots) {
@@ -159,6 +161,7 @@ for (const file of roots) {
     ["method", "Owner%23m", "m()"], ["type-alias", "Alias", "Alias ="],
     ["interface", "Holder", "Holder {"], ["enum", "Code", "Code {"],
     ["enum-member", "Code.Ok", "Ok ="], ["property", "Wrapped%23count", "count:", "type Wrapped"],
+    ["variable", "unrelated", "unrelated"],
   ];
   const lines = files[file].split("\n");
   for (const [kind, name, token, context] of declarations) {
@@ -170,6 +173,15 @@ for (const file of roots) {
   }
   check(symbols.symbols.find(s => s.id === identity("property", "Field%23n"))?.inferredType === "number",
     "inferred field type in " + file);
+  const shadowLine = lines.findIndex(line => line.startsWith("function shadow("));
+  assert.ok(shadowLine >= 0);
+  const expectedSignature = {
+    kind: "FunctionDeclaration", name: "shadow", file, line: shadowLine + 1, column: 1,
+    ownerIds: [identity("function", "shadow")],
+    parameters: [{ name: "price", type: "() => number", optional: false, rest: false, hasDefault: false }],
+  };
+  check(Array.isArray(parameterSignatures) && parameterSignatures.some(signature => isDeepStrictEqual(signature, expectedSignature)),
+    "shadow parameter signature in " + file);
 }
 
 const calls = clean<{ calls: { callerId: string; calleeId: string; file: string; line: number; column: number }[] }>("calls");
@@ -181,7 +193,9 @@ const impacts = new Map<string, Dependent[]>();
 function impact(target: string) {
   let found = impacts.get(target);
   if (!found) {
-    found = clean<{ dependents: Dependent[] }>("impact", "--symbol", target).dependents;
+    const result = clean<{ targetIds: string[]; dependents: Dependent[] }>("impact", "--symbol", target);
+    check(isDeepStrictEqual(result.targetIds, [target]), "impact reports requested target " + target);
+    found = result.dependents;
     impacts.set(target, found);
   }
   return found;
@@ -189,10 +203,12 @@ function impact(target: string) {
 for (const p of probes) {
   const edge = graph.edges.find(e => e.from === p.from && e.to === p.to && e.kind === p.kind);
   const dependent = nodeIds.has(p.to) ? impact(p.to).find(d => d.id === p.from) : undefined;
-  const first = dependent?.path[0];
+  const first = dependent?.path?.[0];
   const hop = first && [first, ...(first.parallelEdges ?? [])].find(e => e.kind === p.kind && e.to === p.to);
   const matches = (e?: Edge) => e?.evidence.some(s => s.file === p.file && s.line === p.line && s.column === p.column);
-  const correct = p.present ? matches(edge) && matches(hop) && dependent?.distance === 1 : !edge && !hop;
+  const direct = dependent?.distance === 1 && dependent.targetId === p.to && dependent.path?.length === 1
+    && first?.from === p.from && first.to === p.to;
+  const correct = p.present ? direct && hop?.from === p.from && matches(edge) && matches(hop) : !edge && !hop;
   const reason = !p.present ? "unexpected relationship" : !nodeIds.has(p.to) ? "missing target node"
     : !edge ? "missing graph edge" : !matches(edge) ? "wrong graph evidence" : "missing direct impact or evidence";
   check(!!correct, p.kind + " " + p.from + " -> " + p.to + " at " + p.file + ":" + p.line + ":" + p.column
@@ -200,7 +216,10 @@ for (const p of probes) {
 }
 for (const { id, via } of transitive) {
   const dep = impact(price).find(d => d.id === id);
-  check(dep?.distance === 2 && dep.path[0].to === via && dep.path[1].to === price, "transitive impact on " + id);
+  check(dep?.distance === 2 && dep.targetId === price && isDeepStrictEqual(dep.path?.map(({ from, kind, to }) => [from, kind, to]), [
+    [id, "CALLS", via],
+    [via, "CALLS", price],
+  ]), "transitive impact on " + id);
 }
 writeFileSync(join(fixture.path, "model.ts"), "\n" + files["model.ts"]);
 const shifted = clean<typeof symbols>("symbols");
