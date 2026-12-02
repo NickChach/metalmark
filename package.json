@@ -12,10 +12,10 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"audit:phase-i": "npm run typecheck:test && npm test -- --maxWorkers=2 && npm run build && node test/acceptance/phase-i.ts",
+		"audit:phase-i": "npm run typecheck:test && npm test && npm run build && node test/acceptance/phase-i.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"typecheck:test": "tsc -p test/tsconfig.json",
-		"test": "vitest run",
+		"test": "vitest run --maxWorkers=2",
 		"dev": "node src/cli.ts",
 		"start": "node dist/cli.js"
 	},
