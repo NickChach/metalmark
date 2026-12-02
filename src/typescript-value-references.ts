@@ -1,14 +1,14 @@
 import { SyntaxKind, type Expression, type Node, type ObjectBindingPattern, type ShorthandPropertyAssignment } from "typescript/ast";
 import {
-  isAccessExpression, isArrayLiteralExpression, isBinaryExpression, isBindingElement, isComputedPropertyName,
+  isAccessExpression, isArrayLiteralExpression, isBigIntLiteral, isBinaryExpression, isBindingElement,
   isExportAssignment, isExpressionWithTypeArguments, isHeritageClause, isIdentifier, isMethodDeclaration,
-  isNumericLiteral, isObjectBindingPattern, isObjectLiteralExpression, isPropertyAssignment, isPropertyDeclaration,
-  isShorthandPropertyAssignment, isSpreadElement, isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
+  isObjectBindingPattern, isObjectLiteralExpression, isPrivateIdentifier, isPropertyAssignment, isPropertyDeclaration,
+  isShorthandPropertyAssignment, isSpreadElement, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { FileNode } from "./source-identity.ts";
-import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol } from "./typescript-declaration-index.ts";
-import { bindingElementOwners } from "./typescript-declarations.ts";
+import { bindingElementOwners } from "./typescript-binding-patterns.ts";
 
 type ValueOwners = readonly (TopLevelSymbol | FileNode)[];
 
@@ -20,11 +20,9 @@ export type ValueReference = { name: Node; expression: Node; owners: ValueOwners
   | { kind: "assignment-property"; source: Expression; path: readonly (string | number)[]; key: string }
 );
 
-function staticPropertyName(property: Node | undefined) {
-  if (!property) return;
-  const computed = isComputedPropertyName(property);
-  const name = computed ? property.expression : property;
-  if ((!computed && isIdentifier(name)) || isStringLiteralLikeNode(name) || isNumericLiteral(name)) return name;
+function destructuredPropertyName(property: Node | undefined) {
+  const name = staticPropertyName(property);
+  if (name && !isPrivateIdentifier(name) && !isBigIntLiteral(name)) return name;
 }
 
 function collectAssignmentReads(
@@ -40,7 +38,7 @@ function collectAssignmentReads(
     if (isObjectLiteralExpression(pattern)) {
       for (const property of pattern.properties) {
         if (!isShorthandPropertyAssignment(property) && !isPropertyAssignment(property)) continue;
-        const name = staticPropertyName(property.name);
+        const name = destructuredPropertyName(property.name);
         if (!name) continue;
         references.push({ kind: "assignment-property", name, expression: property, owners, source, path, key: name.text });
         if (isPropertyAssignment(property)) pending.push({ target: property.initializer, path: [...path, name.text] });
@@ -90,7 +88,7 @@ export function collectValueReferences(
       }
       if (isBindingElement(node) && node.parent) {
         const pattern = isObjectBindingPattern(node.parent) ? node.parent : undefined;
-        const name = pattern && !node.dotDotDotToken ? staticPropertyName(node.propertyName ?? node.name) : undefined;
+        const name = pattern && !node.dotDotDotToken ? destructuredPropertyName(node.propertyName ?? node.name) : undefined;
         const bindingOwners = (name || node.initializer) && sharedBinding
           ? bindingElementOwners(node, sharedBinding, owners) ?? owners
           : owners;

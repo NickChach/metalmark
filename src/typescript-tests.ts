@@ -7,7 +7,8 @@ import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
 import { sourceLocation, staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
-import { resolveTypeScriptCall, walkCallsInExecutionScope } from "./typescript-calls.ts";
+import { walkCallsInExecutionScope } from "./typescript-call-scope.ts";
+import { resolveTypeScriptCall } from "./typescript-call-targets.ts";
 import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 type RegistrationKind = "test" | "suite";

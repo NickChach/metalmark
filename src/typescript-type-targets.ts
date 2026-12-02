@@ -2,8 +2,7 @@ import { isObjectLiteralExpression, isTypeLiteralNode } from "typescript/ast/is"
 import { ObjectFlags, SignatureKind, type Checker, type Symbol, type Type } from "typescript/sync";
 import { resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
-
-export type TypeQueryTargetMode = "value" | "prefix";
+import type { TypeQueryTargetMode } from "./typescript-type-references.ts";
 
 interface InferredTypeScope {
   visitedTypes: Set<number>;

@@ -1,0 +1,50 @@
+import type { CallOrNewExpression, Expression } from "typescript/ast";
+import { isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isNewExpression } from "typescript/ast/is";
+import type { Checker } from "typescript/sync";
+import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
+import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
+import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+
+function resolveNamedBinding(expression: Expression, checker: Checker) {
+  if (isIdentifier(expression)) {
+    return { target: resolveAlias(checker, checker.getSymbolAtLocation(expression)) };
+  }
+  const member = staticMemberAccess(expression);
+  if (member) {
+    return { target: resolveAlias(checker, checker.getSymbolAtLocation(member.name)), receiver: member.receiver };
+  }
+}
+
+export function resolveTypeScriptCall(call: CallOrNewExpression, checker: Checker, index: TypeScriptDeclarationIndex) {
+  const { target, receiver } = resolveNamedBinding(unwrapExpression(call.expression), checker) ?? {};
+  if (!target?.valueDeclaration) return;
+  let handle = target.valueDeclaration;
+
+  if (isNewExpression(call)) {
+    if (receiver && !isNamespaceReference(receiver, checker)) return;
+    if (isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;
+    return index.resolveVariable(handle);
+  }
+
+  if (receiver && isMethodDeclaration.Handle(handle)) {
+    const method = index.resolveDeclaration(handle)?.symbol;
+    if (method && target.declarations.every(declaration => index.resolveDeclaration(declaration)?.symbol.id === method.id)) {
+      return method;
+    }
+    return;
+  }
+  if (receiver && !isNamespaceReference(receiver, checker)) return;
+  if (!isFunctionDeclaration.Handle(handle)) return index.resolveVariable(handle);
+
+  const declarationPath = handle.path;
+  if (target.declarations.some(declaration => declaration.path !== declarationPath
+    && isFunctionDeclaration.Handle(declaration))) {
+    const selected = checker.getResolvedSignature(call).declaration;
+    if (selected && isFunctionDeclaration.Handle(selected)
+      && target.declarations.some(declaration => declaration.path === selected.path && declaration.index === selected.index)) {
+      handle = selected;
+    }
+  }
+
+  return index.resolveDeclaration(handle)?.symbol;
+}

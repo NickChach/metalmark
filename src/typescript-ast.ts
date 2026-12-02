@@ -1,6 +1,7 @@
 import type { Expression, Node, SourceFile } from "typescript/ast";
 import {
-  isAsExpression, isElementAccessExpression, isExpressionWithTypeArguments, isIdentifier, isNonNullExpression, isNumericLiteral,
+  isAsExpression, isBigIntLiteral, isComputedPropertyName, isElementAccessExpression, isExpressionWithTypeArguments,
+  isIdentifier, isNonNullExpression, isNumericLiteral,
   isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression, isStringLiteralLikeNode,
   isTypeAssertion,
 } from "typescript/ast/is";
@@ -22,12 +23,33 @@ export function unwrapExpression(expression: Expression): Expression {
   return expression;
 }
 
+export function outerExpression(node: Node): Node {
+  while (node.parent && isExpressionWrapper(node.parent) && node.parent.expression === node) {
+    node = node.parent;
+  }
+  return node;
+}
+
+function isLiteralPropertyName(node: Node) {
+  return isStringLiteralLikeNode(node) || isNumericLiteral(node);
+}
+
+export function staticPropertyName(property: Node | undefined) {
+  if (!property) return;
+  if (isComputedPropertyName(property)) {
+    const { expression } = property;
+    return isLiteralPropertyName(expression) ? expression : undefined;
+  }
+  if (isIdentifier(property) || isPrivateIdentifier(property) || isBigIntLiteral(property) || isLiteralPropertyName(property)) {
+    return property;
+  }
+}
+
 export function staticMemberAccess(expression: Expression) {
   if (isPropertyAccessExpression(expression) && (isIdentifier(expression.name) || isPrivateIdentifier(expression.name))) {
     return { receiver: expression.expression, name: expression.name };
   }
-  if (isElementAccessExpression(expression)
-    && (isStringLiteralLikeNode(expression.argumentExpression) || isNumericLiteral(expression.argumentExpression))) {
+  if (isElementAccessExpression(expression) && isLiteralPropertyName(expression.argumentExpression)) {
     return { receiver: expression.expression, name: expression.argumentExpression };
   }
 }

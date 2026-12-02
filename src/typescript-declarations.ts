@@ -1,18 +1,15 @@
 import {
-  SyntaxKind, type BindingElement, type BindingName, type DefaultKeyword, type EnumMember, type Identifier, type PropertyName,
+  SyntaxKind, type DefaultKeyword, type EnumMember, type Identifier, type PropertyName,
   type Node, type SourceFile,
 } from "typescript/ast";
 import {
-  isBindingElement,
   isClassDeclaration,
-  isComputedPropertyName,
   isDefaultKeyword,
   isEnumDeclaration,
   isFunctionDeclaration,
   isIdentifier,
   isInterfaceDeclaration,
   isMethodDeclaration,
-  isNumericLiteral,
   isObjectLiteralExpression,
   isParenthesizedTypeNode,
   isPrivateIdentifier,
@@ -26,7 +23,8 @@ import {
   isTypeAliasDeclaration,
   isVariableStatement,
 } from "typescript/ast/is";
-import { sourceLocation, unwrapExpression } from "./typescript-ast.ts";
+import { sourceLocation, staticPropertyName, unwrapExpression } from "./typescript-ast.ts";
+import { bindingIdentifiers } from "./typescript-binding-patterns.ts";
 
 type SymbolKind = "function" | "variable" | "class" | "method" | "property" | "enum" | "enum-member" | "interface" | "type-alias";
 
@@ -50,50 +48,14 @@ interface NamedDeclaration {
   names: Iterable<Identifier | DefaultKeyword>;
 }
 
-export function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
-  const pending = [binding];
-  for (let name = pending.pop(); name; name = pending.pop()) {
-    if (isIdentifier(name)) {
-      if (name.text) yield name;
-      continue;
-    }
-    const { elements } = name;
-    for (let index = elements.length - 1; index >= 0; index--) {
-      const element = elements[index];
-      if (element.name) pending.push(element.name);
-    }
-  }
-}
-
-function isWithinBindingPattern(pattern: Node, root: BindingName): boolean {
-  for (let current = pattern; ; ) {
-    if (current === root) return true;
-    const binding = current.parent;
-    if (!binding || !isBindingElement(binding) || binding.name !== current || !binding.parent) return false;
-    current = binding.parent;
-  }
-}
-
-export function bindingElementOwners<Owner extends { name: string }>(
-  element: BindingElement,
-  root: BindingName,
-  owners: readonly Owner[],
-): readonly Owner[] | undefined {
-  if (!element.name || !element.parent || !isWithinBindingPattern(element.parent, root)) return;
-  const names = new Set(Array.from(bindingIdentifiers(element.name), identifier => identifier.text));
-  return owners.filter(owner => names.has(owner.name));
-}
-
 function enumMemberSymbolName(enumName: string, member: EnumMember): string | undefined {
-  if (isIdentifier(member.name)) return `${enumName}.${member.name.text}`;
-  const name = isComputedPropertyName(member.name) ? member.name.expression : member.name;
-  if (isStringLiteralLikeNode(name)) return `${enumName}.${name.text}`;
+  const name = staticPropertyName(member.name);
+  if (name && (isIdentifier(name) || isStringLiteralLikeNode(name))) return `${enumName}.${name.text}`;
 }
 
 function memberName(owner: string, separator: "." | "#", property: PropertyName): string | undefined {
-  const name = isComputedPropertyName(property) ? property.expression : property;
-  if (isComputedPropertyName(property) && !isStringLiteralLikeNode(name) && !isNumericLiteral(name)) return;
-  if ("text" in name && typeof name.text === "string") {
+  const name = staticPropertyName(property);
+  if (name) {
     // Quote public keys that could be mistaken for private identifiers or quoted keys.
     const key = !isPrivateIdentifier(name) && /^[#"]/u.test(name.text) ? JSON.stringify(name.text) : name.text;
     return `${owner}${separator}${key}`;
