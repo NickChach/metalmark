@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { findDependents } from "../src/dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "../src/typescript-calls.ts";
 import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
+import { singleFileProject } from "./fixtures/single-file-project.ts";
 
 test("records inferred binding types and follows dependencies on named types", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-bindings-"));
@@ -105,10 +106,7 @@ test("traces initializer calls, imported variable reads, and type queries throug
 });
 
 test("distinguishes reads, writes, and assignments to properties of a variable", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-variable-accesses-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "files": ["entry.ts"] }');
-  writeFileSync(join(fixture.path, "entry.ts"), [
+  using fixture = singleFileProject("entry.ts", [
     "export let counter = 0, alternate = 0;",
     "const fallback = 1;",
     "export const state = { value: 0 };",
@@ -121,9 +119,9 @@ test("distinguishes reads, writes, and assignments to properties of a variable",
     "  for (counter of values) { state.value = counter; }",
     "  return { counter };",
     "}",
-  ].join("\n"));
+  ]);
 
-  const graph = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(fixture.configPath);
   const accesses = graph.outgoing.get("function:entry.ts#update")?.map(({ kind, to, evidence }) =>
     [kind, to, evidence.map(({ line }) => line)]);
   expect(accesses).toEqual([
@@ -137,10 +135,7 @@ test("distinguishes reads, writes, and assignments to properties of a variable",
 });
 
 test("traces writes and reads through different receivers to one declared property", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-property-impact-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "files": ["cart.ts"] }');
-  writeFileSync(join(fixture.path, "cart.ts"), [
+  using fixture = singleFileProject("cart.ts", [
     "interface Cart { total: number }",
     "type Invoice = { total: number };",
     "declare const cart: Cart;",
@@ -155,8 +150,8 @@ test("traces writes and reads through different receivers to one declared proper
     "const slots = { 0: 1 };",
     "function first() { return slots[0]; }",
     "class Counter { #count = 0; add() { this.#count++; } }",
-  ].join("\n"));
-  const graph = buildTypeScriptGraph(configPath);
+  ]);
+  const graph = buildTypeScriptGraph(fixture.configPath);
   const total = "property:cart.ts#Cart%23total";
   expect(graph.incoming.get(total)?.map(({ kind, from, evidence }) => [kind, from, evidence[0].line])).toEqual([
     ["READS", "function:cart.ts#add", 5],
@@ -222,10 +217,7 @@ test("finds value dependencies through wrapped and optional literal keys", () =>
 });
 
 test("tracks property access and method calls with signed numeric keys", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-signed-keys-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "compilerOptions": { "strict": true }, "files": ["entry.ts"] }');
-  writeFileSync(join(fixture.path, "entry.ts"), [
+  using fixture = singleFileProject("entry.ts", [
     'interface Slots { [key: number]: number; "-1": number; 0: number; 1: number }',
     'class Table { ["-1"](): number { return 1; } }',
     'function read(slots: Slots): number { return slots[-1]; }',
@@ -233,9 +225,9 @@ test("tracks property access and method calls with signed numeric keys", () => {
     'function zero(slots: Slots): number { return slots[-0]; }',
     'function dynamic(slots: Slots, key: number): number { return slots[-key]; }',
     'function call(table?: Table): number | undefined { return table?.[-0x1](); }',
-  ].join("\n"));
+  ], { strict: true });
 
-  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  const graph = buildTypeScriptGraph(fixture.configPath, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   const incoming = (target: string) => graph.incoming.get(target)?.map(({ from, kind }) => [from, kind]);
   expect(incoming("property:entry.ts#Slots%23-1")).toEqual([["function:entry.ts#read", "READS"]]);
@@ -249,17 +241,14 @@ test("tracks property access and method calls with signed numeric keys", () => {
 });
 
 test("traces property impact through indexed methods and their callers", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-method-property-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "files": ["sales.ts"] }');
-  writeFileSync(join(fixture.path, "sales.ts"), [
+  using fixture = singleFileProject("sales.ts", [
     "interface Model { price: number }",
     "declare const model: Model;",
     "class Sales { total() { return model.price; } }",
     "function page() { return new Sales().total(); }",
-  ].join("\n"));
+  ]);
 
-  const graph = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(fixture.configPath);
   const price = "property:sales.ts#Model%23price";
   const method = "method:sales.ts#Sales%23total";
   const sales = "class:sales.ts#Sales";
@@ -277,10 +266,7 @@ test("traces property impact through indexed methods and their callers", () => {
 });
 
 test("resolves static object binding keys to the source property", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-binding-property-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "compilerOptions": { "strict": true }, "files": ["model.ts"] }');
-  writeFileSync(join(fixture.path, "model.ts"), [
+  using fixture = singleFileProject("model.ts", [
     "interface Model { price: number; tax: number }",
     "interface Order { model: Model }",
     "declare const model: Model;",
@@ -290,9 +276,9 @@ test("resolves static object binding keys to the source property", () => {
     "function rest({ ...other }: Model) { return other; }",
     'function dynamic(key: "price", model: Model) { const { [key]: value } = model; return value; }',
     "const { price: amount, tax } = model;",
-  ].join("\n"));
+  ], { strict: true });
 
-  const graph = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(fixture.configPath);
   const price = "property:model.ts#Model%23price";
   const reads = (id: string) => graph.incoming.get(id)?.map(({ from, kind, evidence }) =>
     [from, kind, evidence.map(({ line }) => line)]);
@@ -307,17 +293,14 @@ test("resolves static object binding keys to the source property", () => {
 });
 
 test("attributes nested destructuring defaults to the bindings they supply", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-binding-defaults-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "compilerOptions": { "strict": true }, "files": ["model.ts"] }');
-  writeFileSync(join(fixture.path, "model.ts"), [
+  using fixture = singleFileProject("model.ts", [
     "function price() { return 1; }",
     "const rate = 2;",
     "declare const options: [{ first?: () => number; second: number }?, string?];",
     "const [{ first = price, second } = { second: rate }, third] = options;",
-  ].join("\n"));
+  ], { strict: true });
 
-  const graph = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(fixture.configPath);
   const inputs = [
     ["function:model.ts#price", "REFERENCES", ["first"]],
     ["variable:model.ts#rate", "READS", ["first", "second"]],
@@ -331,19 +314,16 @@ test("attributes nested destructuring defaults to the bindings they supply", () 
 });
 
 test("keeps private and quoted public member keys distinct", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-member-key-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, '{ "compilerOptions": { "target": "es2022" }, "files": ["box.ts"] }');
-  writeFileSync(join(fixture.path, "box.ts"), [
+  using fixture = singleFileProject("box.ts", [
     "class Box {",
     "  #id = 1;",
     "  '#id' = 'label';",
     "  privateId() { return this.#id; }",
     "  publicId() { return this['#id']; }",
     "}",
-  ].join("\n"));
+  ], { target: "es2022" });
 
-  const graph = buildTypeScriptGraph(configPath);
+  const graph = buildTypeScriptGraph(fixture.configPath);
   const privateId = "property:box.ts#Box%23%23id";
   const publicId = 'property:box.ts#Box%23"%23id"';
   expect(graph.nodes.filter(node => node.kind === "property")).toEqual([

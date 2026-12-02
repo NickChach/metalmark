@@ -37,7 +37,11 @@ export const impactCommand: ProjectCommand = {
       includePaths: !values["no-paths"],
     };
 
-    const graph = buildTypeScriptGraph(configFile, { includeDiagnostics: true, includeParameterSignatures: false });
+    const graph = buildTypeScriptGraph(configFile, {
+      includeDiagnostics: true,
+      includeParameterSignatures: false,
+      includeInferredTypes: false,
+    });
     const findImpact = values["per-target"] ? findDependentsByTarget : findDependents;
     const metadata = { configPath: graph.configPath, diagnostics: graph.diagnostics };
     try {

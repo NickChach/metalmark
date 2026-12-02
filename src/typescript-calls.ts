@@ -4,7 +4,7 @@ import type { DependencyRelationship } from "./dependency-graph.ts";
 import { sourceLocation } from "./typescript-ast.ts";
 import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
-import { resolveTypeScriptCall } from "./typescript-call-targets.ts";
+import { resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
 import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "./typescript-declaration-index.ts";
@@ -22,6 +22,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
   const calls: DependencyRelationship[] = [];
 
   for (const { source, file, declarations } of index.sourceFiles()) {
+    const resolvedSites = new Map<Invocation, Pick<DependencyRelationship, "to" | "evidence"> | null>();
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement, declarations);
       if (!roots.length) continue;
@@ -31,12 +32,16 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
         : callers;
       const sharedDeclaration = owners.length > 1 && isVariableDeclaration(statement) ? statement : undefined;
       walkCallsInExecutionScope(roots, call => {
-        const target = resolveTypeScriptCall(call, checker, index);
-        if (!target) return;
-        const evidence = { file, ...sourceLocation(source, call) };
+        let site = resolvedSites.get(call);
+        if (site === undefined) {
+          const target = resolveTypeScriptCall(call, checker, index);
+          site = target ? { to: target.id, evidence: { file, ...sourceLocation(source, call) } } : null;
+          resolvedSites.set(call, site);
+        }
+        if (!site) return;
         const callOwners = sharedDeclaration ? bindingSiteOwners(call, sharedDeclaration, owners) : owners;
         for (const caller of callOwners) {
-          calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
+          calls.push({ from: caller.id, kind: "CALLS", ...site });
         }
       }, { includeInlineCallbacks: true });
     }

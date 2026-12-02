@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
 import { listTypeScriptSymbols } from "../src/typescript-symbols.ts";
+import { singleFileProject } from "./fixtures/single-file-project.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("reports parameter types for callable declarations regardless of return annotations or symbol indexing", () => {
@@ -92,4 +93,20 @@ test("reports parameter types for callable declarations regardless of return ann
   expect(parameterSignatures.filter(({ name }) => name === "legacy").map(({ line }) => line)).toEqual([1, 6]);
   expect(parameterSignatures.find(({ name }) => name === "repeat")?.parameters.map(({ name }) => name))
     .toEqual(["this", "count"]);
+});
+
+test("attributes parameter signatures in destructuring defaults to the affected bindings", () => {
+  using fixture = singleFileProject("bindings.ts", [
+    "declare const pair: [(n: number) => number, number] | [];",
+    "const [callback = (count: number) => count, other = 0] = pair;",
+    "const [first, second] = [(count: number) => count, 0] as const;",
+  ], { strict: true });
+
+  const { parameterSignatures } = listTypeScriptSymbols(fixture.configPath);
+  expect(parameterSignatures.map(({ kind, line, ownerIds }) => ({ kind, line, ownerIds }))).toEqual([
+    { kind: "FunctionType", line: 1, ownerIds: ["variable:bindings.ts#pair"] },
+    { kind: "ArrowFunction", line: 2, ownerIds: ["variable:bindings.ts#callback"] },
+    { kind: "ArrowFunction", line: 3, ownerIds: ["variable:bindings.ts#first", "variable:bindings.ts#second"] },
+  ]);
+  expect(buildTypeScriptGraph(fixture.configPath).parameterSignatures).toEqual(parameterSignatures);
 });

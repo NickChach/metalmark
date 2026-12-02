@@ -1,7 +1,8 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
-import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration } from "typescript/ast/is";
+import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker } from "typescript/sync";
 import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 interface ParameterType {
@@ -22,10 +23,15 @@ export interface ParameterSignature {
   parameters: ParameterType[];
 }
 
-function indexedOwners(node: Node, declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>) {
+function indexedOwnerIds(node: Node, declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>) {
   for (let current: Node | undefined = node; current; current = current.parent) {
     const symbols = declarations.get(current);
-    if (symbols) return symbols.map(({ id }) => id);
+    if (!symbols) continue;
+
+    const owners = symbols.length > 1 && isVariableDeclaration(current)
+      ? bindingSiteOwners(node, current, symbols)
+      : symbols;
+    return owners.length ? owners.map(({ id }) => id) : undefined;
   }
 }
 
@@ -45,7 +51,7 @@ export function collectParameterSignatures(checker: Checker, index: TypeScriptDe
 
     for (const node of callables) {
       const name = "name" in node ? node.name : undefined;
-      const ownerIds = indexedOwners(node, declarations);
+      const ownerIds = indexedOwnerIds(node, declarations);
       const parameters = node.parameters.map(parameter => {
         const type = types[typeIndex++];
         return {
