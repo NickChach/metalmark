@@ -48,7 +48,7 @@ function vitestImports(source: SourceFile, program: Program): ReadonlyMap<string
 function resolveRegistration(expression: Expression, imports: ReadonlyMap<string, VitestImport>, checker: Checker) {
   let callee = unwrapExpression(expression);
   const modifier = staticMemberAccess(callee);
-  if (modifier?.name.text === "only") callee = unwrapExpression(modifier.receiver);
+  if (modifier?.key === "only") callee = unwrapExpression(modifier.receiver);
 
   const member = staticMemberAccess(callee);
   const name = member ? unwrapExpression(member.receiver) : callee;
@@ -56,7 +56,7 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
   const imported = imports.get(name.text);
   if (!imported) return;
   const kind = member
-    ? imported.kind === "namespace" && registrationKind(member.name.text)
+    ? imported.kind === "namespace" && registrationKind(member.key)
     : imported.kind !== "namespace" && imported.kind;
   if (kind && checker.getSymbolAtLocation(name)?.declarations.some(handle => handle.resolve() === imported.declaration)) {
     return kind;

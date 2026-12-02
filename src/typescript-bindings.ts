@@ -17,13 +17,13 @@ export function resolveStaticMemberBinding(
 
 export function findLiteralMemberBinding(
   checker: Checker,
-  { receiver, name }: NonNullable<ReturnType<typeof staticMemberAccess>>,
+  { receiver, name, key }: NonNullable<ReturnType<typeof staticMemberAccess>>,
 ): Symbol | undefined {
   if (isIdentifier(name) || isPrivateIdentifier(name)) return;
 
-  // The checker can miss the literal node in wrapped or optional bracket access.
+  // The checker may require a receiver type lookup for bracket access.
   const receiverType = checker.getNonNullableType(checker.getTypeAtLocation(receiver));
-  return checker.getPropertyOfType(receiverType, name.text);
+  return checker.getPropertyOfType(receiverType, key);
 }
 
 export function isNamespaceReference(expression: Expression, checker: Checker): boolean {

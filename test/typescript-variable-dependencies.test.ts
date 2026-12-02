@@ -220,6 +220,33 @@ test("finds value dependencies through wrapped and optional literal keys", () =>
   expect(dependents("enum:model.ts#Mode", "READS")).toEqual(["function:entry.ts#mode"]);
 });
 
+test("tracks property access and method calls with signed numeric keys", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-signed-keys-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, '{ "compilerOptions": { "strict": true }, "files": ["entry.ts"] }');
+  writeFileSync(join(fixture.path, "entry.ts"), [
+    'interface Slots { [key: number]: number; "-1": number; 0: number; 1: number }',
+    'class Table { ["-1"](): number { return 1; } }',
+    'function read(slots: Slots): number { return slots[-1]; }',
+    'function write(slots: Slots): void { slots[(+1)]++; }',
+    'function zero(slots: Slots): number { return slots[-0]; }',
+    'function dynamic(slots: Slots, key: number): number { return slots[-key]; }',
+    'function call(table?: Table): number | undefined { return table?.[-0x1](); }',
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const incoming = (target: string) => graph.incoming.get(target)?.map(({ from, kind }) => [from, kind]);
+  expect(incoming("property:entry.ts#Slots%23-1")).toEqual([["function:entry.ts#read", "READS"]]);
+  expect(incoming("property:entry.ts#Slots%231")).toEqual([
+    ["function:entry.ts#write", "READS"],
+    ["function:entry.ts#write", "WRITES"],
+  ]);
+  expect(incoming("property:entry.ts#Slots%230")).toEqual([["function:entry.ts#zero", "READS"]]);
+  const method = "method:entry.ts#Table%23-1";
+  expect(incoming(method)).toEqual([["function:entry.ts#call", "CALLS"]]);
+});
+
 test("traces property impact through indexed methods and their callers", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-method-property-"));
   const configPath = join(fixture.path, "tsconfig.json");

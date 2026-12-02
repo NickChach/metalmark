@@ -1,9 +1,9 @@
-import type { Expression, Node, SourceFile } from "typescript/ast";
+import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
   isAsExpression, isBigIntLiteral, isComputedPropertyName, isElementAccessExpression, isExpressionWithTypeArguments,
   isIdentifier, isNonNullExpression, isNumericLiteral,
-  isParenthesizedExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression, isStringLiteralLikeNode,
-  isTypeAssertion,
+  isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression,
+  isStringLiteralLikeNode, isTypeAssertion,
 } from "typescript/ast/is";
 
 export function sourceLocation(source: SourceFile, node: Node): { line: number; column: number } {
@@ -47,12 +47,19 @@ export function staticPropertyName(property: Node | undefined) {
 
 export function staticMemberAccess(expression: Expression) {
   if (isPropertyAccessExpression(expression) && (isIdentifier(expression.name) || isPrivateIdentifier(expression.name))) {
-    return { receiver: expression.expression, name: expression.name };
+    return { receiver: expression.expression, name: expression.name, key: expression.name.text };
   }
-  if (isElementAccessExpression(expression)) {
-    let name = expression.argumentExpression;
-    while (isParenthesizedExpression(name)) name = name.expression;
-    if (isLiteralPropertyName(name)) return { receiver: expression.expression, name };
+  if (!isElementAccessExpression(expression)) return;
+
+  const receiver = expression.expression;
+  let name = expression.argumentExpression;
+  while (isParenthesizedExpression(name)) name = name.expression;
+  if (isLiteralPropertyName(name)) return { receiver, name, key: name.text };
+  if (isPrefixUnaryExpression(name) && isNumericLiteral(name.operand)
+    && (name.operator === SyntaxKind.PlusToken || name.operator === SyntaxKind.MinusToken)) {
+    const value = Number(name.operand.text);
+    const key = String(name.operator === SyntaxKind.MinusToken ? -value : value);
+    return { receiver, name, key };
   }
 }
 
