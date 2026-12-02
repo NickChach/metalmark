@@ -34,14 +34,22 @@ function isLiteralPropertyName(node: Node) {
   return isStringLiteralLikeNode(node) || isNumericLiteral(node);
 }
 
+function literalPropertyKey(expression: Expression) {
+  let name = expression;
+  while (isParenthesizedExpression(name)) name = name.expression;
+  if (isLiteralPropertyName(name)) return { name, key: name.text };
+  if (isPrefixUnaryExpression(name) && isNumericLiteral(name.operand)
+    && (name.operator === SyntaxKind.PlusToken || name.operator === SyntaxKind.MinusToken)) {
+    const value = Number(name.operand.text);
+    return { name, key: String(name.operator === SyntaxKind.MinusToken ? -value : value) };
+  }
+}
+
 export function staticPropertyName(property: Node | undefined) {
   if (!property) return;
-  if (isComputedPropertyName(property)) {
-    const { expression } = property;
-    return isLiteralPropertyName(expression) ? expression : undefined;
-  }
+  if (isComputedPropertyName(property)) return literalPropertyKey(property.expression);
   if (isIdentifier(property) || isPrivateIdentifier(property) || isBigIntLiteral(property) || isLiteralPropertyName(property)) {
-    return property;
+    return { name: property, key: property.text };
   }
 }
 
@@ -51,16 +59,8 @@ export function staticMemberAccess(expression: Expression) {
   }
   if (!isElementAccessExpression(expression)) return;
 
-  const receiver = expression.expression;
-  let name = expression.argumentExpression;
-  while (isParenthesizedExpression(name)) name = name.expression;
-  if (isLiteralPropertyName(name)) return { receiver, name, key: name.text };
-  if (isPrefixUnaryExpression(name) && isNumericLiteral(name.operand)
-    && (name.operator === SyntaxKind.PlusToken || name.operator === SyntaxKind.MinusToken)) {
-    const value = Number(name.operand.text);
-    const key = String(name.operator === SyntaxKind.MinusToken ? -value : value);
-    return { receiver, name, key };
-  }
+  const member = literalPropertyKey(expression.argumentExpression);
+  if (member) return { receiver: expression.expression, ...member };
 }
 
 /** Walk in source order. A visitor can return the children to visit, including an empty list. */

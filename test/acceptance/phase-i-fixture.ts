@@ -5,7 +5,11 @@ interface Probe extends Location { kind: string; from: string; to: string; prese
 
 export function buildPhaseIFixture() {
   const files: Record<string, string> = {
-    "base.json": JSON.stringify({ compilerOptions: { strict: true, types: [], module: "esnext", moduleResolution: "bundler", jsx: "preserve" } }),
+    "base.json": JSON.stringify({
+      compilerOptions: {
+        strict: true, types: [], module: "esnext", moduleResolution: "bundler", jsx: "preserve", experimentalDecorators: true,
+      },
+    }),
     "model.ts": [
       "export function price() { return 1; }",
       "export const Card = () => null;",
@@ -100,6 +104,48 @@ export function buildPhaseIFixture() {
     row("file:" + file, "IMPORTS", "file:model.ts", 'const load = () => import(§"./model");');
     lines.push('type Wrapped = ({ count: number });');
     row(id("function", "wrapped"), "READS", id("property", "Wrapped%23count"), 'function wrapped(x: Wrapped) { return x.§count; }');
+
+    const renderDefault = row(id("variable", "rendered"), "RENDERS", card,
+      'const { rendered = <§' + tag + ' />, sibling } = {} as { rendered?: unknown; sibling: string };');
+    probes.push({ ...renderDefault, from: id("variable", "sibling"), present: false });
+
+    if (form === "named") {
+      const countField = id("property", "WithParameter%23total");
+      const parameterDefault = row(countField, "CALLS", price,
+        'class WithParameter { constructor(public total = §' + fn + '(), plain = 0) { type Local = typeof total; } }');
+      probes.push({ ...parameterDefault, from: id("class", "WithParameter") });
+      probes.push({
+        ...parameterDefault, from: id("class", "WithParameter"), kind: "TYPE_DEPENDS_ON", to: countField, present: false,
+      });
+      const update = row(id("function", "tick"), "WRITES", countField,
+        'function tick(x: WithParameter) { x.§total++; }');
+      probes.push({ ...update, kind: "READS" });
+
+      const signed = id("method", "Signed%23-1");
+      row(signed, "CALLS", price, 'class Signed { [-1]() { return §' + fn + '(); } }');
+      row(id("function", "signedCall"), "CALLS", signed, 'function signedCall(x: Signed) { return §x[-1](); }');
+      transitive.push({ id: id("function", "signedCall"), via: signed });
+
+      const enumRead = row(id("enum-member", "Level.High"), "READS", id("enum-member", "Level.Low"),
+        'enum Level { Low = 1, High = §Low + 1 }');
+      probes.push({ ...enumRead, from: id("enum", "Level") });
+      probes.push({ ...enumRead, to: id("enum", "Level") });
+
+      const objectCall = row(id("property", "settings.amount"), "CALLS", price,
+        'const settings = { amount: §' + fn + '() };');
+      probes.push({ ...objectCall, from: id("variable", "settings") });
+      const objectRead = row(id("property", "snapshot.box"), "READS", "variable:model.ts#box",
+        'const snapshot = ({ §' + obj + ' });');
+      probes.push({ ...objectRead, from: id("variable", "snapshot") });
+
+      lines.push('function key(): "run" { return "run"; }');
+      row(id("class", "Computed"), "CALLS", id("function", "key"), 'class Computed { [§key()]() {} }');
+      lines.push('function decorate(): ParameterDecorator { return () => {}; }');
+      const decorator = row(id("class", "Decorated"), "CALLS", id("function", "decorate"),
+        'class Decorated { run(@§decorate() x: number) { return x; } }');
+      probes.push({ ...decorator, from: id("method", "Decorated%23run"), present: false });
+    }
+
     files[file] = lines.join("\n");
   }
 

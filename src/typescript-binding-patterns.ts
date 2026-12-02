@@ -1,4 +1,4 @@
-import type { BindingElement, BindingName, Identifier, Node } from "typescript/ast";
+import type { BindingElement, BindingName, Identifier, Node, VariableDeclaration } from "typescript/ast";
 import { isBindingElement, isIdentifier } from "typescript/ast/is";
 
 export function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> {
@@ -33,4 +33,19 @@ export function bindingElementOwners<Owner extends { name: string }>(
   if (!element.name || !element.parent || !isWithinBindingPattern(element.parent, root)) return;
   const names = new Set(Array.from(bindingIdentifiers(element.name), identifier => identifier.text));
   return owners.filter(owner => names.has(owner.name));
+}
+
+export function bindingDefaultOwners<Owner extends { name: string }>(
+  site: Node,
+  declaration: VariableDeclaration,
+  owners: readonly Owner[],
+): readonly Owner[] {
+  for (let child = site; child !== declaration && child.parent; child = child.parent) {
+    const element = child.parent;
+    if (isBindingElement(element) && element.initializer === child) {
+      const defaultOwners = bindingElementOwners(element, declaration.name, owners);
+      if (defaultOwners) return defaultOwners;
+    }
+  }
+  return owners;
 }

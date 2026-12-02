@@ -4,6 +4,7 @@ import {
 } from "typescript/ast";
 import {
   isClassDeclaration,
+  isConstructorDeclaration,
   isDefaultKeyword,
   isEnumDeclaration,
   isFunctionDeclaration,
@@ -49,18 +50,26 @@ interface NamedDeclaration {
 }
 
 function enumMemberSymbolName(enumName: string, member: EnumMember): string | undefined {
-  const name = staticPropertyName(member.name);
-  if (name && (isIdentifier(name) || isStringLiteralLikeNode(name))) return `${enumName}.${name.text}`;
+  const property = staticPropertyName(member.name);
+  if (property && (isIdentifier(property.name) || isStringLiteralLikeNode(property.name))) {
+    return `${enumName}.${property.key}`;
+  }
 }
 
 function memberName(owner: string, separator: "." | "#", property: PropertyName): string | undefined {
-  const name = staticPropertyName(property);
-  if (name) {
+  const member = staticPropertyName(property);
+  if (member) {
+    const { name, key } = member;
     // Quote public keys that could be mistaken for private identifiers or quoted keys.
-    const key = !isPrivateIdentifier(name) && /^[#"]/u.test(name.text) ? JSON.stringify(name.text) : name.text;
-    return `${owner}${separator}${key}`;
+    const qualifiedKey = !isPrivateIdentifier(name) && /^[#"]/u.test(key) ? JSON.stringify(key) : key;
+    return `${owner}${separator}${qualifiedKey}`;
   }
 }
+
+const parameterPropertyModifiers = new Set([
+  SyntaxKind.PublicKeyword, SyntaxKind.ProtectedKeyword, SyntaxKind.PrivateKeyword,
+  SyntaxKind.ReadonlyKeyword, SyntaxKind.OverrideKeyword,
+]);
 
 function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
   for (const node of sourceFile.statements) {
@@ -102,10 +111,19 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iter
       yield describe(kind, isDefaultKeyword(name) ? "default" : name.text, node, name, hasImplementation);
     }
     if (isClassDeclaration(node)) {
+      const owner = node.name?.text || "default";
       for (const member of node.members) {
+        if (isConstructorDeclaration(member) && member.body) {
+          for (const parameter of member.parameters) {
+            if (isIdentifier(parameter.name)
+              && parameter.modifiers?.some(({ kind }) => parameterPropertyModifiers.has(kind))) {
+              yield describe("property", `${owner}#${parameter.name.text}`, parameter, parameter.name);
+            }
+          }
+        }
         if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
         const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
-        const name = memberName(node.name?.text || "default", separator, member.name);
+        const name = memberName(owner, separator, member.name);
         if (name === undefined) continue;
         const method = isMethodDeclaration(member);
         yield describe(method ? "method" : "property", name, member, member.name, method && !!member.body);

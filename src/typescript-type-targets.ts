@@ -1,5 +1,5 @@
-import { isObjectLiteralExpression, isTypeLiteralNode } from "typescript/ast/is";
-import { ObjectFlags, SignatureKind, type Checker, type Symbol, type Type } from "typescript/sync";
+import { isObjectLiteralExpression, isParameterDeclaration, isTypeLiteralNode } from "typescript/ast/is";
+import { ObjectFlags, SignatureKind, SymbolFlags, type Checker, type Symbol, type Type } from "typescript/sync";
 import { resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 import type { TypeQueryTargetMode } from "./typescript-type-references.ts";
@@ -46,7 +46,8 @@ export function* resolveTypeTargets(
         if (typeQuery === "value") yield symbol;
         break;
       case "property":
-        if (typeQuery) yield symbol;
+        // A constructor parameter property has separate parameter and property symbols.
+        if (typeQuery && ((target.flags & SymbolFlags.Property) || !isParameterDeclaration.Handle(handle))) yield symbol;
         break;
     }
   }

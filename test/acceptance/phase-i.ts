@@ -60,6 +60,12 @@ for (const file of roots) {
     ["enum-member", "Code.Ok", "Ok ="], ["property", "Wrapped%23count", "count:", "type Wrapped"],
     ["variable", "unrelated", "unrelated"],
   ];
+  if (file === "named.tsx") {
+    declarations.push(["property", "WithParameter%23total", "total ="], ["method", "Signed%23-1", "[-1]"]);
+    check(!nodeIds.has(identity("property", "WithParameter%23plain")), "plain constructor parameter has no property node");
+    check(symbols.symbols.find(s => s.id === identity("property", "WithParameter%23total"))?.inferredType === "number",
+      "inferred constructor parameter property type");
+  }
   const lines = files[file].split("\n");
   for (const [kind, name, token, context] of declarations) {
     const line = lines.findIndex(s => s.includes(token) && (!context || s.startsWith(context)));

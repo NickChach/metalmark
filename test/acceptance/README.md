@@ -13,6 +13,8 @@ Run `npm run audit:phase-i` from the repository root with the Node version in `.
 
 The matrix repeats representative cases in four files using named imports, renamed imports, namespace imports, and imports through a re-export. Existing tests cover additional combinations, including default imports and bracket notation. The acceptance boundary follows the root README, including its exclusions for runtime dispatch, dynamic member keys, and unsupported Vitest registrations.
 
+The built CLI checks also cover constructor parameter properties, signed numeric method names, enum and object property initializer dependencies, JSX binding defaults, and calls in computed class member names and parameter decorators.
+
 ## Findings at 70a7420
 
 All 67 existing tests passed at that revision. The built CLI passed 228 of 244 acceptance checks. The 16 failures came from three issues.

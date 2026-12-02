@@ -1,13 +1,12 @@
-import type { CallOrNewExpression, Node, VariableDeclaration } from "typescript/ast";
-import { isBindingElement, isEnumMember, isPropertyDeclaration, isVariableDeclaration } from "typescript/ast/is";
+import { isEnumMember, isPropertyDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { sourceLocation } from "./typescript-ast.ts";
-import { bindingElementOwners } from "./typescript-binding-patterns.ts";
+import { bindingDefaultOwners } from "./typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
 import { resolveTypeScriptCall } from "./typescript-call-targets.ts";
 import {
-  indexTypeScriptDeclarations, type TopLevelSymbol, type TypeScriptDeclarationIndex,
+  indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "./typescript-declaration-index.ts";
 import { withTypeScriptProject } from "./typescript-project.ts";
 
@@ -17,21 +16,6 @@ interface ResolvedCall {
   file: string;
   line: number;
   column: number;
-}
-
-function destructuringCallOwners(
-  call: CallOrNewExpression,
-  declaration: VariableDeclaration,
-  owners: readonly TopLevelSymbol[],
-): readonly TopLevelSymbol[] {
-  for (let child: Node = call; child !== declaration && child.parent; child = child.parent) {
-    const element = child.parent;
-    if (isBindingElement(element) && element.initializer === child) {
-      const defaultOwners = bindingElementOwners(element, declaration.name, owners);
-      if (defaultOwners) return defaultOwners;
-    }
-  }
-  return owners;
 }
 
 export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclarationIndex): DependencyRelationship[] {
@@ -49,7 +33,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
         const target = resolveTypeScriptCall(call, checker, index);
         if (!target) return;
         const evidence = { file, ...sourceLocation(source, call) };
-        const callOwners = sharedDeclaration ? destructuringCallOwners(call, sharedDeclaration, owners) : owners;
+        const callOwners = sharedDeclaration ? bindingDefaultOwners(call, sharedDeclaration, owners) : owners;
         for (const caller of callOwners) {
           calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
         }

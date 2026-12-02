@@ -1,6 +1,6 @@
 import type { Node } from "typescript/ast";
 import {
-  isDefaultKeyword, isFunctionDeclaration, isMethodDeclaration, isPropertyAssignment, isPropertyDeclaration,
+  isDefaultKeyword, isFunctionDeclaration, isMethodDeclaration, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration,
   isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker, type Type } from "typescript/sync";
@@ -14,7 +14,7 @@ export interface InferredSymbolType {
 export type ReportedSymbol = TopLevelSymbol & { inferredType?: string };
 
 function hasInferredType(node: Node): boolean {
-  if (isVariableDeclaration(node) || isPropertyDeclaration(node)) return !node.type;
+  if (isVariableDeclaration(node) || isPropertyDeclaration(node) || isParameterDeclaration(node)) return !node.type;
   if (isFunctionDeclaration(node) || isMethodDeclaration(node)) return !!node.body && !node.type;
   return isPropertyAssignment(node) || isShorthandPropertyAssignment(node);
 }

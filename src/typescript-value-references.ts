@@ -1,8 +1,8 @@
 import { SyntaxKind, type Expression, type Node, type ObjectBindingPattern, type ShorthandPropertyAssignment } from "typescript/ast";
 import {
   isAccessExpression, isArrayLiteralExpression, isBigIntLiteral, isBinaryExpression, isBindingElement,
-  isExportAssignment, isExpressionWithTypeArguments, isHeritageClause, isIdentifier, isMethodDeclaration,
-  isObjectBindingPattern, isObjectLiteralExpression, isPrivateIdentifier, isPropertyAssignment, isPropertyDeclaration,
+  isEnumMember, isExportAssignment, isExpressionWithTypeArguments, isHeritageClause, isIdentifier, isMethodDeclaration,
+  isObjectBindingPattern, isObjectLiteralExpression, isParameterDeclaration, isPrivateIdentifier, isPropertyAssignment, isPropertyDeclaration,
   isShorthandPropertyAssignment, isSpreadElement, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { FileNode } from "./source-identity.ts";
@@ -21,8 +21,13 @@ export type ValueReference = { name: Node; expression: Node; owners: ValueOwners
 );
 
 function destructuredPropertyName(property: Node | undefined) {
-  const name = staticPropertyName(property);
-  if (name && !isPrivateIdentifier(name) && !isBigIntLiteral(name)) return name;
+  const member = staticPropertyName(property);
+  if (member && !isPrivateIdentifier(member.name) && !isBigIntLiteral(member.name)) return member;
+}
+
+function isValueMember(node: Node) {
+  return isMethodDeclaration(node) || isPropertyDeclaration(node) || isParameterDeclaration(node)
+    || isPropertyAssignment(node) || isShorthandPropertyAssignment(node) || isEnumMember(node);
 }
 
 function collectAssignmentReads(
@@ -38,10 +43,10 @@ function collectAssignmentReads(
     if (isObjectLiteralExpression(pattern)) {
       for (const property of pattern.properties) {
         if (!isShorthandPropertyAssignment(property) && !isPropertyAssignment(property)) continue;
-        const name = destructuredPropertyName(property.name);
-        if (!name) continue;
-        references.push({ kind: "assignment-property", name, expression: property, owners, source, path, key: name.text });
-        if (isPropertyAssignment(property)) pending.push({ target: property.initializer, path: [...path, name.text] });
+        const member = destructuredPropertyName(property.name);
+        if (!member) continue;
+        references.push({ kind: "assignment-property", ...member, expression: property, owners, source, path });
+        if (isPropertyAssignment(property)) pending.push({ target: property.initializer, path: [...path, member.key] });
       }
     } else if (isArrayLiteralExpression(pattern)) {
       for (const [index, element] of pattern.elements.entries()) {
@@ -63,9 +68,13 @@ export function collectValueReferences(
     const { kind } = owners[0];
     if (kind === "function" || kind === "variable" || kind === "class" || kind === "enum") {
       scopes.push([root, owners]);
-    } else if ((kind === "method" || isPropertyDeclaration(root)) && root.parent) {
-      // Attribute class member accesses to the member and the class.
-      scopes.push([root, [...owners, ...(declarations.get(root.parent) ?? [])]]);
+    } else if (isValueMember(root)) {
+      for (let parent = root.parent; parent; parent = parent.parent) {
+        const enclosing = declarations.get(parent);
+        if (!enclosing) continue;
+        scopes.push([root, [...owners, ...enclosing]]);
+        break;
+      }
     }
   }
   for (const statement of source.statements) {
@@ -77,7 +86,7 @@ export function collectValueReferences(
   for (const [root, owners] of scopes) {
     const sharedBinding = owners.length > 1 && isVariableDeclaration(root) ? root.name : undefined;
     walkTypeScriptNodes([root], node => {
-      if (node !== root && (isMethodDeclaration(node) || isPropertyDeclaration(node)) && declarations.has(node)) return [];
+      if (node !== root && isValueMember(node) && declarations.has(node)) return [];
       if (isExpressionWithTypeArguments(node)) return [node.expression];
       if (isTypeNode(node) || (isHeritageClause(node) && node.token === SyntaxKind.ImplementsKeyword)) return [];
       if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
@@ -88,13 +97,13 @@ export function collectValueReferences(
       }
       if (isBindingElement(node) && node.parent) {
         const pattern = isObjectBindingPattern(node.parent) ? node.parent : undefined;
-        const name = pattern && !node.dotDotDotToken ? destructuredPropertyName(node.propertyName ?? node.name) : undefined;
-        const bindingOwners = (name || node.initializer) && sharedBinding
+        const member = pattern && !node.dotDotDotToken ? destructuredPropertyName(node.propertyName ?? node.name) : undefined;
+        const bindingOwners = (member || node.initializer) && sharedBinding
           ? bindingElementOwners(node, sharedBinding, owners) ?? owners
           : owners;
-        if (name && pattern) {
+        if (member && pattern) {
           references.push({
-            kind: "destructured", name, expression: node, owners: bindingOwners, pattern, key: name.text,
+            kind: "destructured", ...member, expression: node, owners: bindingOwners, pattern,
           });
         }
         if (node.initializer && bindingOwners !== owners) {

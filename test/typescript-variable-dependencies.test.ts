@@ -79,6 +79,7 @@ test("traces initializer calls, imported variable reads, and type queries throug
   const rate = "variable:settings.ts#taxRate";
   const limit = "variable:settings.ts#limit";
   expect(graph.incoming.get(rate)?.map(({ from, kind, evidence }) => [from, kind, evidence[0].line])).toEqual([
+    ["property:checkout.ts#snapshot.taxRate", "READS", 5],
     ["type-alias:checkout.ts#Rate", "TYPE_DEPENDS_ON", 7],
     ["variable:checkout.ts#snapshot", "READS", 5],
   ]);

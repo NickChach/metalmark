@@ -1,11 +1,12 @@
 import { LanguageVariant, type Identifier, type JsxTagNamePropertyAccess } from "typescript/ast";
 import {
   isClassDeclaration, isFunctionDeclaration, isIdentifier, isJsxOpeningElement, isJsxSelfClosingElement,
-  isPropertyAccessExpression,
+  isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { bindingDefaultOwners } from "./typescript-binding-patterns.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
@@ -27,12 +28,13 @@ export function collectTypeScriptRenderRelationships(
     for (const [root, owners] of declarations) {
       const { kind } = owners[0];
       if (kind !== "function" && kind !== "class" && kind !== "variable") continue;
+      const sharedDeclaration = owners.length > 1 && isVariableDeclaration(root) ? root : undefined;
 
       walkTypeScriptNodes([root], node => {
         if (!isJsxOpeningElement(node) && !isJsxSelfClosingElement(node)) return;
         const tag = node.tagName;
         if (isPropertyAccessExpression(tag) || (isIdentifier(tag) && !/^[a-z]|-/u.test(tag.text))) {
-          sites.push({ tag, owners });
+          sites.push({ tag, owners: sharedDeclaration ? bindingDefaultOwners(node, sharedDeclaration, owners) : owners });
         }
       });
     }

@@ -46,8 +46,9 @@ The JSON report lists top-level functions, variables, classes, interfaces, type 
 source files as `inspect`. Anonymous default function and class declarations use the name `default`, with their
 location pointing to the `default` keyword. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
 top-level classes have their own entries. For example, `Service#run` is an instance method and `Service.run` is static.
-Method names can be identifiers, private names, or string or numeric literals, including computed literal names.
-Property nodes cover named class fields, interface properties, properties of named object type aliases, and
+Method names can be identifiers, private names, or string or numeric literals, including computed names such as `[-1]`.
+Property nodes cover named class fields, constructor parameter properties such as `constructor(public count: number)`,
+interface properties, properties of named object type aliases, and
 properties declared in an object literal assigned to a top-level variable. Instance and type properties
 use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
 `state.total`. Public member keys beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`.
@@ -85,10 +86,11 @@ to the binding. The resolver uses the selected signature
 for function overloads declared across files.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls
-in constructor bodies, parameter defaults, static blocks, decorators, and superclass expressions to the class.
-Calls in field initializers belong to the class and, when indexed, the field. Calls in enum member initializers
-belong to both the member and the enum. The resolver also visits top-level variable initializers, including the
-bodies and parameter defaults of directly assigned arrow and function expressions.
+in constructor bodies and defaults, static blocks, class member keys, decorators, and superclass expressions to the class.
+Calls in field initializers and constructor parameter property defaults belong to the class and the indexed field.
+Calls in enum member initializers belong to both the member and the enum. The resolver also visits top-level variable
+initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
+Calls in an indexed object-literal property's initializer belong to the property and its variable.
 A call in a shared destructuring initializer belongs to each binding. A call in a binding default belongs to the
 bindings that default supplies. The resolver visits computed object method names and nested class superclass
 expressions evaluated in those scopes. Calls inside inline arrow functions and function
@@ -127,11 +129,14 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
   use the project's `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level
-  symbol. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic
+  symbol. Tags in a destructuring default belong to the bindings it supplies. Named and default imports, re-exports,
+  and namespace-qualified tags resolve to their declarations. Intrinsic
   tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
   points to the start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in
-  indexed class methods and field initializers are attributed to both the member and its class. Object binding patterns
+  indexed class methods, field initializers, and parameter property defaults belong to both the member and its class.
+  Accesses in enum member and indexed object-literal property initializers belong to both the member and its enclosing
+  enum or variable. Object binding patterns
   and destructuring assignments with `=` record reads for statically named source properties. In `cart.total = 10`,
   the access reads the `cart` binding and
   writes the `total` property. Compound assignments
