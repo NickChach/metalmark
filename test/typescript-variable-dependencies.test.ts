@@ -183,6 +183,43 @@ test("traces writes and reads through different receivers to one declared proper
     ]);
 });
 
+test("finds value dependencies through wrapped and optional literal keys", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-bracket-impact-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFileSync(configPath, JSON.stringify({
+    compilerOptions: { strict: true, module: "esnext", moduleResolution: "bundler" },
+    files: ["entry.ts"],
+  }));
+  writeFileSync(join(fixture.path, "model.ts"), [
+    "export interface Cart { total: number }",
+    "export const state: Cart = { total: 0 };",
+    "export function rate(): number { return 1; }",
+    "export enum Mode { Fast }",
+  ].join("\n"));
+  writeFileSync(join(fixture.path, "entry.ts"), [
+    'import * as ns from "./model";',
+    'function read(): number { return ns.state[("total")]; }',
+    'function write(): void { ns.state[("total")]++; }',
+    'function optional(cart?: ns.Cart): number | undefined { return cart?.["total"]; }',
+    'const callback = ns[("rate")];',
+    'function mode(): number { return ns.Mode[("Fast")]; }',
+    'function ambiguous(cart: ns.Cart | { total: number }): number { return cart[("total")]; }',
+  ].join("\n"));
+
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const dependents = (target: string, kind: "READS" | "WRITES" | "REFERENCES") =>
+    findDependents(graph, [target], undefined, { edgeKinds: new Set([kind]) }).dependents.map(({ id }) => id);
+  const total = "property:model.ts#Cart%23total";
+  expect(dependents(total, "READS")).toEqual([
+    "function:entry.ts#optional", "function:entry.ts#read", "function:entry.ts#write",
+  ]);
+  expect(dependents(total, "WRITES")).toEqual(["function:entry.ts#write"]);
+  expect(dependents("function:model.ts#rate", "REFERENCES")).toEqual(["variable:entry.ts#callback"]);
+  expect(dependents("enum-member:model.ts#Mode.Fast", "READS")).toEqual(["function:entry.ts#mode"]);
+  expect(dependents("enum:model.ts#Mode", "READS")).toEqual(["function:entry.ts#mode"]);
+});
+
 test("traces property impact through indexed methods and their callers", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-method-property-"));
   const configPath = join(fixture.path, "tsconfig.json");

@@ -14,7 +14,7 @@ type ValueOwners = readonly (TopLevelSymbol | FileNode)[];
 
 export type ValueReference = { name: Node; expression: Node; owners: ValueOwners } & (
   | { kind: "name" }
-  | { kind: "member"; receiver: Expression }
+  | ({ kind: "member" } & NonNullable<ReturnType<typeof staticMemberAccess>>)
   | { kind: "shorthand"; expression: ShorthandPropertyAssignment }
   | { kind: "destructured"; pattern: ObjectBindingPattern; key: string }
   | { kind: "assignment-property"; source: Expression; path: readonly (string | number)[]; key: string }

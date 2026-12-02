@@ -3,7 +3,7 @@ import { type Checker, IndexKind, type Symbol, SymbolFlags, type Type } from "ty
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
 import { outerExpression, sourceLocation } from "./typescript-ast.ts";
-import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
+import { findLiteralMemberBinding, isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 import { accessKinds, isFunctionValue, type AccessKind } from "./typescript-value-access.ts";
 import { collectValueReferences, type ValueReference } from "./typescript-value-references.ts";
@@ -33,8 +33,10 @@ function* bindValueReferences(references: readonly ValueReference[], checker: Ch
         binding = checker.getShorthandAssignmentValueSymbol(reference.expression);
         break;
       case "name":
-      case "member":
         binding = bindings[position++];
+        break;
+      case "member":
+        binding = bindings[position++] ?? findLiteralMemberBinding(checker, reference);
     }
     const target = resolveAlias(checker, binding);
     if (target) yield { reference, target };

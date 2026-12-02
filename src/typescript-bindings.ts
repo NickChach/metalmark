@@ -9,14 +9,21 @@ export function resolveAlias(checker: Checker, binding: Symbol | undefined): Sym
 
 export function resolveStaticMemberBinding(
   checker: Checker,
+  access: NonNullable<ReturnType<typeof staticMemberAccess>>,
+): Symbol | undefined {
+  const binding = checker.getSymbolAtLocation(access.name) ?? findLiteralMemberBinding(checker, access);
+  return resolveAlias(checker, binding);
+}
+
+export function findLiteralMemberBinding(
+  checker: Checker,
   { receiver, name }: NonNullable<ReturnType<typeof staticMemberAccess>>,
 ): Symbol | undefined {
-  const binding = checker.getSymbolAtLocation(name);
-  if (binding || isIdentifier(name) || isPrivateIdentifier(name)) return resolveAlias(checker, binding);
+  if (isIdentifier(name) || isPrivateIdentifier(name)) return;
 
-  // The checker may not bind a bracket key at the literal node when it is wrapped in parentheses.
+  // The checker can miss the literal node in wrapped or optional bracket access.
   const receiverType = checker.getNonNullableType(checker.getTypeAtLocation(receiver));
-  return resolveAlias(checker, checker.getPropertyOfType(receiverType, name.text));
+  return checker.getPropertyOfType(receiverType, name.text);
 }
 
 export function isNamespaceReference(expression: Expression, checker: Checker): boolean {
