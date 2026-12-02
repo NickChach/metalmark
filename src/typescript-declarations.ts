@@ -1,5 +1,5 @@
 import {
-  SyntaxKind, type BindingName, type DefaultKeyword, type EnumMember, type Identifier, type PropertyName,
+  SyntaxKind, type BindingElement, type BindingName, type DefaultKeyword, type EnumMember, type Identifier, type PropertyName,
   type Node, type SourceFile,
 } from "typescript/ast";
 import {
@@ -65,13 +65,23 @@ export function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> 
   }
 }
 
-export function isWithinBindingPattern(pattern: Node, root: Node): boolean {
+function isWithinBindingPattern(pattern: Node, root: BindingName): boolean {
   for (let current = pattern; ; ) {
     if (current === root) return true;
     const binding = current.parent;
     if (!binding || !isBindingElement(binding) || binding.name !== current || !binding.parent) return false;
     current = binding.parent;
   }
+}
+
+export function bindingElementOwners<Owner extends { name: string }>(
+  element: BindingElement,
+  root: BindingName,
+  owners: readonly Owner[],
+): readonly Owner[] | undefined {
+  if (!element.name || !element.parent || !isWithinBindingPattern(element.parent, root)) return;
+  const names = new Set(Array.from(bindingIdentifiers(element.name), identifier => identifier.text));
+  return owners.filter(owner => names.has(owner.name));
 }
 
 function enumMemberSymbolName(enumName: string, member: EnumMember): string | undefined {

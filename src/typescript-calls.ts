@@ -5,18 +5,18 @@ import {
   isArrowFunction, isBindingElement, isCallExpression, isClassDeclaration, isClassLikeDeclaration,
   isClassStaticBlockDeclaration, isComputedPropertyName,
   isConstructorDeclaration, isDecorator,
-  isElementAccessExpression, isEnumMember, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
-  isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isNumericLiteral, isPropertyAccessExpression,
-  isPropertyDeclaration, isStringLiteralLikeNode, isTypeNode, isVariableDeclaration,
+  isEnumMember, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
+  isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNewExpression,
+  isPropertyDeclaration, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
-import { isExpressionWrapper, sourceLocation, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { isExpressionWrapper, sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import {
   indexTypeScriptDeclarations, type SourceDeclarations, type TopLevelSymbol, type TypeScriptDeclarationIndex,
 } from "./typescript-declaration-index.ts";
-import { bindingIdentifiers, isWithinBindingPattern } from "./typescript-declarations.ts";
+import { bindingElementOwners } from "./typescript-declarations.ts";
 import { withTypeScriptProject } from "./typescript-project.ts";
 
 interface ResolvedCall {
@@ -31,15 +31,9 @@ function resolveNamedBinding(expression: Expression, checker: Checker) {
   if (isIdentifier(expression)) {
     return { target: resolveAlias(checker, checker.getSymbolAtLocation(expression)) };
   }
-  if (isPropertyAccessExpression(expression)) {
-    return { target: resolveAlias(checker, checker.getSymbolAtLocation(expression.name)), receiver: expression.expression };
-  }
-  if (isElementAccessExpression(expression)
-    && (isStringLiteralLikeNode(expression.argumentExpression) || isNumericLiteral(expression.argumentExpression))) {
-    return {
-      target: resolveAlias(checker, checker.getSymbolAtLocation(expression.argumentExpression)),
-      receiver: expression.expression,
-    };
+  const member = staticMemberAccess(expression);
+  if (member) {
+    return { target: resolveAlias(checker, checker.getSymbolAtLocation(member.name)), receiver: member.receiver };
   }
 }
 
@@ -156,10 +150,9 @@ function destructuringCallOwners(
 ): readonly TopLevelSymbol[] {
   for (let child: Node = call; child !== declaration && child.parent; child = child.parent) {
     const element = child.parent;
-    if (isBindingElement(element) && element.initializer === child && element.name && element.parent
-      && isWithinBindingPattern(element.parent, declaration.name)) {
-      const names = new Set(Array.from(bindingIdentifiers(element.name), identifier => identifier.text));
-      return owners.filter(owner => names.has(owner.name));
+    if (isBindingElement(element) && element.initializer === child) {
+      const defaultOwners = bindingElementOwners(element, declaration.name, owners);
+      if (defaultOwners) return defaultOwners;
     }
   }
   return owners;

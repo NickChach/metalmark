@@ -8,7 +8,7 @@ import {
 import type { FileNode } from "./source-identity.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol } from "./typescript-declaration-index.ts";
-import { bindingIdentifiers, isWithinBindingPattern } from "./typescript-declarations.ts";
+import { bindingElementOwners } from "./typescript-declarations.ts";
 
 type ValueOwners = readonly (TopLevelSymbol | FileNode)[];
 
@@ -91,11 +91,9 @@ export function collectValueReferences(
       if (isBindingElement(node) && node.parent) {
         const pattern = isObjectBindingPattern(node.parent) ? node.parent : undefined;
         const name = pattern && !node.dotDotDotToken ? staticPropertyName(node.propertyName ?? node.name) : undefined;
-        let bindingOwners = owners;
-        if ((name || node.initializer) && sharedBinding && node.name && isWithinBindingPattern(node.parent, sharedBinding)) {
-          const names = new Set(Array.from(bindingIdentifiers(node.name), identifier => identifier.text));
-          bindingOwners = owners.filter(owner => names.has(owner.name));
-        }
+        const bindingOwners = (name || node.initializer) && sharedBinding
+          ? bindingElementOwners(node, sharedBinding, owners) ?? owners
+          : owners;
         if (name && pattern) {
           references.push({
             kind: "destructured", name, expression: node, owners: bindingOwners, pattern, key: name.text,

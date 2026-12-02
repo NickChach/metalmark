@@ -19,6 +19,12 @@ interface PackageNode {
   name: string;
 }
 
+interface ImportSite {
+  specifierNode: StringLiteralLikeNode;
+  kind: ImportEvidence["kind"];
+  lookup: "module-specifier" | "require-call";
+}
+
 function packageName(specifier: string): string | undefined {
   return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier)?.[0];
 }
@@ -51,18 +57,24 @@ function isCommonJsRequire(name: Identifier, source: SourceFile, checker: Checke
 }
 
 function importSites(source: SourceFile, { project: { checker, program } }: TypeScriptProjectContext) {
-  const sites: { specifierNode: StringLiteralLikeNode; kind: ImportEvidence["kind"] }[] = [];
+  const sites: ImportSite[] = [];
   walkTypeScriptNodes(source.statements, node => {
     if (isImportEqualsDeclaration(node)) {
       const { moduleReference } = node;
       if (isExternalModuleReference(moduleReference) && isStringLiteralLikeNode(moduleReference.expression)) {
-        sites.push({ specifierNode: moduleReference.expression, kind: node.isTypeOnly ? "type-only" : "require" });
+        sites.push({
+          specifierNode: moduleReference.expression,
+          kind: node.isTypeOnly ? "type-only" : "require",
+          lookup: "module-specifier",
+        });
       }
       return [];
     }
     if (isImportDeclaration(node) || isExportDeclaration(node)) {
       const specifierNode = node.moduleSpecifier;
-      if (specifierNode && isStringLiteralLikeNode(specifierNode)) sites.push({ specifierNode, kind: importKind(node) });
+      if (specifierNode && isStringLiteralLikeNode(specifierNode)) {
+        sites.push({ specifierNode, kind: importKind(node), lookup: "module-specifier" });
+      }
       return [];
     }
     if (!isCallExpression(node)) return;
@@ -70,10 +82,10 @@ function importSites(source: SourceFile, { project: { checker, program } }: Type
     if (!specifierNode || !isStringLiteralLikeNode(specifierNode)) return;
     const callee = unwrapExpression(node.expression);
     if (callee.kind === SyntaxKind.ImportKeyword) {
-      sites.push({ specifierNode, kind: "dynamic" });
+      sites.push({ specifierNode, kind: "dynamic", lookup: "module-specifier" });
     } else if (node.arguments.length === 1 && isIdentifier(callee) && callee.text === "require"
       && isCommonJsRequire(callee, source, checker, program)) {
-      sites.push({ specifierNode, kind: "require" });
+      sites.push({ specifierNode, kind: "require", lookup: "require-call" });
     }
   });
   return sites;
@@ -86,10 +98,9 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
   const relationships: DependencyRelationship[] = [];
   for (const { source, file } of index.sourceFiles()) {
     const importer = fileNode(file);
-    for (const { specifierNode, kind } of importSites(source, context)) {
+    for (const { specifierNode, kind, lookup } of importSites(source, context)) {
       const specifier = specifierNode.text;
-      const requireCall = kind === "require" && specifierNode.parent && isCallExpression(specifierNode.parent);
-      const resolved = requireCall
+      const resolved = lookup === "require-call"
         ? program.getResolvedModule(source.fileName, specifier, ModuleKind.CommonJS)
           ?? context.resolveRequire(specifier, dirname(source.fileName))
         : program.getResolvedModuleFromModuleSpecifier(specifierNode);

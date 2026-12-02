@@ -83,7 +83,7 @@ function* bindValueReferences(references: readonly ValueReference[], checker: Ch
       case "assignment-property": {
         let type: Type | undefined = checker.getTypeAtLocation(reference.source);
         for (const segment of reference.path) {
-          const receiver = checker.getNonNullableType(type);
+          const receiver: Type = checker.getNonNullableType(type);
           type = checker.getTypeOfPropertyOfType(receiver, String(segment));
           if (!type && typeof segment === "number") type = checker.getIndexTypeOfType(receiver, IndexKind.Number);
           if (!type) break;
@@ -103,6 +103,66 @@ function* bindValueReferences(references: readonly ValueReference[], checker: Ch
   }
 }
 
+function resolveValueRelationship(
+  reference: ValueReference,
+  target: Symbol,
+  checker: Checker,
+  index: TypeScriptDeclarationIndex,
+) {
+  const { name, expression } = reference;
+  const receiver = reference.kind === "member" ? reference.receiver : undefined;
+  const destructured = reference.kind === "destructured" || reference.kind === "assignment-property";
+  let kinds: readonly (AccessKind | "REFERENCES")[];
+  const targetIds = new Set<string>();
+
+  if (target.flags & SymbolFlags.EnumMember) {
+    if (!destructured && !accessKinds(expression).includes("READS")) return;
+    kinds = ["READS"];
+    for (const handle of target.declarations) {
+      const declaration = index.resolveDeclaration(handle);
+      if (declaration?.symbol.kind !== "enum-member") continue;
+      targetIds.add(declaration.symbol.id);
+      if (declaration.enumOwner) targetIds.add(declaration.enumOwner.id);
+    }
+  } else if (target.flags & SymbolFlags.Function) {
+    if (!destructured && !isFunctionValue(expression)) return;
+    if (receiver && !isNamespaceReference(receiver, checker)) return;
+    kinds = ["REFERENCES"];
+    for (const handle of target.declarations) {
+      const symbol = index.resolveDeclaration(handle)?.symbol;
+      if (symbol?.kind === "function") targetIds.add(symbol.id);
+    }
+  } else if (target.flags & SymbolFlags.Class) {
+    const value = outerExpression(expression);
+    const access = value.parent;
+    if (!access || !isAccessExpression(access) || access.expression !== value) return;
+    kinds = ["READS"];
+    for (const handle of target.declarations) {
+      const symbol = index.resolveDeclaration(handle)?.symbol;
+      if (symbol?.kind === "class") targetIds.add(symbol.id);
+    }
+  } else if ((receiver || destructured) && (target.flags & SymbolFlags.Property)) {
+    kinds = destructured ? ["READS"] : accessKinds(expression);
+    const properties = target.declarations.map(handle => index.resolveDeclaration(handle)?.symbol);
+    const property = properties[0];
+    if (property?.kind !== "property" || properties.some(candidate => candidate?.id !== property.id)) return;
+    targetIds.add(property.id);
+  } else if (target.flags & SymbolFlags.Variable) {
+    if (receiver && !isNamespaceReference(receiver, checker)) return;
+    kinds = accessKinds(expression);
+    for (const handle of target.declarations) {
+      const variable = index.resolveVariable(handle);
+      if (variable) targetIds.add(variable.id);
+    }
+  } else {
+    return;
+  }
+  if (!targetIds.size) return;
+
+  const location = kinds[0] === "REFERENCES" && !destructured ? expression : name;
+  return { kinds, targetIds, location };
+}
+
 export function collectTypeScriptValueRelationships(checker: Checker, index: TypeScriptDeclarationIndex) {
   const nodes: FileNode[] = [];
   const relationships: DependencyRelationship[] = [];
@@ -112,59 +172,13 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     const references = collectValueReferences(indexedSource, ownerFile);
     let hasFileEdges = false;
     for (const { reference, target } of bindValueReferences(references, checker)) {
-      const { name, expression, owners } = reference;
-      const receiver = reference.kind === "member" ? reference.receiver : undefined;
-      const destructured = reference.kind === "destructured" || reference.kind === "assignment-property";
-      let kinds: readonly (AccessKind | "REFERENCES")[];
-      const ids = new Set<string>();
-      if (target.flags & SymbolFlags.EnumMember) {
-        if (!destructured && !accessKinds(expression).includes("READS")) continue;
-        kinds = ["READS"];
-        for (const handle of target.declarations) {
-          const declaration = index.resolveDeclaration(handle);
-          if (declaration?.symbol.kind !== "enum-member") continue;
-          ids.add(declaration.symbol.id);
-          if (declaration.enumOwner) ids.add(declaration.enumOwner.id);
-        }
-      } else if (target.flags & SymbolFlags.Function) {
-        if (!destructured && !isFunctionValue(expression)) continue;
-        if (receiver && !isNamespaceReference(receiver, checker)) continue;
-        kinds = ["REFERENCES"];
-        for (const handle of target.declarations) {
-          const symbol = index.resolveDeclaration(handle)?.symbol;
-          if (symbol?.kind === "function") ids.add(symbol.id);
-        }
-      } else if (target.flags & SymbolFlags.Class) {
-        const value = outerExpression(expression);
-        const access = value.parent;
-        if (!access || !isAccessExpression(access) || access.expression !== value) continue;
-        kinds = ["READS"];
-        for (const handle of target.declarations) {
-          const symbol = index.resolveDeclaration(handle)?.symbol;
-          if (symbol?.kind === "class") ids.add(symbol.id);
-        }
-      } else if ((receiver || destructured) && (target.flags & SymbolFlags.Property)) {
-        kinds = destructured ? ["READS"] : accessKinds(expression);
-        const properties = target.declarations.map(handle => index.resolveDeclaration(handle)?.symbol);
-        const property = properties[0];
-        if (property?.kind !== "property" || properties.some(candidate => candidate?.id !== property.id)) continue;
-        ids.add(property.id);
-      } else if (target.flags & SymbolFlags.Variable) {
-        if (receiver && !isNamespaceReference(receiver, checker)) continue;
-        kinds = accessKinds(expression);
-        for (const handle of target.declarations) {
-          const variable = index.resolveVariable(handle);
-          if (variable) ids.add(variable.id);
-        }
-      } else {
-        continue;
-      }
-      if (!ids.size) continue;
-      const location = kinds[0] === "REFERENCES" && !destructured ? expression : name;
+      const relationship = resolveValueRelationship(reference, target, checker, index);
+      if (!relationship) continue;
+      const { kinds, targetIds, location } = relationship;
       const evidence = { file, ...sourceLocation(source, location) };
-      for (const { id: from } of owners) {
+      for (const { id: from } of reference.owners) {
         if (from === ownerFile.id) hasFileEdges = true;
-        for (const to of ids) {
+        for (const to of targetIds) {
           for (const kind of kinds) relationships.push({ from, kind, to, evidence });
         }
       }
