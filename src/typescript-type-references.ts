@@ -1,6 +1,8 @@
-import { SyntaxKind, type EntityName, type Expression, type Identifier, type Node, type StringLiteralLikeNode } from "typescript/ast";
 import {
-  isClassDeclaration, isHeritageClause, isIdentifier, isImportTypeNode, isQualifiedName,
+  SyntaxKind, type EntityName, type Expression, type Identifier, type IndexedAccessTypeNode, type Node, type StringLiteralLikeNode,
+} from "typescript/ast";
+import {
+  isClassDeclaration, isHeritageClause, isIdentifier, isImportTypeNode, isIndexedAccessTypeNode, isQualifiedName,
   isStringLiteralLikeNode, isTypeQueryNode, isTypeReferenceNode,
 } from "typescript/ast/is";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
@@ -30,8 +32,9 @@ function baseClassName(expression: Expression): TypeReference["name"] | undefine
   if (name && (isIdentifier(name) || isStringLiteralLikeNode(name))) return name;
 }
 
-export function collectExplicitTypeReferences({ declarations }: SourceDeclarations): TypeReference[] {
+export function collectExplicitTypeReferences({ declarations }: SourceDeclarations) {
   const references: TypeReference[] = [];
+  const indexedAccesses: { node: IndexedAccessTypeNode; fromIds: readonly string[] }[] = [];
   function collectReferences(root: Node, fromIds: readonly string[]): void {
     walkTypeScriptNodes([root], child => {
       if (child !== root) {
@@ -52,6 +55,7 @@ export function collectExplicitTypeReferences({ declarations }: SourceDeclaratio
         }
         return children;
       }
+      if (isIndexedAccessTypeNode(child)) indexedAccesses.push({ node: child, fromIds });
       if (isTypeQueryNode(child) || (isImportTypeNode(child) && child.isTypeOf)) {
         let qualifier = isTypeQueryNode(child) ? child.exprName : child.qualifier;
         let typeQuery: TypeQueryTargetMode = "value";
@@ -75,5 +79,5 @@ export function collectExplicitTypeReferences({ declarations }: SourceDeclaratio
     if (symbolKind === "enum-member" || symbolKind === "method" || symbolKind === "property") continue;
     collectReferences(node, symbols.map(({ id }) => id));
   }
-  return references;
+  return { references, indexedAccesses };
 }

@@ -54,10 +54,9 @@ function addExplicitTypeRelationships(
   relationships: DependencyRelationship[],
 ): void {
   const { source, file } = sourceDeclarations;
-  const references = collectExplicitTypeReferences(sourceDeclarations);
-  if (!references.length) return;
+  const { references, indexedAccesses } = collectExplicitTypeReferences(sourceDeclarations);
 
-  const bindings = checker.getSymbolAtLocation(references.map(({ name }) => name));
+  const bindings = references.length ? checker.getSymbolAtLocation(references.map(({ name }) => name)) : [];
   for (const [position, { name, fromIds, kind, classBase, typeQuery }] of references.entries()) {
     const toIds = new Set<string>();
     for (const target of resolveTypeTargets(bindings[position], checker, index, typeQuery)) {
@@ -70,6 +69,21 @@ function addExplicitTypeRelationships(
     for (const from of fromIds) {
       for (const to of toIds) {
         relationships.push({ from, kind, to, evidence });
+      }
+    }
+  }
+
+  for (const { node, fromIds } of indexedAccesses) {
+    const indexType = checker.getTypeFromTypeNode(node.indexType);
+    const keys = indexType.isUnionType() ? indexType.getTypes() : [indexType];
+    const objectType = checker.getTypeFromTypeNode(node.objectType);
+    const evidence = { file, ...sourceLocation(source, node.indexType) };
+    for (const key of keys) {
+      if (!key.isStringLiteralType() && !key.isNumberLiteralType()) continue;
+      const property = index.resolveProperty(checker.getPropertyOfType(objectType, String(key.value)));
+      if (!property) continue;
+      for (const from of fromIds) {
+        relationships.push({ from, kind: "TYPE_DEPENDS_ON", to: property.id, evidence });
       }
     }
   }

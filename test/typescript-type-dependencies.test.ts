@@ -278,6 +278,14 @@ test("traces enum members, named bases, and implemented types through aliases", 
     edge(runner, "TYPE_DEPENDS_ON", mode, 4, "Setting"),
     edge("class:use.ts#Wrapped", "EXTENDS", base, 10, '"Base"'),
     edge("class:use.ts#Wrapped", "TYPE_DEPENDS_ON", mode, 10, "Setting"),
+    {
+      from: "enum-member:model.ts#Mode.Named", kind: "READS", to: "enum-member:model.ts#Mode.safe-mode",
+      evidence: [{ file: "model.ts", line: 1, column: 40 }],
+    },
+    {
+      from: "enum-member:model.ts#Mode.safe-mode", kind: "READS", to: quick,
+      evidence: [{ file: "model.ts", line: 1, column: 27 }],
+    },
     extendsContract,
     edge(derived, "EXTENDS", "interface:model.ts#Extra", 3, "Extra"),
     edge(derived, "TYPE_DEPENDS_ON", quick, 3, "Quick"),
@@ -329,6 +337,7 @@ test("tracks dependencies from type queries and asserted named bases", () => {
     ["type-alias:entry.ts#ModeKeys", "TYPE_DEPENDS_ON"],
   ]);
   expect(uses("enum-member:model.ts#Mode.Fast")).toEqual([
+    ["enum-member:model.ts#Mode.Slow", "READS"],
     ["type-alias:entry.ts#Member", "TYPE_DEPENDS_ON"],
   ]);
 });

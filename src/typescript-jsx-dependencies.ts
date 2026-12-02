@@ -6,7 +6,7 @@ import {
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
-import { bindingDefaultOwners } from "./typescript-binding-patterns.ts";
+import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
@@ -34,7 +34,7 @@ export function collectTypeScriptRenderRelationships(
         if (!isJsxOpeningElement(node) && !isJsxSelfClosingElement(node)) return;
         const tag = node.tagName;
         if (isPropertyAccessExpression(tag) || (isIdentifier(tag) && !/^[a-z]|-/u.test(tag.text))) {
-          sites.push({ tag, owners: sharedDeclaration ? bindingDefaultOwners(node, sharedDeclaration, owners) : owners });
+          sites.push({ tag, owners: sharedDeclaration ? bindingSiteOwners(node, sharedDeclaration, owners) : owners });
         }
       });
     }

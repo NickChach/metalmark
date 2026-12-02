@@ -141,6 +141,12 @@ test("impact reports reads of enum members through an imported alias", () => {
   const target = "enum-member:state.ts#Status.Ready";
   const report = runProjectCommand(fixture.path, "impact", ["--symbol", target, "--edge-kind", "READS"]);
   expect(report.dependents).toEqual([{
+    id: "enum-member:state.ts#Status.End", targetId: target, distance: 1,
+    path: [{
+      from: "enum-member:state.ts#Status.End", to: target, kind: "READS",
+      evidence: [{ file: "state.ts", line: 1, column: 29 }],
+    }],
+  }, {
     id: "function:app.ts#active", targetId: target, distance: 1,
     path: [{
       from: "function:app.ts#active", to: target, kind: "READS",

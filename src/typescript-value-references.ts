@@ -1,6 +1,7 @@
 import { SyntaxKind, type Expression, type Node, type ObjectBindingPattern, type ShorthandPropertyAssignment } from "typescript/ast";
 import {
-  isAccessExpression, isArrayLiteralExpression, isBigIntLiteral, isBinaryExpression, isBindingElement,
+  isAccessExpression, isAccessorDeclaration, isArrayLiteralExpression, isBigIntLiteral, isBinaryExpression, isBindingElement,
+  isComputedPropertyName,
   isEnumMember, isExportAssignment, isExpressionWithTypeArguments, isHeritageClause, isIdentifier, isMethodDeclaration,
   isObjectBindingPattern, isObjectLiteralExpression, isParameterDeclaration, isPrivateIdentifier, isPropertyAssignment, isPropertyDeclaration,
   isShorthandPropertyAssignment, isSpreadElement, isTypeNode, isVariableDeclaration,
@@ -26,7 +27,7 @@ function destructuredPropertyName(property: Node | undefined) {
 }
 
 function isValueMember(node: Node) {
-  return isMethodDeclaration(node) || isPropertyDeclaration(node) || isParameterDeclaration(node)
+  return isMethodDeclaration(node) || isAccessorDeclaration(node) || isPropertyDeclaration(node) || isParameterDeclaration(node)
     || isPropertyAssignment(node) || isShorthandPropertyAssignment(node) || isEnumMember(node);
 }
 
@@ -98,7 +99,9 @@ export function collectValueReferences(
       if (isBindingElement(node) && node.parent) {
         const pattern = isObjectBindingPattern(node.parent) ? node.parent : undefined;
         const member = pattern && !node.dotDotDotToken ? destructuredPropertyName(node.propertyName ?? node.name) : undefined;
-        const bindingOwners = (member || node.initializer) && sharedBinding
+        const propertyName = node.propertyName;
+        const computedName = propertyName && isComputedPropertyName(propertyName) ? propertyName : undefined;
+        const bindingOwners = (member || node.initializer || computedName) && sharedBinding
           ? bindingElementOwners(node, sharedBinding, owners) ?? owners
           : owners;
         if (member && pattern) {
@@ -106,14 +109,11 @@ export function collectValueReferences(
             kind: "destructured", ...member, expression: node, owners: bindingOwners, pattern,
           });
         }
-        if (node.initializer && bindingOwners !== owners) {
-          // A binding default supplies only the names introduced by this element.
-          scopes.push([node.initializer, bindingOwners]);
-          const children: Node[] = [];
-          node.forEachChild(child => {
-            if (child !== node.initializer) children.push(child);
-          });
-          return children;
+        if (bindingOwners !== owners && (node.initializer || computedName)) {
+          // A key or default supplies only the names introduced by this element.
+          if (computedName) scopes.push([computedName, bindingOwners]);
+          if (node.initializer) scopes.push([node.initializer, bindingOwners]);
+          return node.name ? [node.name] : [];
         }
       } else if (isAccessExpression(node)) {
         const access = staticMemberAccess(node);

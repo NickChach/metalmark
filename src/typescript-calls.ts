@@ -1,8 +1,8 @@
-import { isEnumMember, isPropertyDeclaration, isVariableDeclaration } from "typescript/ast/is";
+import { isAccessorDeclaration, isClassDeclaration, isEnumMember, isPropertyDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { sourceLocation } from "./typescript-ast.ts";
-import { bindingDefaultOwners } from "./typescript-binding-patterns.ts";
+import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
 import { resolveTypeScriptCall } from "./typescript-call-targets.ts";
 import {
@@ -25,7 +25,8 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement, declarations);
       if (!roots.length) continue;
-      const owners = (isPropertyDeclaration(statement) || isEnumMember(statement)) && statement.parent
+      const classAccessor = isAccessorDeclaration(statement) && statement.parent && isClassDeclaration(statement.parent);
+      const owners = (isPropertyDeclaration(statement) || isEnumMember(statement) || classAccessor) && statement.parent
         ? [...callers, ...(declarations.get(statement.parent) ?? [])]
         : callers;
       const sharedDeclaration = owners.length > 1 && isVariableDeclaration(statement) ? statement : undefined;
@@ -33,7 +34,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
         const target = resolveTypeScriptCall(call, checker, index);
         if (!target) return;
         const evidence = { file, ...sourceLocation(source, call) };
-        const callOwners = sharedDeclaration ? bindingDefaultOwners(call, sharedDeclaration, owners) : owners;
+        const callOwners = sharedDeclaration ? bindingSiteOwners(call, sharedDeclaration, owners) : owners;
         for (const caller of callOwners) {
           calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
         }

@@ -1,5 +1,7 @@
-import type { CallOrNewExpression, Expression } from "typescript/ast";
-import { isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isNewExpression } from "typescript/ast/is";
+import type { CallOrNewExpression, Expression, TaggedTemplateExpression } from "typescript/ast";
+import {
+  isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isTaggedTemplateExpression,
+} from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "./typescript-bindings.ts";
@@ -15,8 +17,11 @@ function resolveNamedBinding(expression: Expression, checker: Checker) {
   }
 }
 
-export function resolveTypeScriptCall(call: CallOrNewExpression, checker: Checker, index: TypeScriptDeclarationIndex) {
-  const { target, receiver } = resolveNamedBinding(unwrapExpression(call.expression), checker) ?? {};
+export type Invocation = CallOrNewExpression | TaggedTemplateExpression;
+
+export function resolveTypeScriptCall(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex) {
+  const callee = isTaggedTemplateExpression(call) ? call.tag : call.expression;
+  const { target, receiver } = resolveNamedBinding(unwrapExpression(callee), checker) ?? {};
   if (!target?.valueDeclaration) return;
   let handle = target.valueDeclaration;
 

@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { Node, SourceFile } from "typescript/ast";
-import type { NodeHandle } from "typescript/sync";
+import type { NodeHandle, Symbol } from "typescript/sync";
 import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
 import { locatedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
 import type { TypeScriptProjectContext } from "./typescript-project.ts";
@@ -32,6 +32,7 @@ export interface TypeScriptDeclarationIndex {
   sourceFiles(): Iterable<SourceDeclarations>;
   resolveDeclaration(handle: NodeHandle): { symbol: TopLevelSymbol; enumOwner?: TopLevelSymbol } | undefined;
   resolveVariable(handle: NodeHandle): TopLevelSymbol | undefined;
+  resolveProperty(binding: Symbol | undefined): TopLevelSymbol | undefined;
 }
 
 function indexSourceDeclarations(source: SourceFile, path: string, directory: string): IndexedSourceFile {
@@ -86,7 +87,7 @@ export function indexTypeScriptDeclarations(
     for (const symbol of indexed.symbols) symbols.push(symbol);
   }
 
-  return {
+  const index: TypeScriptDeclarationIndex = {
     symbols,
     *sourceFiles() {
       for (const { source, file, declarations, symbolDeclarations } of files.values()) {
@@ -112,5 +113,11 @@ export function indexTypeScriptDeclarations(
       const node = handle.resolve();
       return node && bindings.get(node);
     },
+    resolveProperty(binding) {
+      const properties = binding?.declarations.map(handle => index.resolveDeclaration(handle)?.symbol);
+      const property = properties?.[0];
+      if (property?.kind === "property" && properties?.every(candidate => candidate?.id === property.id)) return property;
+    },
   };
+  return index;
 }

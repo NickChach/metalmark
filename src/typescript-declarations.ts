@@ -1,4 +1,5 @@
 import {
+  isAccessorDeclaration,
   SyntaxKind, type DefaultKeyword, type EnumMember, type Identifier, type PropertyName,
   type Node, type SourceFile,
 } from "typescript/ast";
@@ -121,7 +122,7 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iter
             }
           }
         }
-        if (!isMethodDeclaration(member) && !isPropertyDeclaration(member)) continue;
+        if (!isMethodDeclaration(member) && !isPropertyDeclaration(member) && !isAccessorDeclaration(member)) continue;
         const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
         const name = memberName(owner, separator, member.name);
         if (name === undefined) continue;
@@ -142,7 +143,7 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iter
       const initializer = unwrapExpression(node.initializer);
       if (!isObjectLiteralExpression(initializer)) continue;
       for (const member of initializer.properties) {
-        if (!isPropertyAssignment(member) && !isShorthandPropertyAssignment(member)) continue;
+        if (!isPropertyAssignment(member) && !isShorthandPropertyAssignment(member) && !isAccessorDeclaration(member)) continue;
         const name = memberName(node.name.text, ".", member.name);
         if (name !== undefined) yield describe("property", name, member, member.name);
       }

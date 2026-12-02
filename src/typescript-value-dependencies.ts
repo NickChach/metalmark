@@ -1,10 +1,10 @@
-import { isAccessExpression } from "typescript/ast/is";
+import { isAccessExpression, isEnumDeclaration } from "typescript/ast/is";
 import { type Checker, IndexKind, type Symbol, SymbolFlags, type Type } from "typescript/sync";
 import type { DependencyRelationship } from "./dependency-graph.ts";
 import { fileNode, type FileNode } from "./source-identity.ts";
 import { outerExpression, sourceLocation } from "./typescript-ast.ts";
 import { findLiteralMemberBinding, isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import type { SourceDeclarations, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 import { accessKinds, isFunctionValue, type AccessKind } from "./typescript-value-access.ts";
 import { collectValueReferences, type ValueReference } from "./typescript-value-references.ts";
 
@@ -81,11 +81,10 @@ function resolveValueRelationship(
       const symbol = index.resolveDeclaration(handle)?.symbol;
       if (symbol?.kind === "class") targetIds.add(symbol.id);
     }
-  } else if ((receiver || destructured) && (target.flags & SymbolFlags.Property)) {
+  } else if ((receiver || destructured) && (target.flags & SymbolFlags.PropertyOrAccessor)) {
     kinds = destructured ? ["READS"] : accessKinds(expression);
-    const properties = target.declarations.map(handle => index.resolveDeclaration(handle)?.symbol);
-    const property = properties[0];
-    if (property?.kind !== "property" || properties.some(candidate => candidate?.id !== property.id)) return;
+    const property = index.resolveProperty(target);
+    if (!property) return;
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {
     if (receiver && !isNamespaceReference(receiver, checker)) return;
@@ -103,10 +102,31 @@ function resolveValueRelationship(
   return { kinds, targetIds, location };
 }
 
+function addImplicitEnumReads(
+  { source, file, declarations }: SourceDeclarations,
+  checker: Checker,
+  relationships: DependencyRelationship[],
+): void {
+  for (const [node] of declarations) {
+    if (!isEnumDeclaration(node)) continue;
+    for (let position = 1; position < node.members.length; position++) {
+      const member = node.members[position];
+      if (member.initializer) continue;
+      const from = declarations.get(member)?.[0];
+      const to = declarations.get(node.members[position - 1])?.[0];
+      if (!from || !to || typeof checker.getConstantValue(member) !== "number") continue;
+      relationships.push({
+        from: from.id, kind: "READS", to: to.id, evidence: { file, ...sourceLocation(source, member.name) },
+      });
+    }
+  }
+}
+
 export function collectTypeScriptValueRelationships(checker: Checker, index: TypeScriptDeclarationIndex) {
   const nodes: FileNode[] = [];
   const relationships: DependencyRelationship[] = [];
   for (const indexedSource of index.sourceFiles()) {
+    addImplicitEnumReads(indexedSource, checker, relationships);
     const { source, file } = indexedSource;
     const ownerFile = fileNode(file);
     const references = collectValueReferences(indexedSource, ownerFile);

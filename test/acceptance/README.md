@@ -15,6 +15,9 @@ The matrix repeats representative cases in four files using named imports, renam
 
 The built CLI checks also cover constructor parameter properties, signed numeric method names, enum and object property initializer dependencies, JSX binding defaults, and calls in computed class member names and parameter decorators.
 
+The matrix checks function values in JSX props, calls in immediately invoked functions and accessors, tagged templates,
+indexed access types, implicit enum dependency chains, and isolation between computed destructuring keys and sibling bindings.
+
 ## Findings at 70a7420
 
 All 67 existing tests passed at that revision. The built CLI passed 228 of 244 acceptance checks. The 16 failures came from three issues.

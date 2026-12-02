@@ -144,6 +144,41 @@ export function buildPhaseIFixture() {
       const decorator = row(id("class", "Decorated"), "CALLS", id("function", "decorate"),
         'class Decorated { run(@§decorate() x: number) { return x; } }');
       probes.push({ ...decorator, from: id("method", "Decorated%23run"), present: false });
+
+      lines.push("function Button(props: { onClick: () => number }) { return null; }");
+      row(id("function", "Toolbar"), "REFERENCES", price,
+        'function Toolbar() { return <Button onClick={§' + fn + '} />; }');
+      row(id("variable", "ready"), "CALLS", price, 'const ready = (() => §' + fn + '())();');
+
+      const first = id("enum-member", "Stage.First");
+      const next = id("enum-member", "Stage.Next");
+      const last = id("enum-member", "Stage.Last");
+      const autoIncrement = row(next, "READS", first, "enum Stage { First = 4, §Next, Last, Reset = 9, AfterReset }");
+      const enumLine = lines[autoIncrement.line - 1];
+      probes.push(
+        { ...autoIncrement, from: last, to: next, column: enumLine.indexOf("Last") + 1 },
+        { ...autoIncrement, from: id("enum-member", "Stage.Reset"), to: last, present: false },
+        { ...autoIncrement, from: id("enum-member", "Stage.AfterReset"), to: id("enum-member", "Stage.Reset"),
+          column: enumLine.indexOf("AfterReset") + 1 },
+      );
+      row(id("function", "stage"), "READS", last, "function stage() { return Stage.§Last; }");
+
+      lines.push('declare const choices: { one: number; two: number };',
+        'function pickKey(): "one" { return "one"; }');
+      const computedBinding = row(id("variable", "picked"), "CALLS", id("function", "pickKey"),
+        "const { [§pickKey()]: picked, two } = choices;");
+      probes.push({ ...computedBinding, from: id("variable", "two"), present: false });
+      lines.push("function getTwo() { return two; }");
+
+      const total = id("property", "Accessor%23total");
+      const getter = row(total, "CALLS", price, 'class Accessor { get total() { return §' + fn + '(); } set total(n: number) {} }');
+      probes.push({ ...getter, from: id("class", "Accessor") });
+      row(id("function", "readAccessor"), "READS", total, "function readAccessor(x: Accessor) { return x.§total; }");
+      row(id("function", "writeAccessor"), "WRITES", total, "function writeAccessor(x: Accessor) { x.§total = 1; }");
+
+      lines.push("function format(parts: TemplateStringsArray) { return parts[0]; }");
+      row(id("variable", "label"), "CALLS", id("function", "format"), 'const label = §format`total`;');
+      row(id("type-alias", "CountType"), "TYPE_DEPENDS_ON", count, 'type CountType = ' + type + '[§"count"];');
     }
 
     files[file] = lines.join("\n");

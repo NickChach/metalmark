@@ -47,9 +47,10 @@ source files as `inspect`. Anonymous default function and class declarations use
 location pointing to the `default` keyword. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
 top-level classes have their own entries. For example, `Service#run` is an instance method and `Service.run` is static.
 Method names can be identifiers, private names, or string or numeric literals, including computed names such as `[-1]`.
-Property nodes cover named class fields, constructor parameter properties such as `constructor(public count: number)`,
-interface properties, properties of named object type aliases, and
-properties declared in an object literal assigned to a top-level variable. Instance and type properties
+Property nodes cover named class fields and accessors, constructor parameter properties such as
+`constructor(public count: number)`, interface properties, properties of named object type aliases, and
+properties declared in an object literal assigned to a top-level variable. A getter and setter for the same key
+share a property node. Instance and type properties
 use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
 `state.total`. Public member keys beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`.
 Each variable binding
@@ -75,7 +76,7 @@ whether it uses `?`, a rest parameter, or a default value. A `null` type indicat
 npm run dev -- calls --project ./tsconfig.json
 ```
 
-The JSON report has one entry per caller and resolved call or construction site. Each entry contains `callerId` and
+The JSON report has one entry per caller and resolved call, construction, or tagged template site. Each entry contains `callerId` and
 `calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the
 expression starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and
 re-exports to their original declarations.
@@ -88,14 +89,16 @@ for function overloads declared across files.
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls
 in constructor bodies and defaults, static blocks, class member keys, decorators, and superclass expressions to the class.
 Calls in field initializers and constructor parameter property defaults belong to the class and the indexed field.
+Calls in accessor bodies belong to the indexed property and also to the class for class accessors.
 Calls in enum member initializers belong to both the member and the enum. The resolver also visits top-level variable
 initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
 Calls in an indexed object-literal property's initializer belong to the property and its variable.
-A call in a shared destructuring initializer belongs to each binding. A call in a binding default belongs to the
-bindings that default supplies. The resolver visits computed object method names and nested class superclass
+A call in a shared destructuring initializer belongs to each binding. Calls in a binding's computed key or default
+belong to the bindings it supplies. The resolver visits computed object method names and nested class superclass
 expressions evaluated in those scopes. Calls inside inline arrow functions and function
 expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe
-static call sites inside callback bodies. Stored callbacks, nested function declarations, and nested class bodies
+static call sites inside callback bodies. The resolver also visits immediately invoked function expressions and arrows.
+Stored callbacks, nested function declarations, and nested class bodies
 remain outside the call analysis.
 
 Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through
@@ -122,7 +125,7 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value.
   This includes initializers, parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`,
-  assignments, arguments, returns, object properties, and destructuring statically named exports from a module namespace.
+  assignments, arguments, returns, object properties, JSX props, and destructuring statically named exports from a module namespace.
   A default in a top-level destructuring declaration belongs to the bindings it supplies.
   Imported names resolve to their declarations. At file scope,
   standalone expressions can produce a reference from the file node.
@@ -144,6 +147,8 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   property declaration share one graph node. A property target requires a static key and an unambiguous
   declaration in the selected project.
   Reading an enum member by a static key records `READS` edges to the member and its enum.
+  An implicit numeric enum member has a `READS` edge to the preceding member in its declaration, with evidence at
+  the implicit member's name.
   Accessing a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
   A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
@@ -153,15 +158,16 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   properties, and unannotated returns from indexed functions, class methods, and variables initialized with inline functions.
   The analyzer follows union and intersection members, type arguments, properties of anonymous object types, and
   parameter and return types in anonymous call and construct signatures.
-  Evidence for inferred relationships points to the declaration name.
+  Evidence for inferred relationships points to the declaration name. Indexed access types such as
+  `Options["retries"]` also link to the indexed property when a string or numeric key resolves to one declaration.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
   `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
-- `TESTS` links a test file to local functions, callable variables, and methods directly called in inline
+- `TESTS` links a test file to local functions, callable variables, and methods called directly or as template tags in inline
   Vitest `test` or `it` callbacks, and to classes directly constructed there. Metalmark recognizes named and namespace imports from `vitest`, inline `describe`
   suites, and `.only`. Evidence points to each call site. Include the test files in the selected project, for example
   by passing a test-specific tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are
-  outside this analysis. Calls inside nested functions are outside the test callback's direct scope. The edges
+  outside this analysis. The direct scope includes immediately invoked function expressions and arrows. The edges
   record static calls and can guide test selection without runtime coverage data.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also

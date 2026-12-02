@@ -2,6 +2,7 @@ import { SyntaxKind, type Node } from "typescript/ast";
 import {
   isAccessExpression, isArrayLiteralExpression, isArrowFunction, isAssignmentOperator, isBinaryExpression, isBindingElement,
   isCallExpression, isConditionalExpression, isDeleteExpression, isExportAssignment, isForInStatement, isForOfStatement,
+  isJsxAttribute, isJsxExpression,
   isNewExpression, isObjectLiteralExpression, isParameterDeclaration, isPostfixUnaryExpression, isPrefixUnaryExpression,
   isPropertyAssignment, isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment,
   isSpreadElement, isVariableDeclaration,
@@ -44,6 +45,7 @@ export function isFunctionValue(expression: Node): boolean {
   if (isShorthandPropertyAssignment(value)) return accessKinds(value)[0] === "READS";
   if (isShorthandPropertyAssignment(parent)) return parent.objectAssignmentInitializer === value;
   if (isCallExpression(parent) || isNewExpression(parent)) return parent.expression !== value;
+  if (isJsxExpression(parent)) return !!parent.parent && isJsxAttribute(parent.parent);
   if (isVariableDeclaration(parent) || isParameterDeclaration(parent) || isBindingElement(parent)
     || isPropertyAssignment(parent) || isPropertyDeclaration(parent)) {
     return parent.initializer === value;

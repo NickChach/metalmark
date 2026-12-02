@@ -35,16 +35,16 @@ export function bindingElementOwners<Owner extends { name: string }>(
   return owners.filter(owner => names.has(owner.name));
 }
 
-export function bindingDefaultOwners<Owner extends { name: string }>(
+export function bindingSiteOwners<Owner extends { name: string }>(
   site: Node,
   declaration: VariableDeclaration,
   owners: readonly Owner[],
 ): readonly Owner[] {
   for (let child = site; child !== declaration && child.parent; child = child.parent) {
     const element = child.parent;
-    if (isBindingElement(element) && element.initializer === child) {
-      const defaultOwners = bindingElementOwners(element, declaration.name, owners);
-      if (defaultOwners) return defaultOwners;
+    if (isBindingElement(element) && (element.initializer === child || element.propertyName === child)) {
+      const elementOwners = bindingElementOwners(element, declaration.name, owners);
+      if (elementOwners) return elementOwners;
     }
   }
   return owners;

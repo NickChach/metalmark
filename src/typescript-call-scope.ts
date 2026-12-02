@@ -1,11 +1,13 @@
-import { SyntaxKind, type CallOrNewExpression, type ClassLikeDeclaration, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
+import { SyntaxKind, type ClassLikeDeclaration, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
 import {
-  isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
+  isAccessorDeclaration, isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
   isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExpressionWithTypeArguments,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isMethodDeclaration, isNewExpression,
-  isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isTypeNode, isVariableDeclaration,
+  isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isTaggedTemplateExpression, isTypeNode,
+  isVariableDeclaration,
 } from "typescript/ast/is";
 import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import type { Invocation } from "./typescript-call-targets.ts";
 
 function classHeaderExpressions(declaration: ClassLikeDeclaration): Node[] {
   const expressions: Node[] = declaration.modifiers?.filter(isDecorator) ?? [];
@@ -28,7 +30,8 @@ function parameterCallRoots(parameters: readonly ParameterDeclaration[]): Node[]
 }
 
 export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<Node, unknown>): readonly Node[] {
-  if ((isFunctionDeclaration(declaration) || isMethodDeclaration(declaration)) && declaration.body) {
+  if ((isFunctionDeclaration(declaration) || isMethodDeclaration(declaration) || isAccessorDeclaration(declaration))
+    && declaration.body) {
     return [...parameterCallRoots(declaration.parameters), declaration.body];
   }
   if (isClassDeclaration(declaration)) {
@@ -66,21 +69,24 @@ export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<No
   return [];
 }
 
-function isInlineCallback(node: Expression): boolean {
-  const argument = outerExpression(node);
-  const parent = argument.parent;
-  return !!parent && (isCallExpression(parent) || isNewExpression(parent))
-    && (parent.arguments?.some(candidate => candidate === argument) ?? false);
+function runsInline(node: Expression, includeInlineCallbacks: boolean): boolean {
+  const expression = outerExpression(node);
+  const parent = expression.parent;
+  if (!parent) return false;
+  if (isTaggedTemplateExpression(parent)) return parent.tag === expression;
+  if (!isCallExpression(parent) && !isNewExpression(parent)) return false;
+  return parent.expression === expression
+    || (includeInlineCallbacks && (parent.arguments?.some(argument => argument === expression) ?? false));
 }
 
 export function walkCallsInExecutionScope(
   roots: readonly Node[],
-  visit: (call: CallOrNewExpression) => void,
+  visit: (call: Invocation) => void,
   { includeInlineCallbacks = false } = {},
 ): void {
   walkTypeScriptNodes(roots, node => {
     if (isFunctionLikeDeclaration(node)) {
-      if (includeInlineCallbacks && (isArrowFunction(node) || isFunctionExpression(node)) && isInlineCallback(node)) {
+      if ((isArrowFunction(node) || isFunctionExpression(node)) && runsInline(node, includeInlineCallbacks)) {
         return [...node.parameters, node.body];
       }
       const name = "name" in node ? node.name : undefined;
@@ -89,6 +95,6 @@ export function walkCallsInExecutionScope(
     if (isClassLikeDeclaration(node)) return classHeaderExpressions(node);
     if (isExpressionWithTypeArguments(node)) return [node.expression];
     if (isTypeNode(node)) return [];
-    if (isCallExpression(node) || isNewExpression(node)) visit(node);
+    if (isCallExpression(node) || isNewExpression(node) || isTaggedTemplateExpression(node)) visit(node);
   });
 }

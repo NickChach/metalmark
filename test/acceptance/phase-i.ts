@@ -124,6 +124,15 @@ for (const { id, via } of transitive) {
     [via, "CALLS", price],
   ]), "transitive impact on " + id);
 }
+const enumImpact = impact("enum-member:named.tsx#Stage.First");
+check(enumImpact.some(({ id, distance }) => id === "function:named.tsx#stage" && distance === 3),
+  "implicit enum values carry impact through to a consumer");
+check(!enumImpact.some(({ id }) => id === "enum-member:named.tsx#Stage.AfterReset"),
+  "an explicit enum value breaks the implicit dependency chain");
+check(!impact("function:named.tsx#pickKey").some(({ id }) => id === "function:named.tsx#getTwo"),
+  "computed binding does not affect a sibling's consumer");
+check(impact(price).some(({ id, distance }) => id === "function:named.tsx#readAccessor" && distance === 2),
+  "getter calls carry impact through to a property reader");
 writeFileSync(join(fixture.path, "model.ts"), "\n" + files["model.ts"]);
 const shifted = clean<typeof symbols>("symbols");
 check(shifted.symbols.length === symbols.symbols.length && symbols.symbols.every(s => shifted.symbols.some(n =>
