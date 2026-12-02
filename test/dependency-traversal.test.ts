@@ -150,19 +150,21 @@ test("filters edge kinds and omits paths in compact combined and per-target repo
     { from: "entry", kind: "READS", to: "tax", evidence: { file: "store.ts", line: 20, column: 3 } },
   ]);
   const options = { includePaths: false, edgeKinds: new Set<DependencyRelationship["kind"]>(["CALLS"]) };
-  const compact = findDependents(mixedGraph, ["tax", "price"], 1, options);
-  expect(compact).toEqual({
+  const priceDependents = [
+    { id: "checkout", distance: 1, targetId: "price" },
+    { id: "invoice", distance: 1, targetId: "price" },
+  ];
+  expect(findDependents(mixedGraph, ["tax", "price"], 1, options)).toEqual({
     targetIds: ["price", "tax"],
     dependents: [
-      { id: "checkout", distance: 1, targetId: "price" },
-      { id: "invoice", distance: 1, targetId: "price" },
+      ...priceDependents,
       { id: "receipt", distance: 1, targetId: "tax" },
     ],
   });
   expect(findDependentsByTarget(mixedGraph, ["tax", "price"], 1, options)).toEqual({
     targetIds: ["price", "tax"],
     byTarget: [
-      { targetId: "price", dependents: compact.dependents.slice(0, 2) },
+      { targetId: "price", dependents: priceDependents },
       { targetId: "tax", dependents: [
         { id: "invoice", distance: 1, targetId: "tax" },
         { id: "receipt", distance: 1, targetId: "tax" },

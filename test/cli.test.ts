@@ -1,29 +1,21 @@
-import { spawnSync } from "node:child_process";
-import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
-import { open } from "node:fs/promises";
+import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import { runCli } from "./fixtures/run-cli.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
-async function runProjectCommand(directory: string, command: string, args: string[] = [], status = 0) {
-  const cliPath = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
-  const outputPath = join(directory, "cli-output.json");
-  await using outputFile = await open(outputPath, "w");
-  const result = spawnSync(process.execPath, [cliPath, command, "--project", "tsconfig.json", ...args], {
-    cwd: directory,
-    stdio: ["ignore", outputFile.fd, outputFile.fd],
-    timeout: 10_000,
-  });
+const cliPath = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
 
-  const output = readFileSync(outputPath, "utf8");
-  expect(result.error).toBeUndefined();
-  expect(result.status, output).toBe(status);
-  return JSON.parse(output);
+function runProjectCommand(directory: string, command: string, args: string[] = [], status = 0) {
+  const result = runCli(cliPath, directory, [command, "--project", "tsconfig.json", ...args], 10_000);
+  expect(result.status, result.stderr || result.stdout).toBe(status);
+  expect(result.stderr).toBe("");
+  return JSON.parse(result.stdout);
 }
 
-test("impact --per-target prints a JSON report for each requested symbol", async () => {
+test("impact --per-target prints a JSON report for each requested symbol", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-"));
   const configPath = join(fixture.path, "tsconfig.json");
   writeFileSync(configPath, '{ "files": ["store.ts"] }');
@@ -38,7 +30,7 @@ test("impact --per-target prints a JSON report for each requested symbol", async
   const tax = "function:store.ts#tax";
   const checkout = "function:store.ts#checkout";
   const invoice = "function:store.ts#invoice";
-  const report = await runProjectCommand(fixture.path, "impact", [
+  const report = runProjectCommand(fixture.path, "impact", [
     "--symbol", tax, "--symbol", price, "--per-target", "--no-paths",
   ]);
 
@@ -55,7 +47,7 @@ test("impact --per-target prints a JSON report for each requested symbol", async
   });
 });
 
-test("impact filters edge kinds and stops at the requested depth", async () => {
+test("impact filters edge kinds and stops at the requested depth", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-impact-filters-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"files":["store.ts"]}',
@@ -69,7 +61,7 @@ test("impact filters edge kinds and stops at the requested depth", async () => {
 
   const price = "function:store.ts#price";
   const checkout = "function:store.ts#checkout";
-  const report = await runProjectCommand(fixture.path, "impact", [
+  const report = runProjectCommand(fixture.path, "impact", [
     "--symbol", price, "--edge-kind", "CALLS", "--max-depth", "1",
   ]);
   expect(report).toEqual({
@@ -86,7 +78,7 @@ test("impact filters edge kinds and stops at the requested depth", async () => {
   });
 });
 
-test("impact follows constructor, class field, and anonymous default function calls", async () => {
+test("impact follows constructor, class field, and anonymous default function calls", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-calls-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"files":["app.ts"]}',
@@ -107,7 +99,7 @@ test("impact follows constructor, class field, and anonymous default function ca
 
   const helper = "function:service.ts#helper";
   const service = "class:service.ts#Service";
-  const report = await runProjectCommand(fixture.path, "impact", [
+  const report = runProjectCommand(fixture.path, "impact", [
     "--symbol", helper, "--symbol", service, "--edge-kind", "CALLS", "--per-target",
   ]);
   expect(report.byTarget).toMatchObject([
@@ -136,7 +128,7 @@ test("impact follows constructor, class field, and anonymous default function ca
   ]);
 });
 
-test("impact reports reads of enum members through an imported alias", async () => {
+test("impact reports reads of enum members through an imported alias", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-enum-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"files":["app.ts"]}',
@@ -147,7 +139,7 @@ test("impact reports reads of enum members through an imported alias", async () 
     ].join("\n"),
   });
   const target = "enum-member:state.ts#Status.Ready";
-  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", target, "--edge-kind", "READS"]);
+  const report = runProjectCommand(fixture.path, "impact", ["--symbol", target, "--edge-kind", "READS"]);
   expect(report.dependents).toEqual([{
     id: "function:app.ts#active", targetId: target, distance: 1,
     path: [{
@@ -157,7 +149,7 @@ test("impact reports reads of enum members through an imported alias", async () 
   }]);
 });
 
-test("impact traces destructured functions, static class receivers, and enum initializers", async () => {
+test("impact traces destructured functions, static class receivers, and enum initializers", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-value-paths-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
@@ -189,7 +181,7 @@ test("impact traces destructured functions, static class receivers, and enum ini
   const quote = "variable:app.ts#quote";
   const status = "enum:state.ts#Status";
   const ready = "enum-member:state.ts#Status.Ready";
-  const report = await runProjectCommand(fixture.path, "impact", [
+  const report = runProjectCommand(fixture.path, "impact", [
     "--per-target", ...[price, code, pricing, base].flatMap(id => ["--symbol", id]),
   ]);
   expect(report.diagnostics).toBeUndefined();
@@ -219,7 +211,7 @@ test("impact traces destructured functions, static class receivers, and enum ini
   ]);
 });
 
-test("impact follows function values in fallbacks and destructuring defaults", async () => {
+test("impact follows function values in fallbacks and destructuring defaults", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-function-defaults-"));
   const source = [
     'import { price, price as renamed } from "./pricing";',
@@ -265,7 +257,7 @@ test("impact follows function values in fallbacks and destructuring defaults", a
   });
 
   const price = "function:pricing.ts#price";
-  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", price]);
+  const report = runProjectCommand(fixture.path, "impact", ["--symbol", price]);
   expect(report.diagnostics).toBeUndefined();
   expect(report.dependents).toHaveLength(expectedReferences.length + 1);
   expect(report.dependents).toEqual(expect.arrayContaining([
@@ -288,31 +280,31 @@ test.each([
     target: "interface:app.ts#Payload",
     through: "class:app.ts#Service",
     consumer: "function:app.ts#invoke",
-    kinds: ["READS", "TYPE_DEPENDS_ON"],
-    lines: [4, 3],
+    firstHop: { kind: "READS", line: 4 },
+    secondHop: { kind: "TYPE_DEPENDS_ON", line: 3 },
   },
   {
     target: "variable:model.ts#defaultRate",
     through: "class:app.ts#Tax",
     consumer: "function:app.ts#charge",
-    kinds: ["READS", "READS"],
-    lines: [6, 5],
+    firstHop: { kind: "READS", line: 6 },
+    secondHop: { kind: "READS", line: 5 },
   },
   {
     target: "function:model.ts#price",
     through: "type-alias:app.ts#PriceInput",
     consumer: "function:app.ts#usePriceInput",
-    kinds: ["TYPE_DEPENDS_ON", "TYPE_DEPENDS_ON"],
-    lines: [8, 7],
+    firstHop: { kind: "TYPE_DEPENDS_ON", line: 8 },
+    secondHop: { kind: "TYPE_DEPENDS_ON", line: 7 },
   },
   {
     target: "function:model.ts#price",
     through: "type-alias:app.ts#InlinePriceInput",
     consumer: "function:app.ts#useInlinePriceInput",
-    kinds: ["TYPE_DEPENDS_ON", "TYPE_DEPENDS_ON"],
-    lines: [10, 9],
+    firstHop: { kind: "TYPE_DEPENDS_ON", line: 10 },
+    secondHop: { kind: "TYPE_DEPENDS_ON", line: 9 },
   },
-])("impact traces $target to $consumer", async ({ target, through, consumer, kinds, lines }) => {
+])("impact traces $target to $consumer", ({ target, through, consumer, firstHop, secondHop }) => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-transitive-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
@@ -334,20 +326,20 @@ test.each([
     ].join("\n"),
   });
 
-  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", target]);
+  const report = runProjectCommand(fixture.path, "impact", ["--symbol", target]);
   expect(report.diagnostics).toBeUndefined();
   expect(report.dependents.find(({ id }: { id: string }) => id === consumer)).toMatchObject({
     id: consumer,
     targetId: target,
     distance: 2,
     path: [
-      { from: consumer, to: through, kind: kinds[0], evidence: [{ file: "app.ts", line: lines[0] }] },
-      { from: through, to: target, kind: kinds[1], evidence: [{ file: "app.ts", line: lines[1] }] },
+      { from: consumer, to: through, kind: firstHop.kind, evidence: [{ file: "app.ts", line: firstHop.line }] },
+      { from: through, to: target, kind: secondHop.kind, evidence: [{ file: "app.ts", line: secondHop.line }] },
     ],
   });
 });
 
-test("impact traces qualified type queries, parameter defaults, and destructuring assignments", async () => {
+test("impact traces qualified type queries, parameter defaults, and destructuring assignments", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-dependency-targets-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
@@ -383,7 +375,7 @@ test("impact traces qualified type queries, parameter defaults, and destructurin
   const valueToken = "variable:app.ts#Token";
   const amount = "variable:app.ts#amount";
   const targets = [retries, price, cartAmount, typeToken, valueToken, amount];
-  const report = await runProjectCommand(fixture.path, "impact", [
+  const report = runProjectCommand(fixture.path, "impact", [
     "--per-target", ...targets.flatMap(id => ["--symbol", id]),
   ]);
   const dependents = (target: string) => report.byTarget.find(
@@ -433,7 +425,7 @@ test("impact traces qualified type queries, parameter defaults, and destructurin
   expect(dependents(amount)[1].path[0].parallelEdges).toMatchObject([edge(total, "WRITES", amount, 13)]);
 });
 
-test("impact includes syntax and unresolved import errors in a partial report", async () => {
+test("impact includes syntax and unresolved import errors in a partial report", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-diagnostics-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"files":["app.ts"]}',
@@ -444,7 +436,7 @@ test("impact includes syntax and unresolved import errors in a partial report", 
     ].join("\n"),
   });
   const target = "function:app.ts#run";
-  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", target]);
+  const report = runProjectCommand(fixture.path, "impact", ["--symbol", target]);
   expect(report).toMatchObject({ targetIds: [target], dependents: [] });
   expect(report.diagnostics).toEqual(expect.arrayContaining([
     expect.objectContaining({ code: "TS1109", severity: "error", file: "app.ts", line: 3, column: 23 }),
@@ -452,20 +444,20 @@ test("impact includes syntax and unresolved import errors in a partial report", 
   ]));
 });
 
-test("solution config reports why the graph is empty and why impact cannot resolve a target", async () => {
+test("solution config reports why the graph is empty and why impact cannot resolve a target", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-solution-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": '{"files":[],"references":[{"path":"./app"}]}',
     "app/tsconfig.json": '{"files":["app.ts"],"compilerOptions":{"composite":true}}',
     "app/app.ts": "export function run() {}",
   });
-  const graph = await runProjectCommand(fixture.path, "graph");
+  const graph = runProjectCommand(fixture.path, "graph");
   expect(graph).toMatchObject({
     nodes: [], edges: [],
     diagnostics: [{ code: "SOLUTION_CONFIG", severity: "warning", projectReferences: ["app"] }],
   });
 
   const symbolId = "function:app.ts#run";
-  const report = await runProjectCommand(fixture.path, "impact", ["--symbol", symbolId], 1);
+  const report = runProjectCommand(fixture.path, "impact", ["--symbol", symbolId], 1);
   expect(report).toMatchObject({ diagnostics: graph.diagnostics, error: { code: "UNKNOWN_SYMBOL_ID", symbolId } });
 });

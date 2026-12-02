@@ -1,51 +1,52 @@
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { findDependents } from "../src/dependency-traversal.ts";
 import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("resolves TSX component bindings and traces render paths with one location per tag", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-render-"));
   const configPath = join(fixture.path, "tsconfig.json");
-  writeFileSync(configPath, JSON.stringify({
-    compilerOptions: { jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] },
-    files: ["page.tsx"],
-  }));
-  writeFileSync(join(fixture.path, "components.tsx"), [
-    "export default function Hero() { return <main />; }",
-    "export const Card = () => <article />;",
-    "export const { Label } = { Label: () => <span /> };",
-    "export function badge() { return <span />; }",
-    "export function div() { return <main />; }",
-  ].join("\n"));
-  writeFileSync(join(fixture.path, "barrel.ts"), 'export { default as Banner, div } from "./components";');
-  const external = join(fixture.path, "node_modules", "external");
-  mkdirSync(external, { recursive: true });
-  writeFileSync(join(external, "index.d.ts"), "export function Remote(): any;");
-  writeFileSync(join(fixture.path, "page.tsx"), [
-    'import PrimaryHero from "./components";',
-    'import { Banner as Promo, div } from "./barrel";',
-    'import * as UI from "./components";',
-    'import { Remote } from "external";',
-    "class Shell {",
-    "  render() {",
-    "    return <PrimaryHero>",
-    "      <Promo />",
-    "    </PrimaryHero>;",
-    "  }",
-    "}",
-    "export const Page = () => <Shell />;",
-    "function Catalog() {",
-    "  const dynamic: typeof UI = { ...UI };",
-    "  return <>",
-    "    <UI.Card><UI.Label /></UI.Card>",
-    "    <UI.badge />",
-    "    <div /><custom-widget /><svg:path /><Missing /><Remote /><dynamic.Card />",
-    "  </>;",
-    "}",
-    "function Shadow(PrimaryHero: () => unknown) { return <PrimaryHero />; }",
-  ].join("\n"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] },
+      files: ["page.tsx"],
+    }),
+    "components.tsx": [
+      "export default function Hero() { return <main />; }",
+      "export const Card = () => <article />;",
+      "export const { Label } = { Label: () => <span /> };",
+      "export function badge() { return <span />; }",
+      "export function div() { return <main />; }",
+    ].join("\n"),
+    "barrel.ts": 'export { default as Banner, div } from "./components";',
+    "node_modules/external/index.d.ts": "export function Remote(): any;",
+    "page.tsx": [
+      'import PrimaryHero from "./components";',
+      'import { Banner as Promo, div } from "./barrel";',
+      'import * as UI from "./components";',
+      'import { Remote } from "external";',
+      "class Shell {",
+      "  render() {",
+      "    return <PrimaryHero>",
+      "      <Promo />",
+      "    </PrimaryHero>;",
+      "  }",
+      "}",
+      "export const Page = () => <Shell />;",
+      "function Catalog() {",
+      "  const dynamic: typeof UI = { ...UI };",
+      "  return <>",
+      "    <UI.Card><UI.Label /></UI.Card>",
+      "    <UI.badge />",
+      "    <div /><custom-widget /><svg:path /><Missing /><Remote /><dynamic.Card />",
+      "  </>;",
+      "}",
+      "function Shadow(PrimaryHero: () => unknown) { return <PrimaryHero />; }",
+    ].join("\n"),
+  });
 
   const graph = buildTypeScriptGraph(configPath);
   const hero = "function:components.tsx#Hero";
@@ -76,14 +77,16 @@ test("resolves TSX component bindings and traces render paths with one location 
 test("finds render dependencies in JavaScript projects with JSX enabled", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-jsx-"));
   const configPath = join(fixture.path, "jsconfig.json");
-  writeFileSync(configPath, JSON.stringify({
-    compilerOptions: { allowJs: true, jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] },
-    files: ["page.jsx"],
-  }));
-  writeFileSync(join(fixture.path, "page.jsx"), [
-    "function Hero() { return <main />; }",
-    "export function Page() { return [1].map(() => <Hero />); }",
-  ].join("\n"));
+  writeFixtureFiles(fixture.path, {
+    "jsconfig.json": JSON.stringify({
+      compilerOptions: { allowJs: true, jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] },
+      files: ["page.jsx"],
+    }),
+    "page.jsx": [
+      "function Hero() { return <main />; }",
+      "export function Page() { return [1].map(() => <Hero />); }",
+    ].join("\n"),
+  });
 
   const graph = buildTypeScriptGraph(configPath);
   expect(graph.edges).toEqual([{
