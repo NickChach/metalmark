@@ -4,8 +4,9 @@ import { join } from "node:path";
 import { createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
 import { findDependents } from "../src/dependency-traversal.ts";
-import { collectTypeScriptGraph } from "../src/typescript-graph.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/typescript-graph.ts";
 import { withTypeScriptProject } from "../src/typescript-project.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("tracks package subpaths, local files, and import evidence through file-level impact", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-imports-"));
@@ -122,4 +123,39 @@ test("resolves literal dynamic imports and CommonJS loads in the project snapsho
     ["file:entry.cts", "package:@vendor/pkg", [[6, "require", "typescript"]]],
   ]);
   expect(findDependents(graph, [target]).dependents.map(({ id }) => id)).toEqual(["file:entry-js.cjs", "file:entry.cts"]);
+});
+
+test("tracks runtime and type-only import-equals declarations", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-import-equals-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { module: "nodenext" }, files: ["entry.mts"] }),
+    "entry.mts": [
+      'import config = require("./config.cjs");',
+      'import type shape = require("./shape.cjs");',
+      "import current = config.current;",
+      "export const value: shape.Shape = current;",
+    ].join("\n"),
+    "config.cts": "export const current = 1;",
+    "shape.cts": "export type Shape = number;",
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(({ kind }) => kind === "IMPORTS")).toEqual([
+    {
+      from: "file:entry.mts", to: "file:config.cts", kind: "IMPORTS",
+      evidence: [{
+        file: "entry.mts", line: 1, column: 25,
+        import: { specifier: "./config.cjs", kind: "require", resolution: "typescript" },
+      }],
+    },
+    {
+      from: "file:entry.mts", to: "file:shape.cts", kind: "IMPORTS",
+      evidence: [{
+        file: "entry.mts", line: 2, column: 29,
+        import: { specifier: "./shape.cjs", kind: "type-only", resolution: "typescript" },
+      }],
+    },
+  ]);
+  expect(findDependents(graph, ["file:config.cts"], 1).dependents.map(({ id }) => id)).toEqual(["file:entry.mts"]);
 });

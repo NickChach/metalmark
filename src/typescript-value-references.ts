@@ -8,7 +8,7 @@ import {
 import type { FileNode } from "./source-identity.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol } from "./typescript-declaration-index.ts";
-import { bindingIdentifiers } from "./typescript-declarations.ts";
+import { bindingIdentifiers, isWithinBindingPattern } from "./typescript-declarations.ts";
 
 type ValueOwners = readonly (TopLevelSymbol | FileNode)[];
 
@@ -53,15 +53,6 @@ function collectAssignmentReads(
     } else if (isBinaryExpression(pattern) && pattern.operatorToken.kind === SyntaxKind.EqualsToken) {
       pending.push({ target: pattern.left, path });
     }
-  }
-}
-
-function isWithinBindingPattern(pattern: Node, root: Node): boolean {
-  for (let current = pattern; ; ) {
-    if (current === root) return true;
-    const binding = current.parent;
-    if (!binding || !isBindingElement(binding) || binding.name !== current || !binding.parent) return false;
-    current = binding.parent;
   }
 }
 

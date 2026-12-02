@@ -3,7 +3,8 @@ import {
   SyntaxKind, type ExportDeclaration, type Identifier, type ImportDeclaration, type SourceFile, type StringLiteralLikeNode,
 } from "typescript/ast";
 import {
-  isCallExpression, isExportDeclaration, isIdentifier, isImportDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
+  isCallExpression, isExportDeclaration, isExternalModuleReference, isIdentifier, isImportDeclaration,
+  isImportEqualsDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
 import type { DependencyRelationship, ImportEvidence } from "./dependency-graph.ts";
@@ -52,6 +53,13 @@ function isCommonJsRequire(name: Identifier, source: SourceFile, checker: Checke
 function importSites(source: SourceFile, { project: { checker, program } }: TypeScriptProjectContext) {
   const sites: { specifierNode: StringLiteralLikeNode; kind: ImportEvidence["kind"] }[] = [];
   walkTypeScriptNodes(source.statements, node => {
+    if (isImportEqualsDeclaration(node)) {
+      const { moduleReference } = node;
+      if (isExternalModuleReference(moduleReference) && isStringLiteralLikeNode(moduleReference.expression)) {
+        sites.push({ specifierNode: moduleReference.expression, kind: node.isTypeOnly ? "type-only" : "require" });
+      }
+      return [];
+    }
     if (isImportDeclaration(node) || isExportDeclaration(node)) {
       const specifierNode = node.moduleSpecifier;
       if (specifierNode && isStringLiteralLikeNode(specifierNode)) sites.push({ specifierNode, kind: importKind(node) });
@@ -80,7 +88,8 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
     const importer = fileNode(file);
     for (const { specifierNode, kind } of importSites(source, context)) {
       const specifier = specifierNode.text;
-      const resolved = kind === "require"
+      const requireCall = kind === "require" && specifierNode.parent && isCallExpression(specifierNode.parent);
+      const resolved = requireCall
         ? program.getResolvedModule(source.fileName, specifier, ModuleKind.CommonJS)
           ?? context.resolveRequire(specifier, dirname(source.fileName))
         : program.getResolvedModuleFromModuleSpecifier(specifierNode);

@@ -200,6 +200,56 @@ test("visits computed method names and superclass expressions in the outer funct
   ]);
 });
 
+test("attributes class initialization calls to the top-level class", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
+  const configPath = writeCheckoutProject(fixture.path, {
+    "checkout.ts": [
+      "class Base {}",
+      "function chooseBase() { return Base; }",
+      "function initialize() {}",
+      "function stored() {}",
+      "function decorate() { return (_target: unknown) => {}; }",
+      "@decorate()",
+      "class Child extends chooseBase() {",
+      "  static {",
+      "    initialize();",
+      "    const later = () => stored();",
+      "  }",
+      "}",
+    ].join("\n"),
+  });
+
+  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  expect(diagnostics).toBeUndefined();
+  expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
+    ["class:checkout.ts#Child", "function:checkout.ts#decorate", 6],
+    ["class:checkout.ts#Child", "function:checkout.ts#chooseBase", 7],
+    ["class:checkout.ts#Child", "function:checkout.ts#initialize", 9],
+  ]);
+});
+
+test("attributes calls in nested destructuring defaults to the bindings they supply", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-calls-"));
+  const configPath = writeCheckoutProject(fixture.path, {
+    "checkout.ts": [
+      "function leaf() { return 1; }",
+      "function pair(): [number?, number?] { return []; }",
+      "function source(): { pair?: [number?, number?]; sibling: number } { return { sibling: 0 }; }",
+      "const { pair: [a = leaf(), b] = pair(), sibling } = source();",
+    ].join("\n"),
+  });
+
+  const { calls } = resolveTypeScriptCalls(configPath);
+  expect(calls.map(({ callerId, calleeId }) => [callerId, calleeId])).toEqual([
+    ["variable:checkout.ts#a", "function:checkout.ts#leaf"],
+    ["variable:checkout.ts#a", "function:checkout.ts#pair"],
+    ["variable:checkout.ts#b", "function:checkout.ts#pair"],
+    ["variable:checkout.ts#a", "function:checkout.ts#source"],
+    ["variable:checkout.ts#b", "function:checkout.ts#source"],
+    ["variable:checkout.ts#sibling", "function:checkout.ts#source"],
+  ]);
+});
+
 test("resolves calls through top-level variable bindings", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-variable-calls-"));
   const configPath = writeCheckoutProject(fixture.path, {

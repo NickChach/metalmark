@@ -1,9 +1,14 @@
 import { isObjectLiteralExpression, isTypeLiteralNode } from "typescript/ast/is";
-import type { Checker, Symbol, Type } from "typescript/sync";
+import { ObjectFlags, SignatureKind, type Checker, type Symbol, type Type } from "typescript/sync";
 import { resolveAlias } from "./typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 export type TypeQueryTargetMode = "value" | "prefix";
+
+interface InferredTypeScope {
+  visitedTypes: Set<number>;
+  activeSignatures: ReadonlySet<string | number>;
+}
 
 export function* resolveTypeTargets(
   binding: Symbol | undefined,
@@ -50,16 +55,18 @@ export function* resolveTypeTargets(
 
 export function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeScriptDeclarationIndex): Set<string> {
   const targets = new Set<string>();
-  const visited = new Set<number>();
-  const pending = [type];
+  const pending: { type: Type; scope: InferredTypeScope }[] = [
+    { type, scope: { visitedTypes: new Set(), activeSignatures: new Set() } },
+  ];
 
-  for (let current = pending.pop(); current; current = pending.pop()) {
-    if (visited.has(current.id) || current.isErrorType()) continue;
-    visited.add(current.id);
+  for (let entry = pending.pop(); entry; entry = pending.pop()) {
+    const { type: current, scope } = entry;
+    if (scope.visitedTypes.has(current.id) || current.isErrorType()) continue;
+    scope.visitedTypes.add(current.id);
 
     const aliasedTargets = [...resolveTypeTargets(current.getAliasSymbol(), checker, index)];
     for (const target of aliasedTargets) targets.add(target.id);
-    for (const argument of current.getAliasTypeArguments()) pending.push(argument);
+    for (const argument of current.getAliasTypeArguments()) pending.push({ type: argument, scope });
     if (aliasedTargets.length) continue;
 
     const binding = current.getSymbol();
@@ -67,12 +74,32 @@ export function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeS
     for (const target of namedTargets) targets.add(target.id);
 
     if (current.isTypeReference()) {
-      for (const argument of checker.getTypeArguments(current)) pending.push(argument);
+      for (const argument of checker.getTypeArguments(current)) pending.push({ type: argument, scope });
     } else if (!namedTargets.length && (current.isUnionType() || current.isIntersectionType())) {
-      for (const member of current.getTypes()) pending.push(member);
+      for (const member of current.getTypes()) pending.push({ type: member, scope });
     } else if (binding?.declarations.some(handle => isObjectLiteralExpression.Handle(handle) || isTypeLiteralNode.Handle(handle))) {
       // Widened object literals retain their declaration even after losing the object-literal flag.
-      for (const property of current.getProperties()) pending.push(checker.getTypeOfSymbol(property));
+      for (const property of current.getProperties()) pending.push({ type: checker.getTypeOfSymbol(property), scope });
+    }
+    if (!namedTargets.length && current.isObjectType() && (current.objectFlags & ObjectFlags.Anonymous)) {
+      for (const kind of [SignatureKind.Call, SignatureKind.Construct]) {
+        for (const signature of checker.getSignaturesOfType(current, kind)) {
+          // Recursive generics can instantiate the same signature with a fresh type ID at each step.
+          const declaration = signature.declaration;
+          const origin = declaration ? JSON.stringify([declaration.path, declaration.index]) : signature.target ?? signature.id;
+          if (scope.activeSignatures.has(origin)) continue;
+          const signatureScope: InferredTypeScope = {
+            visitedTypes: new Set(),
+            activeSignatures: new Set([...scope.activeSignatures, origin]),
+          };
+          pending.push({ type: signature.getReturnType(), scope: signatureScope });
+          for (const parameter of signature.getParameters()) {
+            pending.push({ type: checker.getTypeOfSymbol(parameter), scope: signatureScope });
+          }
+          const thisParameter = signature.getThisParameter();
+          if (thisParameter) pending.push({ type: checker.getTypeOfSymbol(thisParameter), scope: signatureScope });
+        }
+      }
     }
   }
   return targets;

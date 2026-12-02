@@ -63,15 +63,20 @@ function projectReportMetadata(
       for (const diagnostic of program.getSemanticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
     }
   }
+  const seenDiagnostics = new Set<string>();
   for (const { category, code, text, fileName, startPosition } of compilerDiagnostics) {
     if (category !== DiagnosticCategory.Error && category !== DiagnosticCategory.Warning) continue;
-    diagnostics.push({
+    const diagnostic: ProjectDiagnostic = {
       code: `TS${code}`,
       severity: category === DiagnosticCategory.Error ? "error" : "warning",
       message: text,
       ...(fileName && { file: relativeSourcePath(directory, fileName) }),
       ...(startPosition && { line: startPosition.line + 1, column: startPosition.character + 1 }),
-    });
+    };
+    const key = JSON.stringify(diagnostic);
+    if (seenDiagnostics.has(key)) continue;
+    seenDiagnostics.add(key);
+    diagnostics.push(diagnostic);
   }
   return diagnostics.length ? { configPath, diagnostics } : { configPath };
 }

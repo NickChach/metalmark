@@ -1,6 +1,9 @@
-import { SyntaxKind, type CallOrNewExpression, type Expression, type Node } from "typescript/ast";
 import {
-  isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isComputedPropertyName,
+  SyntaxKind, type CallOrNewExpression, type ClassLikeDeclaration, type Expression, type Node, type VariableDeclaration,
+} from "typescript/ast";
+import {
+  isArrowFunction, isBindingElement, isCallExpression, isClassDeclaration, isClassLikeDeclaration,
+  isClassStaticBlockDeclaration, isComputedPropertyName,
   isConstructorDeclaration, isDecorator,
   isElementAccessExpression, isEnumMember, isExpressionWithTypeArguments, isFunctionDeclaration, isFunctionExpression,
   isFunctionLikeDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isNumericLiteral, isPropertyAccessExpression,
@@ -11,8 +14,9 @@ import type { DependencyRelationship } from "./dependency-graph.ts";
 import { isExpressionWrapper, sourceLocation, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
 import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
 import {
-  indexTypeScriptDeclarations, type SourceDeclarations, type TypeScriptDeclarationIndex,
+  indexTypeScriptDeclarations, type SourceDeclarations, type TopLevelSymbol, type TypeScriptDeclarationIndex,
 } from "./typescript-declaration-index.ts";
+import { bindingIdentifiers, isWithinBindingPattern } from "./typescript-declarations.ts";
 import { withTypeScriptProject } from "./typescript-project.ts";
 
 interface ResolvedCall {
@@ -73,17 +77,30 @@ export function resolveTypeScriptCall(call: CallOrNewExpression, checker: Checke
   return index.resolveDeclaration(handle)?.symbol;
 }
 
+function classHeaderExpressions(declaration: ClassLikeDeclaration): Node[] {
+  const expressions: Node[] = declaration.modifiers?.filter(isDecorator) ?? [];
+  for (const clause of declaration.heritageClauses ?? []) {
+    if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
+    for (const base of clause.types) {
+      if (isExpressionWithTypeArguments(base)) expressions.push(base.expression);
+    }
+  }
+  return expressions;
+}
+
 function callRoots(declaration: Node, { declarations }: SourceDeclarations): readonly Node[] {
   if ((isFunctionDeclaration(declaration) || isMethodDeclaration(declaration)) && declaration.body) {
     return [...declaration.parameters, declaration.body];
   }
   if (isClassDeclaration(declaration)) {
-    const roots: Node[] = [];
+    const roots = classHeaderExpressions(declaration);
     for (const member of declaration.members) {
       if (isConstructorDeclaration(member) && member.body) {
         roots.push(...member.parameters, member.body);
       } else if (isPropertyDeclaration(member) && member.initializer && !declarations.has(member)) {
         roots.push(member.initializer);
+      } else if (isClassStaticBlockDeclaration(member)) {
+        roots.push(member.body);
       }
     }
     return roots;
@@ -125,20 +142,27 @@ export function walkCallsInExecutionScope(
       const name = "name" in node ? node.name : undefined;
       return name && isComputedPropertyName(name) ? [name.expression] : [];
     }
-    if (isClassLikeDeclaration(node)) {
-      const evaluated: Node[] = node.modifiers?.filter(isDecorator) ?? [];
-      for (const clause of node.heritageClauses ?? []) {
-        if (clause.token !== SyntaxKind.ExtendsKeyword) continue;
-        for (const base of clause.types) {
-          if (isExpressionWithTypeArguments(base)) evaluated.push(base.expression);
-        }
-      }
-      return evaluated;
-    }
+    if (isClassLikeDeclaration(node)) return classHeaderExpressions(node);
     if (isExpressionWithTypeArguments(node)) return [node.expression];
     if (isTypeNode(node)) return [];
     if (isCallExpression(node) || isNewExpression(node)) visit(node);
   });
+}
+
+function destructuringCallOwners(
+  call: CallOrNewExpression,
+  declaration: VariableDeclaration,
+  owners: readonly TopLevelSymbol[],
+): readonly TopLevelSymbol[] {
+  for (let child: Node = call; child !== declaration && child.parent; child = child.parent) {
+    const element = child.parent;
+    if (isBindingElement(element) && element.initializer === child && element.name && element.parent
+      && isWithinBindingPattern(element.parent, declaration.name)) {
+      const names = new Set(Array.from(bindingIdentifiers(element.name), identifier => identifier.text));
+      return owners.filter(owner => names.has(owner.name));
+    }
+  }
+  return owners;
 }
 
 export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclarationIndex): DependencyRelationship[] {
@@ -152,11 +176,13 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
       const owners = (isPropertyDeclaration(statement) || isEnumMember(statement)) && statement.parent
         ? [...callers, ...(declarations.get(statement.parent) ?? [])]
         : callers;
+      const sharedDeclaration = owners.length > 1 && isVariableDeclaration(statement) ? statement : undefined;
       walkCallsInExecutionScope(roots, call => {
         const target = resolveTypeScriptCall(call, checker, index);
         if (!target) return;
         const evidence = { file, ...sourceLocation(source, call) };
-        for (const caller of owners) {
+        const callOwners = sharedDeclaration ? destructuringCallOwners(call, sharedDeclaration, owners) : owners;
+        for (const caller of callOwners) {
           calls.push({ from: caller.id, kind: "CALLS", to: target.id, evidence });
         }
       }, { includeInlineCallbacks: true });

@@ -158,6 +158,63 @@ test("finds local type dependencies through inferred return types", () => {
   });
 });
 
+test("tracks parameter and return types inside inferred callable properties", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-types-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, files: ["checkout.ts"] }),
+    "model.ts": [
+      "export interface Quote { amount: number }",
+      "export interface Request { id: string }",
+      "export declare function get(request: Request): Quote;",
+      "export declare const Create: new (request: Request) => Quote;",
+    ].join("\n"),
+    "checkout.ts": [
+      'import { get, Create } from "./model";',
+      "export const defaults = { get, Create };",
+      "export function wrap() { return { defaults }; }",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  const edgeKinds = new Set(["TYPE_DEPENDS_ON"] as const);
+  for (const target of ["interface:model.ts#Quote", "interface:model.ts#Request"]) {
+    const dependents = findDependents(graph, [target], 1, { edgeKinds }).dependents;
+    expect(dependents.map(({ id }) => id).filter(id => id.includes(":checkout.ts#"))).toEqual([
+      "function:checkout.ts#wrap",
+      "property:checkout.ts#defaults.Create",
+      "property:checkout.ts#defaults.get",
+      "variable:checkout.ts#defaults",
+    ]);
+  }
+});
+
+test("follows independent instantiations of a recursive callable type", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-types-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true }, files: ["checkout.ts"] }),
+    "model.ts": [
+      "export interface First { id: string }",
+      "export interface Second { id: number }",
+      "declare function recursive<T>(value: T): typeof recursive<T[]>;",
+      "export const first = recursive<First>;",
+      "export const second = recursive<Second>;",
+    ].join("\n"),
+    "checkout.ts": [
+      'import { first, second } from "./model";',
+      "export const callbacks = { first, second };",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  expect(graph.edges.filter(({ from, kind }) => from.includes(":checkout.ts#") && kind === "TYPE_DEPENDS_ON")
+    .map(({ from, to }) => [from, to])).toEqual([
+    ["property:checkout.ts#callbacks.first", "interface:model.ts#First"],
+    ["property:checkout.ts#callbacks.second", "interface:model.ts#Second"],
+    ["variable:checkout.ts#callbacks", "interface:model.ts#First"],
+    ["variable:checkout.ts#callbacks", "interface:model.ts#Second"],
+  ]);
+});
+
 test("traces enum members, named bases, and implemented types through aliases", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-type-relationships-"));
   const configPath = join(fixture.path, "tsconfig.json");

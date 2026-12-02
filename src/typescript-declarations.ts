@@ -3,6 +3,7 @@ import {
   type Node, type SourceFile,
 } from "typescript/ast";
 import {
+  isBindingElement,
   isClassDeclaration,
   isComputedPropertyName,
   isDefaultKeyword,
@@ -61,6 +62,15 @@ export function* bindingIdentifiers(binding: BindingName): Iterable<Identifier> 
       const element = elements[index];
       if (element.name) pending.push(element.name);
     }
+  }
+}
+
+export function isWithinBindingPattern(pattern: Node, root: Node): boolean {
+  for (let current = pattern; ; ) {
+    if (current === root) return true;
+    const binding = current.parent;
+    if (!binding || !isBindingElement(binding) || binding.name !== current || !binding.parent) return false;
+    current = binding.parent;
   }
 }
 

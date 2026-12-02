@@ -85,11 +85,13 @@ to the binding. The resolver uses the selected signature
 for function overloads declared across files.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls
-in constructor bodies and parameter defaults to the class, and calls in field initializers to the class and, when
-indexed, the field. Calls in enum member initializers belong to both the member and the enum. It also visits top-level
-variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
-A call in a destructured variable's initializer is attributed to each binding. Computed object method names and nested
-class superclass expressions evaluated in those scopes are visited. Calls inside inline arrow functions and function
+in constructor bodies, parameter defaults, static blocks, decorators, and superclass expressions to the class.
+Calls in field initializers belong to the class and, when indexed, the field. Calls in enum member initializers
+belong to both the member and the enum. The resolver also visits top-level variable initializers, including the
+bodies and parameter defaults of directly assigned arrow and function expressions.
+A call in a shared destructuring initializer belongs to each binding. A call in a binding default belongs to the
+bindings that default supplies. The resolver visits computed object method names and nested class superclass
+expressions evaluated in those scopes. Calls inside inline arrow functions and function
 expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe
 static call sites inside callback bodies. Stored callbacks, nested function declarations, and nested class bodies
 remain outside the call analysis.
@@ -108,10 +110,11 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
 
 - `CALLS` has the same coverage as the `calls` command.
 - `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal
-  `import()` expressions, and literal calls to the CommonJS `require()` loader. Import evidence records the
-  specifier and its kind, which can be `runtime`, `type-only`, `side-effect`, `dynamic`, or `require`. The classification describes the source syntax. Imports with both value and type bindings count as
-  runtime. Package subpaths such as `next/font/google`
-  group under the package node `package:next`. TypeScript resolves local aliases to file nodes such as
+  `import()` expressions, literal calls to the CommonJS `require()` loader, and TypeScript import-equals declarations
+  such as `import dep = require("./dep")`. Import evidence records the specifier and its kind, which can be `runtime`,
+  `type-only`, `side-effect`, `dynamic`, or `require`. The classification describes the source syntax. Imports with
+  both value and type bindings count as runtime. Package subpaths such as `next/font/google` group under the package
+  node `package:next`. TypeScript resolves local aliases to file nodes such as
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
   Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
@@ -143,7 +146,8 @@ The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignature
   or property also belong to that member. A destructured variable declaration attributes its explicit references to
   each of its bindings. This edge kind also captures local types inferred for individual variable bindings,
   properties, and unannotated returns from indexed functions, class methods, and variables initialized with inline functions.
-  The analyzer follows union and intersection members, type arguments, and properties of anonymous object types.
+  The analyzer follows union and intersection members, type arguments, properties of anonymous object types, and
+  parameter and return types in anonymous call and construct signatures.
   Evidence for inferred relationships points to the declaration name.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
   top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
