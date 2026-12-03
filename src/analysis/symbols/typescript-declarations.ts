@@ -25,8 +25,8 @@ import {
   isTypeAliasDeclaration,
   isVariableStatement,
 } from "typescript/ast/is";
-import { sourceLocation, staticPropertyName, unwrapExpression } from "./typescript-ast.ts";
-import { bindingIdentifiers } from "./typescript-binding-patterns.ts";
+import { sourceLocation, staticPropertyName, unwrapExpression } from "../syntax/typescript-ast.ts";
+import { bindingIdentifiers } from "../syntax/typescript-binding-patterns.ts";
 
 type SymbolKind = "function" | "variable" | "class" | "method" | "property" | "enum" | "enum-member" | "interface" | "type-alias";
 

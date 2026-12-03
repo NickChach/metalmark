@@ -1,9 +1,10 @@
 import { dirname, resolve } from "node:path";
+import type { FileSystemCallbacks } from "typescript/fs";
 import {
   API, DiagnosticCategory, ModuleKind, formatDiagnostics,
   type CreateSnapshotParams, type Diagnostic, type ModuleResolver, type Project, type ResolvedModule,
 } from "typescript/sync";
-import { relativeSourcePath } from "./source-identity.ts";
+import { relativeSourcePath } from "../graph/source-identity.ts";
 
 interface ProjectDiagnostic {
   code: string;
@@ -89,10 +90,11 @@ export function withTypeScriptProject<T>(
   configFile: string,
   query: (context: TypeScriptProjectContext) => T & SynchronousResult<T>,
   fileSystem?: CreateSnapshotParams["fileSystem"],
+  hostFileSystem?: FileSystemCallbacks,
 ): T {
   const configPath = resolve(configFile);
 
-  using api = new API({ runExternalCode: false });
+  using api = new API({ runExternalCode: false, fs: hostFileSystem });
   using snapshot = api.createSnapshot({ openProjects: [configPath], ensurePrograms: true, fileSystem });
   const project = snapshot.getConfiguredProject(configPath);
   if (!project) {
@@ -139,18 +141,22 @@ export function withTypeScriptProject<T>(
   });
 }
 
-export function inspectTypeScriptProject(configFile: string): ProjectInspection {
-  return withTypeScriptProject(configFile, ({ configPath, project, sourceFiles, reportMetadata }) => {
-    const { program, parsedCommandLine } = project;
-    const projectDirectory = dirname(configPath);
-    const relativePaths = (paths: readonly string[]) => paths.map(path => relativeSourcePath(projectDirectory, path)).sort();
+export function collectTypeScriptProjectInspection({
+  configPath, project, sourceFiles, reportMetadata,
+}: TypeScriptProjectContext): ProjectInspection {
+  const { program, parsedCommandLine } = project;
+  const projectDirectory = dirname(configPath);
+  const relativePaths = (paths: readonly string[]) => paths.map(path => relativeSourcePath(projectDirectory, path)).sort();
 
-    return {
-      ...reportMetadata,
-      configFiles: relativePaths(program.getConfigFileNames()),
-      rootFiles: relativePaths(parsedCommandLine.fileNames),
-      sourceFiles: relativePaths(sourceFiles),
-      projectReferences: relativePaths(parsedCommandLine.projectReferences?.map(({ path }) => path) ?? []),
-    };
-  });
+  return {
+    ...reportMetadata,
+    configFiles: relativePaths(program.getConfigFileNames()),
+    rootFiles: relativePaths(parsedCommandLine.fileNames),
+    sourceFiles: relativePaths(sourceFiles),
+    projectReferences: relativePaths(parsedCommandLine.projectReferences?.map(({ path }) => path) ?? []),
+  };
+}
+
+export function inspectTypeScriptProject(configFile: string): ProjectInspection {
+  return withTypeScriptProject(configFile, collectTypeScriptProjectInspection);
 }

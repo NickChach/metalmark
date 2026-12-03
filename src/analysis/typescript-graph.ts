@@ -1,16 +1,16 @@
-import { buildDependencyGraph } from "./dependency-graph.ts";
-import { collectTypeScriptCalls } from "./typescript-calls.ts";
-import { indexTypeScriptDeclarations } from "./typescript-declaration-index.ts";
-import { collectTypeScriptImports } from "./typescript-imports.ts";
+import { buildDependencyGraph } from "../graph/dependency-graph.ts";
+import { collectTypeScriptCalls } from "./relationships/calls/typescript-calls.ts";
+import { indexTypeScriptDeclarations } from "./symbols/typescript-declaration-index.ts";
+import { collectTypeScriptImports } from "./relationships/typescript-imports.ts";
 import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, type ReportedSymbol,
-} from "./typescript-inferred-types.ts";
-import { collectTypeScriptRenderRelationships } from "./typescript-jsx-dependencies.ts";
-import { collectParameterSignatures } from "./typescript-parameters.ts";
-import { withTypeScriptProject, type TypeScriptProjectContext } from "./typescript-project.ts";
-import { collectTypeScriptTests } from "./typescript-tests.ts";
-import { collectTypeScriptTypeRelationships } from "./typescript-type-dependencies.ts";
-import { collectTypeScriptValueRelationships } from "./typescript-value-dependencies.ts";
+} from "./symbols/typescript-inferred-types.ts";
+import { collectTypeScriptRenderRelationships } from "./relationships/typescript-jsx-dependencies.ts";
+import { collectParameterSignatures } from "./symbols/typescript-parameters.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "../project/typescript-project.ts";
+import { collectTypeScriptTests } from "./relationships/typescript-tests.ts";
+import { collectTypeScriptTypeRelationships } from "./relationships/types/typescript-type-dependencies.ts";
+import { collectTypeScriptValueRelationships } from "./relationships/values/typescript-value-dependencies.ts";
 
 interface GraphOptions {
   includeParameterSignatures?: boolean;

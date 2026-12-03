@@ -7,7 +7,7 @@ import {
   isPropertyAssignment, isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment,
   isSpreadElement, isVariableDeclaration,
 } from "typescript/ast/is";
-import { isExpressionWrapper, outerExpression } from "./typescript-ast.ts";
+import { isExpressionWrapper, outerExpression } from "../../syntax/typescript-ast.ts";
 
 export type AccessKind = "READS" | "WRITES";
 

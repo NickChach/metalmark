@@ -6,7 +6,7 @@ import {
   isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isTaggedTemplateExpression, isTypeNode,
   isVariableDeclaration,
 } from "typescript/ast/is";
-import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
+import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import type { Invocation } from "./typescript-call-targets.ts";
 
 function classHeaderExpressions(declaration: ClassLikeDeclaration): Node[] {

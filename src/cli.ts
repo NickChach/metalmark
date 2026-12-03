@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 
-import { UnknownSymbolIdError } from "./dependency-traversal.ts";
-import { impactCommand } from "./impact-command.ts";
-import { projectCommand, type ProjectCommand } from "./project-command.ts";
-import { resolveTypeScriptCalls } from "./typescript-calls.ts";
-import { buildTypeScriptGraph } from "./typescript-graph.ts";
-import { inspectTypeScriptProject } from "./typescript-project.ts";
-import { listTypeScriptSymbols } from "./typescript-symbols.ts";
+import { UnknownSymbolIdError } from "./graph/dependency-traversal.ts";
+import { impactCommand } from "./cli/impact-command.ts";
+import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
+import { resolveTypeScriptCalls } from "./analysis/relationships/calls/typescript-calls.ts";
+import { buildTypeScriptGraph } from "./analysis/typescript-graph.ts";
+import { inspectTypeScriptProject } from "./project/typescript-project.ts";
+import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
 
 const commands = new Map<string, ProjectCommand>([
   ["inspect", projectCommand("Show the configuration and source files TypeScript loaded.", inspectTypeScriptProject)],

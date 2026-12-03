@@ -1,8 +1,8 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
 import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker } from "typescript/sync";
-import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
-import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
+import { sourceLocation, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 interface ParameterType {

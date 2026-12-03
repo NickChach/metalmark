@@ -5,8 +5,8 @@ import {
   isClassDeclaration, isHeritageClause, isIdentifier, isImportTypeNode, isIndexedAccessTypeNode, isQualifiedName,
   isStringLiteralLikeNode, isTypeQueryNode, isTypeReferenceNode,
 } from "typescript/ast/is";
-import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
-import type { SourceDeclarations } from "./typescript-declaration-index.ts";
+import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import type { SourceDeclarations } from "../../symbols/typescript-declaration-index.ts";
 
 export type TypeQueryTargetMode = "value" | "prefix";
 

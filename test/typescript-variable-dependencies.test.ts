@@ -2,9 +2,9 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { findDependents } from "../src/dependency-traversal.ts";
-import { resolveTypeScriptCalls } from "../src/typescript-calls.ts";
-import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
+import { findDependents } from "../src/graph/dependency-traversal.ts";
+import { resolveTypeScriptCalls } from "../src/analysis/relationships/calls/typescript-calls.ts";
+import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
 import { singleFileProject } from "./fixtures/single-file-project.ts";
 
 test("records inferred binding types and follows dependencies on named types", () => {

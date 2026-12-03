@@ -2,9 +2,9 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import type { DependencyEdge } from "../src/dependency-graph.ts";
-import { findDependents } from "../src/dependency-traversal.ts";
-import { buildTypeScriptGraph } from "../src/typescript-graph.ts";
+import type { DependencyEdge } from "../src/graph/dependency-graph.ts";
+import { findDependents } from "../src/graph/dependency-traversal.ts";
+import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("resolves explicit type references and follows them alongside calls", () => {

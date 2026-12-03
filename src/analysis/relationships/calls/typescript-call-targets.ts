@@ -3,9 +3,9 @@ import {
   isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
-import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
-import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "./typescript-bindings.ts";
-import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import { staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
+import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../../syntax/typescript-bindings.ts";
+import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 
 function resolveNamedBinding(expression: Expression, checker: Checker) {
   if (isIdentifier(expression)) {

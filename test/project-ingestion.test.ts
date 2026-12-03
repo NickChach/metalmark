@@ -2,7 +2,7 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { inspectTypeScriptProject } from "../src/typescript-project.ts";
+import { inspectTypeScriptProject } from "../src/project/typescript-project.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("ingestion honors inherited configuration and lists files reached through imports", () => {

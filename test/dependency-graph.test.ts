@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFileSystemLayer, createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
-import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship } from "../src/dependency-graph.ts";
-import { findDependents } from "../src/dependency-traversal.ts";
-import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/typescript-graph.ts";
-import { withTypeScriptProject } from "../src/typescript-project.ts";
+import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship } from "../src/graph/dependency-graph.ts";
+import { findDependents } from "../src/graph/dependency-traversal.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
+import { withTypeScriptProject } from "../src/project/typescript-project.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("builds a detached graph from an in-memory configured project", () => {

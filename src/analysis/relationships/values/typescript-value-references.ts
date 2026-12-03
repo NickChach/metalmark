@@ -6,10 +6,10 @@ import {
   isObjectBindingPattern, isObjectLiteralExpression, isParameterDeclaration, isPrivateIdentifier, isPropertyAssignment, isPropertyDeclaration,
   isShorthandPropertyAssignment, isSpreadElement, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
-import type { FileNode } from "./source-identity.ts";
-import { staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
-import type { SourceDeclarations, TopLevelSymbol } from "./typescript-declaration-index.ts";
-import { bindingElementOwners } from "./typescript-binding-patterns.ts";
+import type { FileNode } from "../../../graph/source-identity.ts";
+import { staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import type { SourceDeclarations, TopLevelSymbol } from "../../symbols/typescript-declaration-index.ts";
+import { bindingElementOwners } from "../../syntax/typescript-binding-patterns.ts";
 
 type ValueOwners = readonly (TopLevelSymbol | FileNode)[];
 

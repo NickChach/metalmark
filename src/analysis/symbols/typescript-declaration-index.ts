@@ -1,9 +1,9 @@
 import { dirname } from "node:path";
 import type { Node, SourceFile } from "typescript/ast";
 import type { NodeHandle, Symbol } from "typescript/sync";
-import { getSymbolIdentity, relativeSourcePath } from "./source-identity.ts";
+import { getSymbolIdentity, relativeSourcePath } from "../../graph/source-identity.ts";
 import { locatedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
-import type { TypeScriptProjectContext } from "./typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 
 export interface TopLevelSymbol extends Pick<TopLevelDeclaration, "kind" | "name" | "file" | "line" | "column"> {
   id: string;

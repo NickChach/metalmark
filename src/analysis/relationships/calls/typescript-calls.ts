@@ -1,14 +1,14 @@
 import { isAccessorDeclaration, isClassDeclaration, isEnumMember, isPropertyDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
-import type { DependencyRelationship } from "./dependency-graph.ts";
-import { sourceLocation } from "./typescript-ast.ts";
-import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
+import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
+import { sourceLocation } from "../../syntax/typescript-ast.ts";
+import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
 import { resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
 import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
-} from "./typescript-declaration-index.ts";
-import { withTypeScriptProject } from "./typescript-project.ts";
+} from "../../symbols/typescript-declaration-index.ts";
+import { withTypeScriptProject } from "../../../project/typescript-project.ts";
 
 interface ResolvedCall {
   callerId: string;

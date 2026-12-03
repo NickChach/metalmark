@@ -2,8 +2,8 @@ import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { resolveTypeScriptCalls } from "../src/typescript-calls.ts";
-import { listTypeScriptSymbols } from "../src/typescript-symbols.ts";
+import { resolveTypeScriptCalls } from "../src/analysis/relationships/calls/typescript-calls.ts";
+import { listTypeScriptSymbols } from "../src/analysis/symbols/typescript-symbols.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 function writeCheckoutProject(directory: string, files: Record<string, string>): string {

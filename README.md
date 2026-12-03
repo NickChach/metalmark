@@ -1,6 +1,9 @@
 # Metalmark
 
-Metalmark is a static analysis tool for tracing how changes to TypeScript symbols can affect their dependents. See the [technical whitepaper](whitepaper.md) for the architecture and roadmap.
+Metalmark is a static analysis tool for tracing how changes to TypeScript symbols can affect their dependents. See the
+[technical whitepaper](whitepaper.md) for the architecture and roadmap.
+
+_work in progress_
 
 ## Development setup
 
@@ -25,16 +28,18 @@ Run `npm run audit:phase-i` for the [Phase I acceptance checks](test/acceptance/
 npm run dev -- inspect --project ./tsconfig.json
 ```
 
-The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's config to `inspect` to inspect it individually.
-Project commands report a TypeScript error when a source file listed in the configuration is missing.
+The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source
+files loaded into the compiler program. Paths in those lists are relative to the selected config's directory. The source file list excludes
+TypeScript's standard libraries and external dependency files. The report lists direct project references. Pass a referenced project's
+config to `inspect` to inspect it individually. Project commands report a TypeScript error when a source file listed in the configuration is
+missing.
 
-Project reports include a `diagnostics` array when TypeScript reports errors or warnings for the selected project.
-Each diagnostic has a `code`, `severity`, and `message`, with a config-relative `file` and one-based `line`
-and `column` when available. The CLI can return a partial report with exit status 0, so automated consumers should
-check `diagnostics` before interpreting an empty graph or impact set.
-A solution-only config reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects'
-configs to analyze its sources. If an impact target is unknown and diagnostics are available, the CLI returns
-them in JSON alongside an `UNKNOWN_SYMBOL_ID` error and exits with status 1.
+Project reports include a `diagnostics` array when TypeScript reports errors or warnings for the selected project. Each diagnostic has a
+`code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. The CLI can return a
+partial report with exit status 0, so automated consumers should check `diagnostics` before interpreting an empty graph or impact set. A
+solution-only config reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects' configs to analyze its
+sources. If an impact target is unknown and diagnostics are available, the CLI returns them in JSON alongside an `UNKNOWN_SYMBOL_ID` error
+and exits with status 1.
 
 ## List symbols
 
@@ -42,33 +47,30 @@ them in JSON alongside an `UNKNOWN_SYMBOL_ID` error and exits with status 1.
 npm run dev -- symbols --project ./tsconfig.json
 ```
 
-The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local
-source files as `inspect`. Anonymous default function and class declarations use the name `default`, with their
-location pointing to the `default` keyword. Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of
-top-level classes have their own entries. For example, `Service#run` is an instance method and `Service.run` is static.
-Method names can be identifiers, private names, or string or numeric literals, including computed names such as `[-1]`.
-Property nodes cover named class fields and accessors, constructor parameter properties such as
-`constructor(public count: number)`, interface properties, properties of named object type aliases, and
-properties declared in an object literal assigned to a top-level variable. A getter and setter for the same key
-share a property node. Instance and type properties
-use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
-`state.total`. Public member keys beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`.
-Each variable binding
+The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local source files as
+`inspect`. Anonymous default function and class declarations use the name `default`, with their location pointing to the `default` keyword.
+Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes have their own entries. For
+example, `Service#run` is an instance method and `Service.run` is static. Method names can be identifiers, private names, or string or
+numeric literals, including computed names such as `[-1]`. Property nodes cover named class fields and accessors, constructor parameter
+properties such as `constructor(public count: number)`, interface properties, properties of named object type aliases, and properties
+declared in an object literal assigned to a top-level variable. A getter and setter for the same key share a property node. Instance and
+type properties use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
+`state.total`. Public member keys beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`. Each variable binding
 has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
-Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
+Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared
+name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
 Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`.
 
-The `symbols` and `graph` reports include an `inferredType` string for unannotated variable bindings, class fields,
-object literal properties, and functions or methods with inferred returns. TypeScript formats the type in the
-declaration's scope. For example, `let amount = 5` reports `"inferredType": "number"`. A function or method reports
-its callable type, including the return type.
+The `symbols` and `graph` reports include an `inferredType` string for unannotated variable bindings, class fields, object literal
+properties, and functions or methods with inferred returns. TypeScript formats the type in the declaration's scope. For example,
+`let amount = 5` reports `"inferredType": "number"`. A function or method reports its callable type, including the return type.
 
-Both reports include `parameterSignatures` for callable declarations in the selected project's source files. This covers
-functions, arrows, callbacks, methods, constructors, accessors, and callable type declarations. Each overload and its
-implementation has its own entry. Entries identify the source location and include `ownerIds` when an indexed symbol
-contains the declaration. Each parameter lists its source name or binding pattern, its compiler-resolved `type`, and
-whether it uses `?`, a rest parameter, or a default value. A `null` type indicates that the compiler could not resolve it.
+Both reports include `parameterSignatures` for callable declarations in the selected project's source files. This covers functions, arrows,
+callbacks, methods, constructors, accessors, and callable type declarations. Each overload and its implementation has its own entry. Entries
+identify the source location and include `ownerIds` when an indexed symbol contains the declaration. Each parameter lists its source name or
+binding pattern, its compiler-resolved `type`, and whether it uses `?`, a rest parameter, or a default value. A `null` type indicates that
+the compiler could not resolve it.
 
 ## Resolve calls
 
@@ -77,33 +79,28 @@ npm run dev -- calls --project ./tsconfig.json
 ```
 
 The JSON report has one entry per caller and resolved call, construction, or tagged template site. Each entry contains `callerId` and
-`calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the
-expression starts. TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and
-re-exports to their original declarations.
+`calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the expression starts.
+TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
-The callee can be a named top-level function, a top-level variable binding, or an indexed class method in the selected
-project's local files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point
-to the binding. The resolver uses the selected signature
-for function overloads declared across files.
+The callee can be a named top-level function, a top-level variable binding, or an indexed class method in the selected project's local
+files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point to the binding. The resolver uses the
+selected signature for function overloads declared across files.
 
-The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls
-in constructor bodies and defaults, static blocks, class member keys, decorators, and superclass expressions to the class.
-Calls in field initializers and constructor parameter property defaults belong to the class and the indexed field.
-Calls in accessor bodies belong to the indexed property and also to the class for class accessors.
-Calls in enum member initializers belong to both the member and the enum. The resolver also visits top-level variable
-initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
-Calls in an indexed object-literal property's initializer belong to the property and its variable.
-A call in a shared destructuring initializer belongs to each binding. Calls in a binding's computed key or default
-belong to the bindings it supplies. The resolver visits computed object method names and nested class superclass
-expressions evaluated in those scopes. Calls inside inline arrow functions and function
-expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe
-static call sites inside callback bodies. The resolver also visits immediately invoked function expressions and arrows.
-Stored callbacks, nested function declarations, and nested class bodies
-remain outside the call analysis.
+The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls in constructor bodies
+and defaults, static blocks, class member keys, decorators, and superclass expressions to the class. Calls in field initializers and
+constructor parameter property defaults belong to the class and the indexed field. Calls in accessor bodies belong to the indexed property
+and also to the class for class accessors. Calls in enum member initializers belong to both the member and the enum. The resolver also
+visits top-level variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
+Calls in an indexed object-literal property's initializer belong to the property and its variable. A call in a shared destructuring
+initializer belongs to each binding. Calls in a binding's computed key or default belong to the bindings it supplies. The resolver visits
+computed object method names and nested class superclass expressions evaluated in those scopes. Calls inside inline arrow functions and
+function expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe static call sites
+inside callback bodies. The resolver also visits immediately invoked function expressions and arrows. Stored callbacks, nested function
+declarations, and nested class bodies remain outside the call analysis.
 
-Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through
-`this` and `super`. The resolver skips interface-only targets, ambiguous receiver types, dynamic method keys,
-parameters, local variable bindings, and external or unresolved targets. Runtime overrides are outside this analysis.
+Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through `this` and `super`.
+The resolver skips interface-only targets, ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
+or unresolved targets. Runtime overrides are outside this analysis.
 
 ## Build the dependency graph
 
@@ -111,99 +108,89 @@ parameters, local variable bindings, and external or unresolved targets. Runtime
 npm run dev -- graph --project ./tsconfig.json
 ```
 
-The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a node, including symbols with no edges.
+The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
+node, including symbols with no edges.
 
 - `CALLS` has the same coverage as the `calls` command.
-- `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal
-  `import()` expressions, literal calls to the CommonJS `require()` loader, and TypeScript import-equals declarations
-  such as `import dep = require("./dep")`. Import evidence records the specifier and its kind, which can be `runtime`,
-  `type-only`, `side-effect`, `dynamic`, or `require`. The classification describes the source syntax. Imports with
-  both value and type bindings count as runtime. Package subpaths such as `next/font/google` group under the package
-  node `package:next`. TypeScript resolves local aliases to file nodes such as
+- `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal `import()` expressions,
+  literal calls to the CommonJS `require()` loader, and TypeScript import-equals declarations such as `import dep = require("./dep")`.
+  Import evidence records the specifier and its kind, which can be `runtime`, `type-only`, `side-effect`, `dynamic`, or `require`. The
+  classification describes the source syntax. Imports with both value and type bindings count as runtime. Package subpaths such as
+  `next/font/google` group under the package node `package:next`. TypeScript resolves local aliases to file nodes such as
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
-  `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists.
-  Package nodes cover resolved external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
-- `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value.
-  This includes initializers, parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`,
-  assignments, arguments, returns, object properties, JSX props, and destructuring statically named exports from a module namespace.
-  A default in a top-level destructuring declaration belongs to the bindings it supplies.
-  Imported names resolve to their declarations. At file scope,
-  standalone expressions can produce a reference from the file node.
-  Direct invocations use `CALLS`.
-- `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files
-  use the project's `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level
-  symbol. Tags in a destructuring default belong to the bindings it supplies. Named and default imports, re-exports,
-  and namespace-qualified tags resolve to their declarations. Intrinsic
-  tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
+  `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists. Package nodes cover resolved
+  external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
+- `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value. This includes initializers,
+  parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`, assignments, arguments, returns, object
+  properties, JSX props, and destructuring statically named exports from a module namespace. A default in a top-level destructuring
+  declaration belongs to the bindings it supplies. Imported names resolve to their declarations. At file scope, standalone expressions can
+  produce a reference from the file node. Direct invocations use `CALLS`.
+- `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
+  `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
+  default belong to the bindings it supplies. Named and default imports, re-exports, and namespace-qualified tags resolve to their
+  declarations. Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
   points to the start of each opening or self-closing tag name.
-- `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in
-  indexed class methods, field initializers, and parameter property defaults belong to both the member and its class.
-  Accesses in enum member and indexed object-literal property initializers belong to both the member and its enclosing
-  enum or variable. Object binding patterns
-  and destructuring assignments with `=` record reads for statically named source properties. In `cart.total = 10`,
-  the access reads the `cart` binding and
-  writes the `total` property. Compound assignments
-  and increments both read and write their target. Two accesses that TypeScript resolves to the same
-  property declaration share one graph node. A property target requires a static key and an unambiguous
-  declaration in the selected project.
-  Reading an enum member by a static key records `READS` edges to the member and its enum.
-  An implicit numeric enum member has a `READS` edge to the preceding member in its declaration, with evidence at
-  the implicit member's name.
-  Accessing a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class.
-- `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums.
-  A reference such as `Mode.Fast` points to both the member and its enum. References in annotations and type arguments,
-  including those in nested callbacks, belong to the enclosing top-level symbol. References within an indexed method
-  or property also belong to that member. A destructured variable declaration attributes its explicit references to
-  each of its bindings. This edge kind also captures local types inferred for individual variable bindings,
-  properties, and unannotated returns from indexed functions, class methods, and variables initialized with inline functions.
-  The analyzer follows union and intersection members, type arguments, properties of anonymous object types, and
-  parameter and return types in anonymous call and construct signatures.
-  Evidence for inferred relationships points to the declaration name. Indexed access types such as
-  `Options["retries"]` also link to the indexed property when a string or numeric key resolves to one declaration.
-- `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in
-  top-level class declarations. Both resolve targets in the selected project's local files. A clause such as
-  `extends Base<Options>` produces an `EXTENDS` edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
-- `TESTS` links a test file to local functions, callable variables, and methods called directly or as template tags in inline
-  Vitest `test` or `it` callbacks, and to classes directly constructed there. Metalmark recognizes named and namespace imports from `vitest`, inline `describe`
-  suites, and `.only`. Evidence points to each call site. Include the test files in the selected project, for example
-  by passing a test-specific tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are
-  outside this analysis. The direct scope includes immediately invoked function expressions and arrows. The edges
-  record static calls and can guide test selection without runtime coverage data.
+- `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
+  field initializers, and parameter property defaults belong to both the member and its class. Accesses in enum member and indexed
+  object-literal property initializers belong to both the member and its enclosing enum or variable. Object binding patterns and
+  destructuring assignments with `=` record reads for statically named source properties. In `cart.total = 10`, the access reads the `cart`
+  binding and writes the `total` property. Compound assignments and increments both read and write their target. Two accesses that
+  TypeScript resolves to the same property declaration share one graph node. A property target requires a static key and an unambiguous
+  declaration in the selected project. Reading an enum member by a static key records `READS` edges to the member and its enum. An implicit
+  numeric enum member has a `READS` edge to the preceding member in its declaration, with evidence at the implicit member's name. Accessing
+  a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class.
+- `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums. A reference such as
+  `Mode.Fast` points to both the member and its enum. References in annotations and type arguments, including those in nested callbacks,
+  belong to the enclosing top-level symbol. References within an indexed method or property also belong to that member. A destructured
+  variable declaration attributes its explicit references to each of its bindings. This edge kind also captures local types inferred for
+  individual variable bindings, properties, and unannotated returns from indexed functions, class methods, and variables initialized with
+  inline functions. The analyzer follows union and intersection members, type arguments, properties of anonymous object types, and parameter
+  and return types in anonymous call and construct signatures. Evidence for inferred relationships points to the declaration name. Indexed
+  access types such as `Options["retries"]` also link to the indexed property when a string or numeric key resolves to one declaration.
+- `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in top-level class
+  declarations. Both resolve targets in the selected project's local files. A clause such as `extends Base<Options>` produces an `EXTENDS`
+  edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
+- `TESTS` links a test file to local functions, callable variables, and methods called directly or as template tags in inline Vitest `test`
+  or `it` callbacks, and to classes directly constructed there. Metalmark recognizes named and namespace imports from `vitest`, inline
+  `describe` suites, and `.only`. Evidence points to each call site. Include the test files in the selected project, for example by passing
+  a test-specific tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are outside this analysis. The direct
+  scope includes immediately invoked function expressions and arrows. The edges record static calls and can guide test selection without
+  runtime coverage data.
 
-TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also
-includes type queries such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`.
-Type queries also link to local value declarations, including top-level functions and variables and indexed members.
-For example, `typeof settings.retries` records dependencies on both the `settings` binding and the `retries` property.
+TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries
+such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`. Type queries also link to local value
+declarations, including top-level functions and variables and indexed members. For example, `typeof settings.retries` records dependencies
+on both the `settings` binding and the `retries` property.
 
-Each edge points from the dependent node (`from`) to the dependency (`to`). References of the same kind between the same pair share one edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`, `kind`, and `to`, and evidence by file, line, and column.
+Each edge points from the dependent node (`from`) to the dependency (`to`). References of the same kind between the same pair share one
+edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`,
+`kind`, and `to`, and evidence by file, line, and column.
 
 ## Find affected symbols or files
 
 ```sh
-npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/source-identity.ts#relativeSourcePath'
+npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/graph/source-identity.ts#relativeSourcePath'
 ```
 
 Use IDs from `symbols` or `graph`. To find files that directly import Next.js, use
-`--symbol package:next --edge-kind IMPORTS --max-depth 1`. Repeat `--symbol` to query several targets together.
-The JSON lists the targets in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means
-a direct dependent. Use `--max-depth 1` for direct dependents only, or omit the limit to follow all reachable dependencies.
+`--symbol package:next --edge-kind IMPORTS --max-depth 1`. Repeat `--symbol` to query several targets together. The JSON lists the targets
+in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct
+dependents only, or omit the limit to follow all reachable dependencies.
 
-Use `--edge-kind TESTS` to find test files that call a selected symbol directly. Combine it with `--edge-kind CALLS`
-to follow calls through helpers or application entry points.
+Use `--edge-kind TESTS` to find test files that call a selected symbol directly. Combine it with `--edge-kind CALLS` to follow calls through
+helpers or application entry points.
 
-Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with
-source evidence, ordered from the dependent to that target. If a hop has more than one relationship kind, its
-`parallelEdges` array contains the other edges between the same two symbols, each with its own evidence. For example,
-a JSX component binding can have both a `READS` and a `RENDERS` edge on a single hop. When several paths are
-equally short, Metalmark picks one using the sorted target IDs and graph edge order.
+Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with source evidence,
+ordered from the dependent to that target. If a hop has more than one relationship kind, its `parallelEdges` array contains the other edges
+between the same two symbols, each with its own evidence. For example, a JSX component binding can have both a `READS` and a `RENDERS` edge
+on a single hop. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
 
 - Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
-  `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in
-  `edgeKinds`. Distances, path evidence, and parallel edges reflect that selection.
-- Use `--per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected node.
-  Each group has its own shortest paths and distances. Selected nodes can appear along a path and are excluded
-  from the dependent lists.
-- Use `--no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report
-  small for long chains of dependents.
+  `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path
+  evidence, and parallel edges reflect that selection.
+- Use `--per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected node. Each group has its own shortest
+  paths and distances. Selected nodes can appear along a path and are excluded from the dependent lists.
+- Use `--no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report small for long chains
+  of dependents.
 
 These options can be combined with one another and with `--max-depth`.

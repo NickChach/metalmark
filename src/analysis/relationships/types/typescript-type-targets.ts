@@ -1,7 +1,7 @@
 import { isObjectLiteralExpression, isParameterDeclaration, isTypeLiteralNode } from "typescript/ast/is";
 import { ObjectFlags, SignatureKind, SymbolFlags, type Checker, type Symbol, type Type } from "typescript/sync";
-import { resolveAlias } from "./typescript-bindings.ts";
-import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import { resolveAlias } from "../../syntax/typescript-bindings.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import type { TypeQueryTargetMode } from "./typescript-type-references.ts";
 
 interface InferredTypeScope {

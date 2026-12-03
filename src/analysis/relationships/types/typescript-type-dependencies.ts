@@ -3,10 +3,10 @@ import {
   isArrowFunction, isFunctionDeclaration, isFunctionExpression, isMethodDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
-import type { DependencyRelationship } from "./dependency-graph.ts";
-import { sourceLocation, unwrapExpression } from "./typescript-ast.ts";
-import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
-import type { InferredSymbolType } from "./typescript-inferred-types.ts";
+import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
+import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
+import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
+import type { InferredSymbolType } from "../../symbols/typescript-inferred-types.ts";
 import { collectExplicitTypeReferences } from "./typescript-type-references.ts";
 import { inferredTypeTargetIds, resolveTypeTargets } from "./typescript-type-targets.ts";
 

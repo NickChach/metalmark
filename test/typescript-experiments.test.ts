@@ -1,0 +1,143 @@
+import { existsSync, mkdtempDisposableSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { expect, test } from "vitest";
+import { createTypeScriptExperimentSession } from "../src/experiments/typescript-experiments.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+
+const config = JSON.stringify({
+  compilerOptions: { strict: true, module: "esnext", moduleResolution: "bundler", lib: ["es2022"], types: [] },
+  include: ["src/**/*.ts"],
+});
+
+test("a hypothetical return type change checks unchanged callers without writing either file", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const service = [
+    "export interface User { name: string }",
+    'export function getUser(): User { return { name: "Ada" }; }',
+  ].join("\n");
+  const caller = 'import { getUser } from "./user";\nconst user = getUser();\nexport const name = user.name;\n';
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": config,
+    "src/user.ts": service,
+    "src/caller.ts": caller,
+  });
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  const experiment = analyzeExperiment({
+    files: new Map([["src/user.ts", service.replace("getUser(): User", "getUser(): User | null")]]),
+  });
+
+  expect(baseline.diagnostics).toBeUndefined();
+  expect(experiment.diagnostics).toEqual([
+    expect.objectContaining({ code: "TS18047", file: "src/caller.ts", line: 3 }),
+  ]);
+  expect(readFileSync(join(fixture.path, "src/user.ts"))).toEqual(Buffer.from(service));
+  expect(readFileSync(join(fixture.path, "src/caller.ts"))).toEqual(Buffer.from(caller));
+});
+
+test("a move into a new directory changes glob discovery and import resolution", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const oldPath = "src/user.ts";
+  const newPath = "src/services/accounts/user.ts";
+  const service = 'export function getUser() { return { name: "Ada" }; }';
+  const caller = 'import { getUser } from "./user";\nexport function name() { return getUser().name; }';
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": config,
+    [oldPath]: service,
+    "src/caller.ts": caller,
+  });
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  const removedPaths = new Set([oldPath]);
+  const moved = analyzeExperiment({ files: new Map([[newPath, service]]), removedPaths });
+  const updated = analyzeExperiment({
+    files: new Map([[newPath, service], ["src/caller.ts", caller.replace("./user", "./services/accounts/user")]]),
+    removedPaths,
+  });
+
+  expect(baseline.rootFiles).toEqual(["src/caller.ts", oldPath]);
+  expect(baseline.diagnostics).toBeUndefined();
+  for (const result of [moved, updated]) {
+    expect(result.rootFiles).toEqual(["src/caller.ts", newPath]);
+    expect(result.sourceFiles).toEqual(result.rootFiles);
+    expect(result.nodes.some(node => "file" in node && node.file === oldPath)).toBe(false);
+  }
+  expect(moved.diagnostics).toEqual([
+    expect.objectContaining({ code: "TS2307", file: "src/caller.ts", message: expect.stringContaining("./user") }),
+  ]);
+  expect(updated.diagnostics).toBeUndefined();
+  expect(updated.edges).toContainEqual(expect.objectContaining({
+    from: "function:src/caller.ts#name",
+    kind: "CALLS",
+    to: `function:${newPath}#getUser`,
+  }));
+  expect(readFileSync(join(fixture.path, oldPath), "utf8")).toBe(service);
+  expect(readFileSync(join(fixture.path, "src/caller.ts"), "utf8")).toBe(caller);
+  expect(existsSync(join(fixture.path, "src/services"))).toBe(false);
+});
+
+test("experiments with different edits to the same file share only the disk baseline", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": config,
+    "src/value.ts": "export const diskValue = 1;",
+  });
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  const first = analyzeExperiment({
+    files: new Map([["src/value.ts", "export const firstValue = 2;"]]),
+  });
+  const second = analyzeExperiment({
+    files: new Map([[join(fixture.path, "src/value.ts"), "export const secondValue = 3;"]]),
+  });
+
+  expect(first.nodes.map(({ name }) => name)).toEqual(["firstValue"]);
+  expect(second.nodes.map(({ name }) => name)).toEqual(["secondValue"]);
+  expect(baseline.nodes.map(({ name }) => name)).toEqual(["diskValue"]);
+  expect(analyzeExperiment({})).toEqual(baseline);
+});
+
+test("a disk edit invalidates the baseline even when the experiment shadows the edited file", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const source = "export const diskValue = 1;";
+  writeFixtureFiles(fixture.path, { "tsconfig.json": config, "src/value.ts": source });
+  const file = join(fixture.path, "src/value.ts");
+  const { atime, mtime } = statSync(file);
+  const { analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+
+  writeFileSync(file, "export const diskValue = 2;");
+  utimesSync(file, atime, mtime);
+  expect(() => analyzeExperiment({
+    files: new Map([["src/value.ts", "export const diskValue = 3;"]]),
+  })).toThrow(/baseline changed on disk.*value\.ts/);
+  writeFileSync(file, source);
+  expect(() => analyzeExperiment({})).toThrow(/baseline changed on disk/);
+});
+
+test("discovery changes on disk invalidate the baseline", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  writeFixtureFiles(fixture.path, { "tsconfig.json": config, "src/value.ts": "export const diskValue = 1;" });
+  const { analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  writeFileSync(join(fixture.path, "src/added.ts"), "export const fromDisk = true;");
+
+  expect(() => analyzeExperiment({})).toThrow(/baseline changed on disk.*src/);
+});
+
+test.each([
+  { action: "edited", change: (path: string) => writeFileSync(path, "export const extra = 2;") },
+  { action: "deleted", change: unlinkSync },
+])("an experiment invalidates the baseline if a newly referenced disk input was $action", ({ change }) => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": config,
+    "src/value.ts": "export const diskValue = 1;",
+    "lib/extra.ts": "export const extra = 1;",
+  });
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  const experiment = {
+    files: new Map([["src/value.ts", 'export { extra } from "../lib/extra";']]),
+  };
+  expect(baseline.sourceFiles).toEqual(["src/value.ts"]);
+  change(join(fixture.path, "lib/extra.ts"));
+
+  expect(() => analyzeExperiment(experiment)).toThrow(/baseline changed on disk.*lib/);
+});

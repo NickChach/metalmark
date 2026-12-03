@@ -4,11 +4,11 @@ import {
   isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
-import type { DependencyRelationship } from "./dependency-graph.ts";
-import { sourceLocation, walkTypeScriptNodes } from "./typescript-ast.ts";
-import { bindingSiteOwners } from "./typescript-binding-patterns.ts";
-import { isNamespaceReference, resolveAlias } from "./typescript-bindings.ts";
-import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import { sourceLocation, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
+import { isNamespaceReference, resolveAlias } from "../syntax/typescript-bindings.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 
 interface RenderSite {
   tag: Identifier | JsxTagNamePropertyAccess;

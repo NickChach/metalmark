@@ -7,11 +7,11 @@ import {
   isImportEqualsDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
-import type { DependencyRelationship, ImportEvidence } from "./dependency-graph.ts";
-import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "./source-identity.ts";
-import { sourceLocation, unwrapExpression, walkTypeScriptNodes } from "./typescript-ast.ts";
-import type { TypeScriptProjectContext } from "./typescript-project.ts";
-import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import type { DependencyRelationship, ImportEvidence } from "../../graph/dependency-graph.ts";
+import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "../../graph/source-identity.ts";
+import { sourceLocation, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 
 interface PackageNode {
   id: string;

@@ -4,12 +4,12 @@ import {
   isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
-import type { DependencyRelationship } from "./dependency-graph.ts";
-import { fileNode, type FileNode } from "./source-identity.ts";
-import { sourceLocation, staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
-import { walkCallsInExecutionScope } from "./typescript-call-scope.ts";
-import { resolveTypeScriptCall } from "./typescript-call-targets.ts";
-import type { TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
+import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import { fileNode, type FileNode } from "../../graph/source-identity.ts";
+import { sourceLocation, staticMemberAccess, unwrapExpression } from "../syntax/typescript-ast.ts";
+import { walkCallsInExecutionScope } from "./calls/typescript-call-scope.ts";
+import { resolveTypeScriptCall } from "./calls/typescript-call-targets.ts";
+import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 
 type RegistrationKind = "test" | "suite";
 

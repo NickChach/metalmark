@@ -1,7 +1,7 @@
 import { indexTypeScriptDeclarations } from "./typescript-declaration-index.ts";
 import { collectInferredSymbolTypes, formatInferredSymbolTypes, type ReportedSymbol } from "./typescript-inferred-types.ts";
 import { collectParameterSignatures, type ParameterSignature } from "./typescript-parameters.ts";
-import { withTypeScriptProject, type ProjectReportMetadata } from "./typescript-project.ts";
+import { withTypeScriptProject, type ProjectReportMetadata } from "../../project/typescript-project.ts";
 
 interface SymbolReport extends ProjectReportMetadata {
   symbols: ReportedSymbol[];
