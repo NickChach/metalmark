@@ -1,4 +1,6 @@
-import { existsSync, mkdtempDisposableSync, readFileSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync, mkdtempDisposableSync, readFileSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
@@ -140,4 +142,44 @@ test.each([
   change(join(fixture.path, "lib/extra.ts"));
 
   expect(() => analyzeExperiment(experiment)).toThrow(/baseline changed on disk.*lib/);
+});
+
+test.each([
+  {
+    removed: "file",
+    remove: (root: string) => unlinkSync(join(root, "shared/value.ts")),
+  },
+  {
+    removed: "directory",
+    remove: (root: string) => renameSync(join(root, "shared"), join(root, "renamed")),
+  },
+])("an experiment invalidates the baseline if a sibling dependency's $removed disappeared", ({ remove }) => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  writeFixtureFiles(fixture.path, {
+    "app/tsconfig.json": config,
+    "app/src/entry.ts": "export const entry = 1;",
+    "shared/value.ts": "export const value = 2;",
+  });
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "app/tsconfig.json"));
+  expect(baseline.sourceFiles).toEqual(["src/entry.ts"]);
+
+  remove(fixture.path);
+
+  expect(() => analyzeExperiment({
+    files: new Map([["src/entry.ts", 'export { value } from "../../shared/value";']]),
+  })).toThrow(/baseline changed on disk.*shared/);
+});
+
+test("an unrelated change in an ancestor directory does not invalidate a missing import", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  writeFixtureFiles(fixture.path, {
+    "app/tsconfig.json": config,
+    "app/src/entry.ts": "export const entry = 1;",
+  });
+  const { analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "app/tsconfig.json"));
+  writeFileSync(join(fixture.path, "unrelated.txt"), "");
+
+  expect(analyzeExperiment({
+    files: new Map([["src/entry.ts", 'export { value } from "../../missing/value";']]),
+  }).diagnostics).toEqual([expect.objectContaining({ code: "TS2307", file: "src/entry.ts" })]);
 });

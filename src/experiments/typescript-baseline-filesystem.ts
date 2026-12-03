@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { serverFS, type FileSystemCallbacks, type FileSystemEntries } from "typescript/fs";
 
 function readAvailable<T>(read: () => T): T | undefined {
@@ -52,15 +52,31 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
   const checks: { path: string; changed: () => boolean }[] = [];
   let changedPath: string | undefined;
 
+  // An ancestor may contain unrelated projects and temporary files. Record its
+  // entries so that only the disappearance of a probed child matters.
+  const ancestorEntries = new Map<string, ReadonlySet<string>>();
+  for (let directory = projectDirectory; ; ) {
+    const parent = dirname(directory);
+    if (parent === directory) break;
+    const { files, directories } = directoryEntries(parent);
+    ancestorEntries.set(parent, new Set([...files, ...directories]));
+    directory = parent;
+  }
+
   function checkNewPath(path: string): void {
     // A changed import can reach disk inputs the baseline program never opened.
-    // For a missing project path, the nearest existing parent can reveal a deletion.
+    // For a missing path, the nearest existing parent can reveal a deletion.
     let candidate = path;
     let stats = diskStat(candidate);
     while (!stats) {
-      const location = relative(projectDirectory, candidate);
-      if (!location || location === ".." || location.startsWith(`..${sep}`) || isAbsolute(location)) break;
-      candidate = dirname(candidate);
+      const parent = dirname(candidate);
+      if (parent === candidate) return;
+      const entries = ancestorEntries.get(parent);
+      if (entries) {
+        if (entries.has(basename(candidate))) changedPath ??= candidate;
+        return;
+      }
+      candidate = parent;
       stats = diskStat(candidate);
     }
     if (stats && Math.floor(stats.ctimeMs) > startedAt) changedPath ??= candidate;
