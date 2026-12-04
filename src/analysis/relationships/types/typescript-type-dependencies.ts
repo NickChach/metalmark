@@ -6,7 +6,7 @@ import type { Checker, Type } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
-import type { InferredSymbolType } from "../../symbols/typescript-inferred-types.ts";
+import { isValueTypeDependencySource, type InferredSymbolType } from "../../symbols/typescript-inferred-types.ts";
 import { collectExplicitTypeReferences } from "./typescript-type-references.ts";
 import { inferredTypeTargetIds, resolveTypeTargets } from "./typescript-type-targets.ts";
 
@@ -32,9 +32,7 @@ function addInferredTypeRelationships(
     const returnTargets = returnType && inferredTypeTargetIds(returnType, checker, index);
     for (const symbol of symbols) {
       const { id: from, line, column } = symbol;
-      const valueType = symbol.kind === "variable" || symbol.kind === "property"
-        ? inferredTypes.get(symbol)?.type
-        : undefined;
+      const valueType = isValueTypeDependencySource(symbol) ? inferredTypes.get(symbol)?.type : undefined;
       const targets = valueType ? inferredTypeTargetIds(valueType, checker, index) : returnTargets;
       if (!targets) continue;
       if (valueType && returnTargets) {
@@ -80,7 +78,7 @@ function addExplicitTypeRelationships(
     const evidence = { file, ...sourceLocation(source, node.indexType) };
     for (const key of keys) {
       if (!key.isStringLiteralType() && !key.isNumberLiteralType()) continue;
-      const property = index.resolveProperty(checker.getPropertyOfType(objectType, String(key.value)));
+      const property = index.resolveMember(checker.getPropertyOfType(objectType, String(key.value)), "property");
       if (!property) continue;
       for (const from of fromIds) {
         relationships.push({ from, kind: "TYPE_DEPENDS_ON", to: property.id, evidence });

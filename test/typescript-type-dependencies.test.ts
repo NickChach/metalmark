@@ -145,6 +145,12 @@ test("finds local type dependencies through inferred return types", () => {
     ["variable:checkout.ts#list", quote],
     ["variable:checkout.ts#wrap", quote],
   ]);
+  const impactGraph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), {
+    includeInferredTypes: false,
+    includeParameterSignatures: false,
+  });
+  expect(impactGraph.edges).toEqual(graph.edges);
+  expect(impactGraph.nodes.some(node => "inferredType" in node)).toBe(false);
   expect(findDependents(graph, [quote], 1).dependents.find(({ id }) => id === getQuote)).toEqual({
     id: getQuote,
     distance: 1,

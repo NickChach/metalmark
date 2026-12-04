@@ -104,18 +104,23 @@ function impact(target: string) {
   return found;
 }
 for (const p of probes) {
+  const description = p.kind + " " + p.from + " -> " + p.to + " at " + p.file + ":" + p.line + ":" + p.column;
+  const missingEndpoints = [p.from, p.to].filter(id => !nodeIds.has(id));
+  if (missingEndpoints.length) {
+    check(false, description + " (missing graph nodes: " + missingEndpoints.join(", ") + ")");
+    continue;
+  }
   const edge = graph.edges.find(e => e.from === p.from && e.to === p.to && e.kind === p.kind);
-  const dependent = nodeIds.has(p.to) ? impact(p.to).find(d => d.id === p.from) : undefined;
+  const dependent = impact(p.to).find(d => d.id === p.from);
   const first = dependent?.path?.[0];
   const hop = first && [first, ...(first.parallelEdges ?? [])].find(e => e.kind === p.kind && e.to === p.to);
   const matches = (e?: Edge) => e?.evidence.some(s => s.file === p.file && s.line === p.line && s.column === p.column);
   const direct = dependent?.distance === 1 && dependent.targetId === p.to && dependent.path?.length === 1
     && first?.from === p.from && first.to === p.to;
   const correct = p.present ? direct && hop?.from === p.from && matches(edge) && matches(hop) : !edge && !hop;
-  const reason = !p.present ? "unexpected relationship" : !nodeIds.has(p.to) ? "missing target node"
-    : !edge ? "missing graph edge" : !matches(edge) ? "wrong graph evidence" : "missing direct impact or evidence";
-  check(!!correct, p.kind + " " + p.from + " -> " + p.to + " at " + p.file + ":" + p.line + ":" + p.column
-    + " (" + reason + ")");
+  const reason = !p.present ? "unexpected relationship" : !edge ? "missing graph edge"
+    : !matches(edge) ? "wrong graph evidence" : "missing direct impact or evidence";
+  check(!!correct, description + " (" + reason + ")");
 }
 for (const { id, via } of transitive) {
   const dep = impact(price).find(d => d.id === id);

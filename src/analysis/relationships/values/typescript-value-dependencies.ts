@@ -83,7 +83,7 @@ function resolveValueRelationship(
     }
   } else if ((receiver || destructured) && (target.flags & SymbolFlags.PropertyOrAccessor)) {
     kinds = destructured ? ["READS"] : accessKinds(expression);
-    const property = index.resolveProperty(target);
+    const property = index.resolveMember(target, "property");
     if (!property) return;
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {

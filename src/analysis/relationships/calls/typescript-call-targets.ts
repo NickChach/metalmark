@@ -32,11 +32,10 @@ export function resolveTypeScriptCall(call: Invocation, checker: Checker, index:
   }
 
   if (receiver && isMethodDeclaration.Handle(handle)) {
+    const member = index.resolveMember(target, "method");
+    if (!member) return;
     const method = index.resolveDeclaration(handle)?.symbol;
-    if (method && target.declarations.every(declaration => index.resolveDeclaration(declaration)?.symbol.id === method.id)) {
-      return method;
-    }
-    return;
+    return method?.id === member.id ? method : undefined;
   }
   if (receiver && !isNamespaceReference(receiver, checker)) return;
   if (!isFunctionDeclaration.Handle(handle)) return index.resolveVariable(handle);

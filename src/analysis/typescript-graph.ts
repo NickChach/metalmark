@@ -3,7 +3,7 @@ import { collectTypeScriptCalls } from "./relationships/calls/typescript-calls.t
 import { indexTypeScriptDeclarations } from "./symbols/typescript-declaration-index.ts";
 import { collectTypeScriptImports } from "./relationships/typescript-imports.ts";
 import {
-  collectInferredSymbolTypes, formatInferredSymbolTypes, type ReportedSymbol,
+  collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
 } from "./symbols/typescript-inferred-types.ts";
 import { collectTypeScriptRenderRelationships } from "./relationships/typescript-jsx-dependencies.ts";
 import { collectParameterSignatures } from "./symbols/typescript-parameters.ts";
@@ -24,7 +24,9 @@ export function collectTypeScriptGraph(
 ) {
   const index = indexTypeScriptDeclarations(context);
   const { checker, program } = context.project;
-  const inferredTypes = collectInferredSymbolTypes(checker, index);
+  const inferredTypes = collectInferredSymbolTypes(
+    checker, index, includeInferredTypes ? undefined : isValueTypeDependencySource,
+  );
   const symbols: readonly ReportedSymbol[] = includeInferredTypes
     ? formatInferredSymbolTypes(checker, index.symbols, inferredTypes)
     : index.symbols;

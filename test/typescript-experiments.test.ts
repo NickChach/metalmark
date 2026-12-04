@@ -170,16 +170,20 @@ test.each([
   })).toThrow(/baseline changed on disk.*shared/);
 });
 
-test("an unrelated change in an ancestor directory does not invalidate a missing import", () => {
+test.each([
+  { directory: "", specifier: "../../missing/value" },
+  { directory: "shared/", specifier: "../../shared/missing" },
+])("an unrelated change in the directory for $specifier preserves the missing-import diagnostic", ({ directory, specifier }) => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
   writeFixtureFiles(fixture.path, {
     "app/tsconfig.json": config,
     "app/src/entry.ts": "export const entry = 1;",
+    "shared/existing.txt": "",
   });
   const { analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "app/tsconfig.json"));
-  writeFileSync(join(fixture.path, "unrelated.txt"), "");
+  writeFileSync(join(fixture.path, directory, "unrelated.txt"), "");
 
   expect(analyzeExperiment({
-    files: new Map([["src/entry.ts", 'export { value } from "../../missing/value";']]),
+    files: new Map([["src/entry.ts", `export { value } from "${specifier}";`]]),
   }).diagnostics).toEqual([expect.objectContaining({ code: "TS2307", file: "src/entry.ts" })]);
 });

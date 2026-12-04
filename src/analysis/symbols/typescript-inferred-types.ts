@@ -13,6 +13,10 @@ export interface InferredSymbolType {
 
 export type ReportedSymbol = TopLevelSymbol & { inferredType?: string };
 
+export function isValueTypeDependencySource({ kind }: TopLevelSymbol): boolean {
+  return kind === "variable" || kind === "property";
+}
+
 function hasInferredType(node: Node): boolean {
   if (isVariableDeclaration(node) || isPropertyDeclaration(node) || isParameterDeclaration(node)) return !node.type;
   if (isFunctionDeclaration(node) || isMethodDeclaration(node)) return !!node.body && !node.type;
@@ -22,10 +26,11 @@ function hasInferredType(node: Node): boolean {
 export function collectInferredSymbolTypes(
   checker: Checker,
   index: TypeScriptDeclarationIndex,
+  includeSymbol: (symbol: TopLevelSymbol) => boolean = () => true,
 ): ReadonlyMap<TopLevelSymbol, InferredSymbolType> {
   const inferredTypes = new Map<TopLevelSymbol, InferredSymbolType>();
   for (const { symbolDeclarations } of index.sourceFiles()) {
-    const candidates = symbolDeclarations.filter(({ node }) => hasInferredType(node));
+    const candidates = symbolDeclarations.filter(({ node, symbol }) => includeSymbol(symbol) && hasInferredType(node));
     if (!candidates.length) continue;
     const types = checker.getTypeAtLocation(candidates.map(({ node, nameNode }) => isDefaultKeyword(nameNode) ? node : nameNode));
     for (const [position, { symbol, node }] of candidates.entries()) {
