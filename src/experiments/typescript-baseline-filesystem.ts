@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { join } from "node:path";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
+import { createFirstLookupCheck, type BaselineChange } from "./typescript-first-lookup.ts";
 
 function readAvailable<T>(read: () => T): T | undefined {
   try {
@@ -49,70 +50,14 @@ function fileDigest(bytes: Buffer | undefined): string | undefined {
   return bytes && createHash("sha256").update(bytes).digest("hex");
 }
 
-function captureDirectoryNames(projectDirectory: string): ReadonlyMap<string, ReadonlySet<string>> {
-  const namesByDirectory = new Map<string, ReadonlySet<string>>();
-  function capture(directory: string) {
-    const entries = directoryEntries(directory);
-    if (entries) namesByDirectory.set(directory, new Set([...entries.files, ...entries.directories]));
-    return entries;
-  }
-
-  // Capture the directories immediately below the project and its parent. This
-  // covers common local imports without recursively scanning unrelated trees.
-  const parent = dirname(projectDirectory);
-  for (const directory of new Set([projectDirectory, parent])) {
-    const entries = capture(directory);
-    if (!entries) continue;
-    for (const name of entries.directories) {
-      if (entries.symlinks.includes(name)) continue;
-      const child = join(directory, name);
-      if (child !== projectDirectory) capture(child);
-    }
-  }
-  for (let directory = parent; dirname(directory) !== directory;) {
-    directory = dirname(directory);
-    capture(directory);
-  }
-  return namesByDirectory;
-}
-
-interface BaselineChange {
-  path: string;
-  unverifiedLookup?: string;
-}
-
-function firstLookupChange(
-  path: string,
-  startedAt: number,
-  namesByDirectory: ReadonlyMap<string, ReadonlySet<string>>,
-): BaselineChange | undefined {
-  const stats = diskStat(path);
-  if (stats) return Math.floor(stats.ctimeMs) > startedAt ? { path } : undefined;
-
-  for (let missing = path; ;) {
-    const parent = dirname(missing);
-    if (parent === missing) return;
-    const names = namesByDirectory.get(parent);
-    if (names) return names.has(basename(missing)) ? { path: missing } : undefined;
-
-    const parentStats = diskStat(parent);
-    if (parentStats) {
-      if (Math.floor(parentStats.ctimeMs) > startedAt) return { path: parent, unverifiedLookup: path };
-      return;
-    }
-    missing = parent;
-  }
-}
-
 /** Record host inputs, including failed lookups, across all views of a selected project. */
 export function trackTypeScriptBaseline(projectDirectory: string) {
-  const startedAt = Date.now();
-  const namesByDirectory = captureDirectoryNames(projectDirectory);
+  const firstLookupChange = createFirstLookupCheck(projectDirectory, { directoryEntries, stat: diskStat });
   const checks: { path: string; changed: () => boolean }[] = [];
   let change: BaselineChange | undefined;
 
   function checkFirstLookup(path: string): void {
-    change ??= firstLookupChange(path, startedAt, namesByDirectory);
+    change ??= firstLookupChange(path);
   }
 
   function track<T>(

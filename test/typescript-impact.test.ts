@@ -75,3 +75,76 @@ test("finds transitive dependents through instance methods and super calls", () 
     ["function:checkout.ts#checkChild", 3],
   ]);
 });
+
+test("traces transitive impact through reads and type dependencies", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-transitive-impact-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+    "model.ts": [
+      "export const defaultRate = 2;",
+      "export function price(n: number): number { return n; }",
+    ].join("\n"),
+    "app.ts": [
+      'import { defaultRate, price as quote } from "./model";',
+      "export interface Payload { text: string }",
+      "export class Service { static process(payload: Payload): string { return payload.text; } }",
+      'export function invoke() { return Service.process({ text: "ok" }); }',
+      "export class Tax { static rate = defaultRate; }",
+      "export function charge(): number { return Tax.rate; }",
+      "type PriceInput = Parameters<typeof quote>[0];",
+      "export function usePriceInput(n: PriceInput): number { return n; }",
+      'type InlinePriceInput = Parameters<typeof import("./model").price>[0];',
+      "export function useInlinePriceInput(n: InlinePriceInput): number { return n; }",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), {
+    includeDiagnostics: true,
+    includeInferredTypes: false,
+    includeParameterSignatures: false,
+  });
+  expect(graph.diagnostics).toBeUndefined();
+
+  const cases = [
+    {
+      target: "interface:app.ts#Payload",
+      through: "class:app.ts#Service",
+      consumer: "function:app.ts#invoke",
+      firstHop: { kind: "READS", line: 4 },
+      secondHop: { kind: "TYPE_DEPENDS_ON", line: 3 },
+    },
+    {
+      target: "variable:model.ts#defaultRate",
+      through: "class:app.ts#Tax",
+      consumer: "function:app.ts#charge",
+      firstHop: { kind: "READS", line: 6 },
+      secondHop: { kind: "READS", line: 5 },
+    },
+    {
+      target: "function:model.ts#price",
+      through: "type-alias:app.ts#PriceInput",
+      consumer: "function:app.ts#usePriceInput",
+      firstHop: { kind: "TYPE_DEPENDS_ON", line: 8 },
+      secondHop: { kind: "TYPE_DEPENDS_ON", line: 7 },
+    },
+    {
+      target: "function:model.ts#price",
+      through: "type-alias:app.ts#InlinePriceInput",
+      consumer: "function:app.ts#useInlinePriceInput",
+      firstHop: { kind: "TYPE_DEPENDS_ON", line: 10 },
+      secondHop: { kind: "TYPE_DEPENDS_ON", line: 9 },
+    },
+  ];
+  for (const { target, through, consumer, firstHop, secondHop } of cases) {
+    const { dependents } = findDependents(graph, [target]);
+    expect(dependents.find(({ id }) => id === consumer), `${target} to ${consumer}`).toMatchObject({
+      id: consumer,
+      targetId: target,
+      distance: 2,
+      path: [
+        { from: consumer, to: through, kind: firstHop.kind, evidence: [{ file: "app.ts", line: firstHop.line }] },
+        { from: through, to: target, kind: secondHop.kind, evidence: [{ file: "app.ts", line: secondHop.line }] },
+      ],
+    });
+  }
+});

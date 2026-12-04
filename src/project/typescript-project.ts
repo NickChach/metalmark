@@ -1,25 +1,11 @@
 import { dirname, resolve } from "node:path";
 import type { FileSystemCallbacks } from "typescript/fs";
 import {
-  API, DiagnosticCategory, ModuleKind, formatDiagnostics,
-  type CreateSnapshotParams, type Diagnostic, type ModuleResolver, type Project, type ResolvedModule,
+  API, ModuleKind, formatDiagnostics,
+  type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule,
 } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
-
-interface ProjectDiagnostic {
-  code: string;
-  severity: "error" | "warning";
-  message: string;
-  file?: string;
-  line?: number;
-  column?: number;
-  projectReferences?: string[];
-}
-
-export interface ProjectReportMetadata {
-  configPath: string;
-  diagnostics?: ProjectDiagnostic[];
-}
+import { projectReportMetadata, type ProjectReportMetadata } from "./typescript-project-diagnostics.ts";
 
 interface ProjectInspection extends ProjectReportMetadata {
   configFiles: string[];
@@ -37,50 +23,6 @@ export interface TypeScriptProjectContext {
 }
 
 type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T : never;
-
-function projectReportMetadata(
-  configPath: string,
-  { program, parsedCommandLine }: Project,
-  sourceFiles: readonly string[],
-  initialDiagnostics: readonly Diagnostic[],
-): ProjectReportMetadata {
-  const directory = dirname(configPath);
-  const references = parsedCommandLine.projectReferences ?? [];
-  const solutionOnly = sourceFiles.length === 0 && references.length > 0 && parsedCommandLine.fileNames.length === 0;
-
-  const diagnostics: ProjectDiagnostic[] = [];
-  const compilerDiagnostics = [...initialDiagnostics];
-  if (solutionOnly) {
-    diagnostics.push({
-      code: "SOLUTION_CONFIG",
-      severity: "warning",
-      message: "This config only lists project references. Select a referenced project's tsconfig with --project to analyze its sources.",
-      projectReferences: references.map(({ path }) => relativeSourcePath(directory, path)).sort(),
-    });
-  } else {
-    compilerDiagnostics.push(...program.getGlobalDiagnostics());
-    if (sourceFiles.length) {
-      for (const diagnostic of program.getSyntacticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
-      for (const diagnostic of program.getSemanticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
-    }
-  }
-  const seenDiagnostics = new Set<string>();
-  for (const { category, code, text, fileName, startPosition } of compilerDiagnostics) {
-    if (category !== DiagnosticCategory.Error && category !== DiagnosticCategory.Warning) continue;
-    const diagnostic: ProjectDiagnostic = {
-      code: `TS${code}`,
-      severity: category === DiagnosticCategory.Error ? "error" : "warning",
-      message: text,
-      ...(fileName && { file: relativeSourcePath(directory, fileName) }),
-      ...(startPosition && { line: startPosition.line + 1, column: startPosition.character + 1 }),
-    };
-    const key = JSON.stringify(diagnostic);
-    if (seenDiagnostics.has(key)) continue;
-    seenDiagnostics.add(key);
-    diagnostics.push(diagnostic);
-  }
-  return diagnostics.length ? { configPath, diagnostics } : { configPath };
-}
 
 /**
  * Return data detached from the compiler snapshot, which is disposed when the query returns.

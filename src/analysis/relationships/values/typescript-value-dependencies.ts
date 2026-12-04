@@ -1,47 +1,13 @@
 import { isAccessExpression, isEnumDeclaration } from "typescript/ast/is";
-import { type Checker, IndexKind, type Symbol, SymbolFlags, type Type } from "typescript/sync";
+import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
 import { outerExpression, sourceLocation } from "../../syntax/typescript-ast.ts";
-import { findLiteralMemberBinding, isNamespaceReference, resolveAlias } from "../../syntax/typescript-bindings.ts";
+import { isNamespaceReference } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { accessKinds, isFunctionValue, type AccessKind } from "./typescript-value-access.ts";
+import { bindValueReferences } from "./typescript-value-bindings.ts";
 import { collectValueReferences, type ValueReference } from "./typescript-value-references.ts";
-
-function* bindValueReferences(references: readonly ValueReference[], checker: Checker) {
-  const ordinary = references.filter(({ kind }) => kind === "name" || kind === "member");
-  const bindings = ordinary.length ? checker.getSymbolAtLocation(ordinary.map(({ name }) => name)) : [];
-  let position = 0;
-  for (const reference of references) {
-    let binding: Symbol | undefined;
-    switch (reference.kind) {
-      case "destructured":
-        binding = checker.getPropertyOfType(checker.getTypeAtLocation(reference.pattern), reference.key);
-        break;
-      case "assignment-property": {
-        let type: Type | undefined = checker.getTypeAtLocation(reference.source);
-        for (const segment of reference.path) {
-          const receiver: Type = checker.getNonNullableType(type);
-          type = checker.getTypeOfPropertyOfType(receiver, String(segment));
-          if (!type && typeof segment === "number") type = checker.getIndexTypeOfType(receiver, IndexKind.Number);
-          if (!type) break;
-        }
-        if (type) binding = checker.getPropertyOfType(checker.getNonNullableType(type), reference.key);
-        break;
-      }
-      case "shorthand":
-        binding = checker.getShorthandAssignmentValueSymbol(reference.expression);
-        break;
-      case "name":
-        binding = bindings[position++];
-        break;
-      case "member":
-        binding = bindings[position++] ?? findLiteralMemberBinding(checker, reference);
-    }
-    const target = resolveAlias(checker, binding);
-    if (target) yield { reference, target };
-  }
-}
 
 function resolveValueRelationship(
   reference: ValueReference,
