@@ -81,19 +81,21 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
   }
 
   const readFile = track(readBytes, fileDigest, checkFirstLookup);
+  const realpath = track(path => readAvailable(() => realpathSync.native(path)) ?? path);
+  const fileExists = track(path => diskStat(path)?.isFile() ?? false, undefined, checkFirstLookup);
   const fs: FileSystemCallbacks = {
     readFile(path) {
       const bytes = readFile(path);
       return bytes && sourceText(bytes);
     },
-    fileExists: track(path => diskStat(path)?.isFile() ?? false, undefined, checkFirstLookup),
+    fileExists,
     directoryExists: track(path => diskStat(path)?.isDirectory() ?? false, undefined, (path, exists) => {
       if (!exists) checkFirstLookup(path);
     }),
     getAccessibleEntries: track(path => directoryEntries(path) ?? {
       files: [], directories: [], symlinks: [],
     }, undefined, checkFirstLookup),
-    realpath: track(path => readAvailable(() => realpathSync.native(path)) ?? path),
+    realpath,
     stat: track(path => {
       const stats = diskStat(path);
       return stats && { mode: stats.mode, size: stats.size, mtime: stats.mtime };
@@ -104,13 +106,36 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
 
   return {
     fs,
+    withFileEdits(changes: readonly (readonly [string, string])[]): FileSystemCallbacks {
+      const edits = new Map<string, string>();
+      for (const [path, content] of changes) {
+        if (!fileExists(path)) continue;
+        const target = realpath(path);
+        if (edits.has(target) && edits.get(target) !== content) {
+          throw new Error(`An experiment supplies conflicting edits for ${target}`);
+        }
+        edits.set(target, content);
+      }
+      if (edits.size === 0) return fs;
+
+      return {
+        ...fs,
+        readFile(path) {
+          const bytes = readFile(path);
+          if (!bytes) return;
+          // The request layer matches paths literally. Host fallback also needs to
+          // serve edits when TypeScript loads the file through another symlink path.
+          return edits.get(realpath(path)) ?? sourceText(bytes);
+        },
+      };
+    },
     verify() {
       if (!change) {
         const changedInput = checks.find(({ changed }) => changed());
         if (changedInput) change = { path: changedInput.path };
       }
       if (change) {
-        const detail = change.unverifiedLookup ? ` Cannot verify whether ${change.unverifiedLookup} was already missing.` : "";
+        const detail = change.unverifiedLookup ? ` Cannot verify the original state of ${change.unverifiedLookup}.` : "";
         throw new Error(`The TypeScript project baseline changed on disk at ${change.path}.${detail} Create a new baseline to compare experiments.`);
       }
     },

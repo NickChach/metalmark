@@ -1,5 +1,5 @@
 import {
-  existsSync, mkdtempDisposableSync, readFileSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync,
+  existsSync, mkdtempDisposableSync, readFileSync, renameSync, statSync, symlinkSync, unlinkSync, utimesSync, writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,10 +7,8 @@ import { expect, test } from "vitest";
 import { createTypeScriptExperimentSession } from "../src/experiments/typescript-experiments.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
-const config = JSON.stringify({
-  compilerOptions: { strict: true, module: "esnext", moduleResolution: "bundler", lib: ["es2022"], types: [] },
-  include: ["src/**/*.ts"],
-});
+const compilerOptions = { strict: true, module: "esnext", moduleResolution: "bundler", lib: ["es2022"], types: [] };
+const config = JSON.stringify({ compilerOptions, include: ["src/**/*.ts"] });
 
 test("a hypothetical return type change checks unchanged callers without writing either file", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
@@ -96,6 +94,33 @@ test("experiments with different edits to the same file share only the disk base
   expect(second.nodes.map(({ name }) => name)).toEqual(["secondValue"]);
   expect(baseline.nodes.map(({ name }) => name)).toEqual(["diskValue"]);
   expect(analyzeExperiment({})).toEqual(baseline);
+});
+
+test.each(["src/lib/value.ts", "src/alias/value.ts"])("an edit to %s reaches direct and symlinked imports", path => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  const source = "export const value = 1;";
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions, files: ["src/main.ts"] }),
+    "src/lib/value.ts": source,
+    "src/main.ts": [
+      'import { value as direct } from "./lib/value";',
+      'import { value as alias } from "./alias/value";',
+      "export const a: number = direct;",
+      "export const b: number = alias;",
+    ].join("\n"),
+  });
+  symlinkSync(join(fixture.path, "src/lib"), join(fixture.path, "src/alias"), "junction");
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  const result = analyzeExperiment({ files: new Map([[path, 'export const value = "changed";']]) });
+
+  expect(baseline.diagnostics).toBeUndefined();
+  expect(result.diagnostics).toEqual([
+    expect.objectContaining({ code: "TS2322", file: "src/main.ts", line: 3 }),
+    expect.objectContaining({ code: "TS2322", file: "src/main.ts", line: 4 }),
+  ]);
+  expect(readFileSync(join(fixture.path, "src/lib/value.ts"), "utf8")).toBe(source);
 });
 
 test("a disk edit invalidates the baseline even when the experiment shadows the edited file", () => {
@@ -186,4 +211,25 @@ test.each([
   expect(analyzeExperiment({
     files: new Map([["src/entry.ts", `export { value } from "${specifier}";`]]),
   }).diagnostics).toEqual([expect.objectContaining({ code: "TS2307", file: "src/entry.ts" })]);
+});
+
+test("moving an existing directory into a newly referenced path invalidates the baseline", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "app/tsconfig.json");
+  writeFixtureFiles(fixture.path, {
+    "app/tsconfig.json": config,
+    "app/src/entry.ts": "export const entry = 1;",
+    "shared/old/lib/package.json": '{"type":"module"}',
+    "shared/old/lib/value.ts": "export const value = 2;",
+  });
+  const experiment = {
+    files: new Map([["src/entry.ts", 'export { value } from "../../shared/new/lib/value";']]),
+  };
+  expect(createTypeScriptExperimentSession(configPath).analyzeExperiment(experiment).diagnostics)
+    .toEqual([expect.objectContaining({ code: "TS2307" })]);
+
+  const { analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  renameSync(join(fixture.path, "shared/old"), join(fixture.path, "shared/new"));
+
+  expect(() => analyzeExperiment(experiment)).toThrow(/baseline changed on disk.*shared[\\/]new/);
 });

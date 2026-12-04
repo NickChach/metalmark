@@ -41,10 +41,25 @@ export interface BaselineChange {
 export function createFirstLookupCheck(projectDirectory: string, { directoryEntries, stat }: FileSystemProbe) {
   const startedAt = Date.now();
   const namesByDirectory = captureDirectoryNames(projectDirectory, directoryEntries);
+  const changedSinceStart = (ctimeMs: number) => Math.floor(ctimeMs) > startedAt;
 
   return (path: string): BaselineChange | undefined => {
     const stats = stat(path);
-    if (stats) return Math.floor(stats.ctimeMs) > startedAt ? { path } : undefined;
+    if (stats) {
+      if (changedSinceStart(stats.ctimeMs)) return { path };
+
+      // A directory can move into this path without changing its descendants' timestamps.
+      for (let child = path, parent = dirname(child); child !== parent; child = parent, parent = dirname(child)) {
+        const names = namesByDirectory.get(parent);
+        if (names) {
+          if (!names.has(basename(child))) return { path: child };
+        } else if (child !== path) {
+          const ancestor = stat(child);
+          if (ancestor && changedSinceStart(ancestor.ctimeMs)) return { path: child, unverifiedLookup: path };
+        }
+      }
+      return;
+    }
 
     for (let missing = path; ;) {
       const parent = dirname(missing);
@@ -54,7 +69,7 @@ export function createFirstLookupCheck(projectDirectory: string, { directoryEntr
 
       const parentStats = stat(parent);
       if (parentStats) {
-        if (Math.floor(parentStats.ctimeMs) > startedAt) return { path: parent, unverifiedLookup: path };
+        if (changedSinceStart(parentStats.ctimeMs)) return { path: parent, unverifiedLookup: path };
         return;
       }
       missing = parent;

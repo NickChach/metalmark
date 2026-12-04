@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { createFileSystemLayer } from "typescript/fs";
+import { createFileSystemLayer, type FileSystemCallbacks } from "typescript/fs";
 import { trackTypeScriptBaseline } from "./typescript-baseline-filesystem.ts";
 import { collectTypeScriptGraph } from "../analysis/typescript-graph.ts";
 import { collectTypeScriptProjectInspection, withTypeScriptProject } from "../project/typescript-project.ts";
@@ -19,13 +19,13 @@ export function createTypeScriptExperimentSession(configFile: string) {
   const directory = dirname(configPath);
   const host = trackTypeScriptBaseline(directory);
 
-  function analyze(fileSystem?: ReturnType<typeof createFileSystemLayer>) {
+  function analyze(fileSystem?: ReturnType<typeof createFileSystemLayer>, hostFileSystem: FileSystemCallbacks = host.fs) {
     host.verify();
     try {
       return withTypeScriptProject(configPath, context => ({
         ...collectTypeScriptGraph(context),
         ...collectTypeScriptProjectInspection(context),
-      }), fileSystem, host.fs);
+      }), fileSystem, hostFileSystem);
     } finally {
       host.verify();
     }
@@ -39,7 +39,7 @@ export function createTypeScriptExperimentSession(configFile: string) {
       for (const [path] of changes) {
         if (removals.has(path)) throw new Error(`An experiment cannot both change and remove ${path}`);
       }
-      return analyze(createFileSystemLayer(changes, { removedPaths: [...removals] }));
+      return analyze(createFileSystemLayer(changes, { removedPaths: [...removals] }), host.withFileEdits(changes));
     },
   };
 }
