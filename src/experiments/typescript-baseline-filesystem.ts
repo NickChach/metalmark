@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
 import { createFirstLookupCheck, type BaselineChange } from "./typescript-first-lookup.ts";
@@ -52,12 +52,20 @@ function fileDigest(bytes: Buffer | undefined): string | undefined {
 
 /** Record host inputs, including failed lookups, across all views of a selected project. */
 export function trackTypeScriptBaseline(projectDirectory: string) {
-  const firstLookupChange = createFirstLookupCheck(projectDirectory, { directoryEntries, stat: diskStat });
+  const { firstLookupChange, linkChange } = createFirstLookupCheck(projectDirectory, {
+    directoryEntries,
+    stat: diskStat,
+    linkStat(path) {
+      const entry = readAvailable(() => lstatSync(path));
+      if (entry?.isSymbolicLink()) return entry;
+    },
+  });
   const checks: { path: string; changed: () => boolean }[] = [];
   let change: BaselineChange | undefined;
 
   function checkFirstLookup(path: string): void {
     change ??= firstLookupChange(path);
+    realpath(path);
   }
 
   function track<T>(
@@ -81,10 +89,12 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
   }
 
   const readFile = track(readBytes, fileDigest, checkFirstLookup);
-  const realpath = track(path => readAvailable(() => realpathSync.native(path)) ?? path);
+  const realpath = track(path => readAvailable(() => realpathSync.native(path)) ?? path, undefined, path => {
+    change ??= linkChange(path);
+  });
   const fileExists = track(path => diskStat(path)?.isFile() ?? false, undefined, checkFirstLookup);
-  const fs: FileSystemCallbacks = {
-    readFile(path) {
+  const fs = {
+    readFile(path: string) {
       const bytes = readFile(path);
       return bytes && sourceText(bytes);
     },
@@ -102,33 +112,10 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
     }, undefined, checkFirstLookup),
     writeFile: serverFS.noop,
     removeFile: serverFS.noop,
-  };
+  } satisfies FileSystemCallbacks;
 
   return {
     fs,
-    withFileEdits(changes: readonly (readonly [string, string])[]): FileSystemCallbacks {
-      const edits = new Map<string, string>();
-      for (const [path, content] of changes) {
-        if (!fileExists(path)) continue;
-        const target = realpath(path);
-        if (edits.has(target) && edits.get(target) !== content) {
-          throw new Error(`An experiment supplies conflicting edits for ${target}`);
-        }
-        edits.set(target, content);
-      }
-      if (edits.size === 0) return fs;
-
-      return {
-        ...fs,
-        readFile(path) {
-          const bytes = readFile(path);
-          if (!bytes) return;
-          // The request layer matches paths literally. Host fallback also needs to
-          // serve edits when TypeScript loads the file through another symlink path.
-          return edits.get(realpath(path)) ?? sourceText(bytes);
-        },
-      };
-    },
     verify() {
       if (!change) {
         const changedInput = checks.find(({ changed }) => changed());

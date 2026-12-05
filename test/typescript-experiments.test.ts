@@ -123,6 +123,124 @@ test.each(["src/lib/value.ts", "src/alias/value.ts"])("an edit to %s reaches dir
   expect(readFileSync(join(fixture.path, "src/lib/value.ts"), "utf8")).toBe(source);
 });
 
+test.each(["lib", "alias"])("a move through %s affects direct and symlinked imports", directory => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  const imports = (path: string) => [
+    `import { value as direct } from "./lib/${path}";`,
+    `import { value as alias } from "./alias/${path}";`,
+    "export const total = direct + alias;",
+  ].join("\n");
+  const source = "export const value = 1;";
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions, files: ["entry.ts"] }),
+    "lib/old.ts": source,
+    "entry.ts": imports("old"),
+  });
+  symlinkSync(join(fixture.path, "lib"), join(fixture.path, "alias"), "junction");
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  const move = {
+    removedPaths: new Set([`${directory}/old.ts`]),
+    files: new Map([[`${directory}/new/value.ts`, source]]),
+  };
+  expect(baseline.diagnostics).toBeUndefined();
+  const removed = analyzeExperiment(move);
+  expect(removed.sourceFiles).toEqual(["entry.ts"]);
+  expect(removed.diagnostics).toEqual([
+    expect.objectContaining({ code: "TS2307", line: 1 }),
+    expect.objectContaining({ code: "TS2307", line: 2 }),
+  ]);
+  const moved = analyzeExperiment({ ...move, files: new Map([...move.files, ["entry.ts", imports("new/value")]]) });
+  expect(moved.diagnostics).toBeUndefined();
+  expect(moved.sourceFiles).toEqual(["alias/new/value.ts", "entry.ts", "lib/new/value.ts"]);
+  expect(existsSync(join(fixture.path, "lib/new"))).toBe(false);
+  expect(readFileSync(join(fixture.path, "lib/old.ts"), "utf8")).toBe(source);
+});
+
+test("glob discovery sees virtual files below a directory symlink", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions, include: ["alias/**/*.ts"] }),
+    "lib/old.ts": "export const old = 1;",
+  });
+  symlinkSync(join(fixture.path, "lib"), join(fixture.path, "alias"), "junction");
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  expect(baseline.rootFiles).toEqual(["alias/old.ts"]);
+  const result = analyzeExperiment({
+    removedPaths: new Set(["lib/old.ts"]),
+    files: new Map([["lib/nested/new.ts", "export const added = 1;"]]),
+  });
+  expect(result.diagnostics).toBeUndefined();
+  expect(result.rootFiles).toEqual(["alias/nested/new.ts"]);
+});
+
+test("deleting a file symlink leaves edits to its target accessible", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions, files: ["entry.ts"] }),
+    "lib/value.ts": "export const value = 1;",
+    "entry.ts": [
+      'import { value } from "./lib/value";',
+      'import { value as linked } from "./alias/link";',
+      "export const total = value + linked;",
+    ].join("\n"),
+  });
+  symlinkSync(join(fixture.path, "lib"), join(fixture.path, "alias"), "junction");
+  symlinkSync(join(fixture.path, "lib/value.ts"), join(fixture.path, "lib/link.ts"));
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  expect(baseline.diagnostics).toBeUndefined();
+  const result = analyzeExperiment({
+    removedPaths: new Set(["lib/link.ts"]),
+    files: new Map([["lib/value.ts", "export const added = 1;"]]),
+  });
+  expect(result.diagnostics).toEqual([
+    expect.objectContaining({ code: "TS2305", line: 1 }),
+    expect.objectContaining({ code: "TS2307", line: 2 }),
+  ]);
+});
+
+test("a retargeted symlink invalidates a baseline before its first import", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  const link = join(fixture.path, "lib/value.ts");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": config,
+    "src/entry.ts": "export const initial = 1;",
+    "lib/original.ts": "export const value = 1;",
+    "lib/replacement.ts": 'export const value = "replacement";',
+  });
+  symlinkSync(join(fixture.path, "lib/original.ts"), link);
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  expect(baseline.sourceFiles).toEqual(["src/entry.ts"]);
+  unlinkSync(link);
+  symlinkSync(join(fixture.path, "lib/replacement.ts"), link);
+
+  expect(() => analyzeExperiment({
+    files: new Map([["src/entry.ts", 'export { value } from "../lib/value";']]),
+  })).toThrow(/baseline changed on disk.*lib[\\/]value\.ts/);
+});
+
+test("an experiment reports newly introduced declaration errors", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { ...compilerOptions, declaration: true }, files: ["entry.ts"] }),
+    "entry.ts": "export const Service = class { token = 1; };",
+  });
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  expect(baseline.diagnostics).toBeUndefined();
+  expect(analyzeExperiment({
+    files: new Map([["entry.ts", "export const Service = class { private token = 1; };"]]),
+  }).diagnostics).toEqual([expect.objectContaining({ code: "TS4094", file: "entry.ts" })]);
+});
+
 test("a disk edit invalidates the baseline even when the experiment shadows the edited file", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
   const source = "export const diskValue = 1;";

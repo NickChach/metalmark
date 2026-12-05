@@ -6,6 +6,43 @@ import { findDependents } from "../src/graph/dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "../src/analysis/relationships/calls/typescript-calls.ts";
 import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
 import { singleFileProject } from "./fixtures/single-file-project.ts";
+import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+
+test("reads a namespace export when assigning it to a local binding", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-namespace-assignment-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ files: ["entry.ts"] }),
+    "model.ts": "export let count = 1;",
+    "entry.ts": [
+      'import * as model from "./model";',
+      "let local = 0;",
+      "export function refresh() { ({ count: local } = model); }",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  expect(graph.outgoing.get("function:entry.ts#refresh")?.map(({ kind, to }) => [kind, to])).toEqual([
+    ["READS", "variable:model.ts#count"],
+    ["WRITES", "variable:entry.ts#local"],
+  ]);
+});
+
+test("finds bound functions and their callers through impact", () => {
+  using fixture = singleFileProject("entry.ts", [
+    "export function compute(input: number) { return input + 1; }",
+    "export const bound = compute.bind(undefined, 4);",
+    'export const bracketBound = (compute)["bind"](undefined, 5);',
+    "export const run = () => bound();",
+  ]);
+
+  const graph = buildTypeScriptGraph(fixture.configPath);
+  const { dependents } = findDependents(graph, ["function:entry.ts#compute"]);
+  expect(dependents.map(({ id, path }) => [id, path.map(({ kind }) => kind)])).toEqual([
+    ["variable:entry.ts#bound", ["REFERENCES"]],
+    ["variable:entry.ts#bracketBound", ["REFERENCES"]],
+    ["variable:entry.ts#run", ["CALLS", "REFERENCES"]],
+  ]);
+});
 
 test("records inferred binding types and follows dependencies on named types", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-bindings-"));

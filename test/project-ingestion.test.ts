@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { inspectTypeScriptProject } from "../src/project/typescript-project.ts";
+import { singleFileProject } from "./fixtures/single-file-project.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
 test("ingestion honors inherited configuration and lists files reached through imports", () => {
@@ -73,6 +74,16 @@ test("ingestion lists each overlapping compiler diagnostic once", () => {
   expect(diagnostics).toEqual([
     { code: "TS5055", severity: "error", message: expect.stringContaining("first.js") },
     { code: "TS5055", severity: "error", message: expect.stringContaining("second.js") },
+  ]);
+});
+
+test.each([{ declaration: true }, { composite: true }])("ingestion reports declaration diagnostics with %j", options => {
+  using fixture = singleFileProject("entry.ts", [
+    "export const Service = class { private token = 1; read() { return this.token; } };",
+  ], options);
+
+  expect(inspectTypeScriptProject(fixture.configPath).diagnostics).toEqual([
+    expect.objectContaining({ code: "TS4094", severity: "error", file: "entry.ts", line: 1 }),
   ]);
 });
 

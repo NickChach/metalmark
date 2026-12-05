@@ -41,6 +41,10 @@ export function projectReportMetadata(
     if (sourceFiles.length) {
       for (const diagnostic of program.getSyntacticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
       for (const diagnostic of program.getSemanticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
+      const { declaration, composite } = program.getCompilerOptions();
+      if (declaration ?? composite) {
+        for (const diagnostic of program.getDeclarationDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
+      }
     }
   }
   const seenDiagnostics = new Set<string>();

@@ -4,6 +4,7 @@ import { basename, dirname, join } from "node:path";
 interface FileSystemProbe {
   directoryEntries(path: string): { files: readonly string[]; directories: readonly string[]; symlinks: readonly string[] } | undefined;
   stat(path: string): Pick<Stats, "ctimeMs"> | undefined;
+  linkStat(path: string): Pick<Stats, "ctimeMs"> | undefined;
 }
 
 function captureDirectoryNames(projectDirectory: string, directoryEntries: FileSystemProbe["directoryEntries"]) {
@@ -38,12 +39,19 @@ export interface BaselineChange {
   unverifiedLookup?: string;
 }
 
-export function createFirstLookupCheck(projectDirectory: string, { directoryEntries, stat }: FileSystemProbe) {
+export function createFirstLookupCheck(projectDirectory: string, { directoryEntries, stat, linkStat }: FileSystemProbe) {
   const startedAt = Date.now();
   const namesByDirectory = captureDirectoryNames(projectDirectory, directoryEntries);
   const changedSinceStart = (ctimeMs: number) => Math.floor(ctimeMs) > startedAt;
 
-  return (path: string): BaselineChange | undefined => {
+  function linkChange(path: string): BaselineChange | undefined {
+    for (let child = path, parent = dirname(child); child !== parent; child = parent, parent = dirname(child)) {
+      const link = linkStat(child);
+      if (link && changedSinceStart(link.ctimeMs)) return { path: child };
+    }
+  }
+
+  function firstLookupChange(path: string): BaselineChange | undefined {
     const stats = stat(path);
     if (stats) {
       if (changedSinceStart(stats.ctimeMs)) return { path };
@@ -74,5 +82,6 @@ export function createFirstLookupCheck(projectDirectory: string, { directoryEntr
       }
       missing = parent;
     }
-  };
+  }
+  return { firstLookupChange, linkChange };
 }

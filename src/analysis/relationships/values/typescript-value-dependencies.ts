@@ -54,7 +54,7 @@ function resolveValueRelationship(
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {
     if (receiver && !isNamespaceReference(receiver, checker)) return;
-    kinds = accessKinds(expression);
+    kinds = destructured ? ["READS"] : accessKinds(expression);
     for (const handle of target.declarations) {
       const variable = index.resolveVariable(handle);
       if (variable) targetIds.add(variable.id);
