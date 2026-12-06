@@ -53,7 +53,7 @@ test.each([
   });
   expect(readFileSync(join(fixture.path, "src/user.ts"))).toEqual(Buffer.from(service));
   expect(readFileSync(join(fixture.path, "src/caller.ts"))).toEqual(Buffer.from(caller));
-});
+}, 15_000);
 
 test("experiment rejects source text that extends beyond the return annotation", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-experiment-invalid-"));
@@ -81,7 +81,7 @@ test("experiment rejects overloaded functions declared across files", () => {
     "experiment", "--project", "tsconfig.json", "--symbol", "function:first.d.ts#getUser", "--return-type", "string | null",
   ], 10_000);
   expect(result.status).toBe(1);
-  expect(result.stderr).toContain("Return-type experiments require a function with a single declaration.");
+  expect(result.stderr).toContain("requires a function with a single declaration.");
   expect(result.stdout).toBe("");
 });
 

@@ -205,7 +205,7 @@ sites are outside the Phase I report schema.
 
 These options can be combined with one another and with `--max-depth`.
 
-## Try a function return-type change
+## Try a source transformation
 
 ```sh
 npm run dev -- experiment --project ./tsconfig.json \
@@ -219,3 +219,25 @@ Metalmark typechecks the edit in memory without writing to disk.
 The JSON report includes `configPath`, `symbolId`, `returnType`, `introducedDiagnostics`, and `resolvedDiagnostics`. Introduced
 diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline. The command exits with status
 0 when the experiment produces a report, including when the proposed change introduces compiler errors.
+
+Select one transformation for each `experiment` invocation.
+
+| Options | Effect |
+| --- | --- |
+| `--symbol <id> --return-type <type>` | Add or replace the return annotation of a top-level TypeScript function with a single declaration. |
+| `--symbol <id> --delete-function` | Delete a top-level TypeScript function with a single declaration. |
+| `--symbol <id> --parameters <list>` | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `--parameters ''` for an empty list. |
+| `--symbol <id> --interface-property <name> --property-type <type>` | Add a required property to a top-level interface or change the type of an existing property. An existing property's optional and readonly modifiers are preserved. |
+| `--remove-import <file>:<line>:<column>` | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory. |
+| `--symbol <id> --rename <name> [--mode <mode>]` | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases. |
+| `--symbol <id> --move-to <file> [--mode <mode>]` | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
+
+Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. Coordinated
+moves redirect direct named imports and re-exports, carry referenced imports to the destination, and leave the original module
+forwarding the export for namespace imports and other indirect consumers. They reject moves with private module dependencies,
+conflicting destination bindings, and module-relative constructs inside functions moved across directories. A coordinated rename
+that would change a reference's binding exits with an error.
+
+The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
+alongside the same diagnostic arrays. Run `npm run audit:phase-ii-transformations` to check the built CLI against the pinned compiler
+on manually edited fixtures.

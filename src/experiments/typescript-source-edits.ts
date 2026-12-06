@@ -1,0 +1,152 @@
+import { dirname, resolve } from "node:path";
+import type { SourceFile } from "typescript/ast";
+import type { TypeScriptProjectContext } from "../project/typescript-project.ts";
+import type { ProjectDiagnostic } from "../project/typescript-project-diagnostics.ts";
+import { createTypeScriptExperimentRunner } from "./typescript-experiments.ts";
+
+export interface SourceEdit {
+  source: SourceFile;
+  start: number;
+  end: number;
+  replacement: string;
+}
+
+interface ChangedRange {
+  start: number;
+  beforeEnd: number;
+  afterEnd: number;
+  shift: number;
+}
+
+interface EditedFile {
+  path: string;
+  content: string;
+  ranges: ChangedRange[];
+}
+
+interface Transformation {
+  edits: readonly SourceEdit[];
+  validate?(context: TypeScriptProjectContext): void;
+}
+
+function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: string) => string) {
+  const groups = new Map<string, SourceEdit[]>();
+  for (const edit of edits) {
+    const path = realpath(edit.source.fileName);
+    const group = groups.get(path) ?? [];
+    if (!group.some(({ start, end, replacement }) =>
+      start === edit.start && end === edit.end && replacement === edit.replacement
+    )) group.push(edit);
+    groups.set(path, group);
+  }
+
+  const files = new Map<string, EditedFile>();
+  for (const [physicalPath, group] of groups) {
+    group.sort((left, right) => left.start - right.start || left.end - right.end);
+    const source = group[0].source;
+    let previous: SourceEdit | undefined;
+    let shift = 0;
+    const ranges: ChangedRange[] = [];
+    for (const edit of group) {
+      if (edit.start < 0 || edit.end < edit.start || edit.end > source.text.length
+        || (previous && (edit.start < previous.end || edit.start === previous.start)) || edit.source.text !== source.text) {
+        throw new Error(`Invalid or overlapping source edits in ${source.fileName}.`);
+      }
+      previous = edit;
+
+      // Diagnostics in text shared by both versions can still be matched.
+      const before = source.text.slice(edit.start, edit.end);
+      const after = edit.replacement;
+      if (before === after) continue;
+      let prefix = 0;
+      while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
+      let beforeEnd = before.length;
+      let afterEnd = after.length;
+      while (beforeEnd > prefix && afterEnd > prefix && before[beforeEnd - 1] === after[afterEnd - 1]) {
+        beforeEnd--;
+        afterEnd--;
+      }
+      ranges.push({
+        start: edit.start + prefix,
+        beforeEnd: edit.start + beforeEnd,
+        afterEnd: edit.start + afterEnd + shift,
+        shift,
+      });
+      shift += after.length - before.length;
+    }
+
+    let content = source.text;
+    for (const { start, end, replacement } of [...group].reverse()) {
+      content = content.slice(0, start) + replacement + content.slice(end);
+    }
+    files.set(physicalPath, { path: source.fileName, content, ranges });
+  }
+  return files;
+}
+
+function baselineOffset(offset: number, ranges: readonly ChangedRange[], modified: boolean) {
+  let shift = 0;
+  for (const range of ranges) {
+    const start = range.start + (modified ? range.shift : 0);
+    if (offset < start) break;
+    const end = modified ? range.afterEnd : range.beforeEnd;
+    if (offset < end) return undefined;
+    shift = range.afterEnd - range.beforeEnd;
+  }
+  return modified ? offset - shift : offset;
+}
+
+function locateDiagnostics(
+  context: TypeScriptProjectContext,
+  files: ReadonlyMap<string, EditedFile>,
+  realpath: (path: string) => string,
+  modified: boolean,
+) {
+  const directory = dirname(context.configPath);
+  const keys = new Set<string>();
+  const entries = (context.reportMetadata.diagnostics ?? []).map(diagnostic => {
+    const key = diagnosticKey(diagnostic);
+    if (key !== undefined) keys.add(key);
+    return { diagnostic, key };
+  });
+  return { entries, keys };
+
+  function diagnosticKey({ file, line, column, ...details }: ProjectDiagnostic) {
+    if (file !== undefined && line !== undefined && column !== undefined) {
+      const path = resolve(directory, file);
+      const edited = files.get(realpath(path));
+      if (edited) {
+        const source = context.project.program.getSourceFile(path) ?? context.project.program.getSourceFile(edited.path);
+        if (!source) return undefined;
+        const position = source.getPositionOfLineAndCharacter(line - 1, column - 1);
+        const offset = baselineOffset(position, edited.ranges, modified);
+        return offset === undefined ? undefined : JSON.stringify({ ...details, file, offset });
+      }
+    }
+    return JSON.stringify({ ...details, file, line, column });
+  }
+}
+
+export function runSourceTransformation(
+  configFile: string,
+  plan: (context: TypeScriptProjectContext) => Transformation,
+) {
+  const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
+  const baseline = analyze(context => {
+    const { edits, validate } = plan(context);
+    const files = applySourceEdits(edits, realpath);
+    return { files, validate, diagnostics: locateDiagnostics(context, files, realpath, false) };
+  });
+  const files = new Map([...baseline.files.values()].map(({ path, content }) => [path, content]));
+  return analyze(context => {
+    baseline.validate?.(context);
+    const modified = locateDiagnostics(context, baseline.files, realpath, true);
+    return {
+      configPath: context.configPath,
+      introducedDiagnostics: modified.entries
+        .filter(({ key }) => key === undefined || !baseline.diagnostics.keys.has(key)).map(({ diagnostic }) => diagnostic),
+      resolvedDiagnostics: baseline.diagnostics.entries
+        .filter(({ key }) => key === undefined || !modified.keys.has(key)).map(({ diagnostic }) => diagnostic),
+    };
+  }, { files });
+}
