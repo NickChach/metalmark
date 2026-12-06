@@ -12,7 +12,7 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"audit:phase-i": "npm run typecheck:test && npm test && npm run build && node test/acceptance/phase-i.ts",
+		"audit:phase-i": "node test/acceptance/phase-i/audit.ts",
 		"audit:phase-ii-transformations": "npm run build && node test/acceptance/phase-ii-transformations.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"typecheck:test": "tsc -p test/tsconfig.json",

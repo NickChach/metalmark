@@ -1,6 +1,34 @@
 # Phase I acceptance audit
 
-Run `npm run audit:phase-i` from the repository root with the Node version in `.nvmrc` and the locked dependencies installed. The command typechecks the tests, runs the existing Vitest suite, builds the CLI, and checks its JSON output against independently specified expectations. After building, `node test/acceptance/phase-i.ts` runs the CLI matrix alone. It collects discrepancies from the fixture and exits with status 1 if any check fails.
+Run `npm run audit:phase-i` from the repository root with the Node version in `.nvmrc` and the locked dependencies. The command typechecks the tests, runs Vitest, builds the CLI, and exercises the built CLI against independent expectations. It checks which required cases ran and fails on missing, skipped, duplicate, or failing evidence and on open sign-off items. After building, `node test/acceptance/phase-i.ts` runs the larger CLI fixture independently.
+
+To keep a machine-readable record, send the JSON to a path outside the candidate checkout.
+
+```sh
+npm run --silent audit:phase-i -- --json > /tmp/metalmark-phase-i.json
+```
+
+The report includes the Git revision and working-tree state, installed Node and TypeScript versions, stage results, required case IDs with their observed evidence, scope decisions, and defect records.
+
+## Reviewing the contract
+
+The [contract](phase-i/contract.ts) maps the six deliverables in [roadmap §17](../../whitepaper.md#17-implementation-roadmap) to promises in the [root README](../../README.md). Each case identifies its expected behavior and points to evidence from a built-CLI fixture or a named Vitest test. Review both directions. Every promise needs coverage, and each required case needs a source and an independent expected answer. Record decisions about ambiguous promises in the [review record](phase-i/review.ts).
+
+| Area | Input categories to examine | Implementation paths to review |
+| --- | --- | --- |
+| Ingestion and diagnostics | Root selection, inherited configs, project references, local versus external declarations, logical paths, clean and partial programs, compiler options that affect diagnostics | Compiler file metadata filters, config/program errors, solution-only warnings, diagnostic collection and deduplication |
+| Symbols and signatures | Declaration and binding kinds, explicit versus inferred types, overload and implementation locations, member naming, constructor properties, callbacks, line shifts | Declaration indexing and representative selection, inferred type filtering, owner lookup, ID encoding |
+| Relationships | Edge kind, import form, evidence location, declaration and owning scope, static syntax variants, unresolved and ambiguous targets | Syntax dispatch and early exits in the individual collectors. Check both false positives and omissions at shadowing, dynamic key, external target and callback boundaries. |
+| Reverse traversal | Isolated nodes, chains, shared dependents, cycles, parallel edges, tied paths, target sets, depth and edge filters | Graph direction, visitation and route selection, per-target exclusions, filter application, path serialization |
+| CLI and reports | Usable input, invalid options and missing inputs, clean and partial reports, unknown targets, repeated executions and controlled edits | Argument validation, build entry points, error exits, stable JSON ordering, agreement among reports |
+
+Use the pinned compiler for diagnostics and resolution, source annotations for expected graph facts, and hand-authored graphs or an independent distance oracle for traversal. Apply representative syntax variants across multiple input categories. The matrix includes module-form variants and a controlled change to a callee. The traversal oracle enumerates every directed graph on three nodes across target sets, depth limits and relationship filters.
+
+For each blocker, capture the failing case, trace the shared cause, add adjacent supported and excluded examples, and rerun the affected family after the fix. Record the regression case ID alongside the defect. When a blocker exposes an input category the contract missed, reopen the claims that depend on the same rule.
+
+## Candidate decision
+
+Run the gate on the exact clean candidate. Check that the applicable contract rows have passing evidence and the review record has no open items. Challenge the evidence with representative implementation faults in an isolated copy. Add a fresh source-derived fixture or real-project query whose expected answer was written before inspecting the tool output. Record the candidate revision, results and any remaining limits in the sign-off record. Reopen affected rows and rerun the gate whenever the candidate changes.
 
 | Roadmap deliverable | Acceptance evidence |
 | --- | --- |

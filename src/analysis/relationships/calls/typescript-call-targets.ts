@@ -25,19 +25,15 @@ export function resolveTypeScriptCall(call: Invocation, checker: Checker, index:
   if (!target?.valueDeclaration) return;
   let handle = target.valueDeclaration;
 
-  if (isNewExpression(call)) {
-    if (receiver && !isNamespaceReference(receiver, checker)) return;
-    if (isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;
-    return index.resolveVariable(handle);
-  }
-
-  if (receiver && isMethodDeclaration.Handle(handle)) {
+  const construction = isNewExpression(call);
+  if (!construction && receiver && isMethodDeclaration.Handle(handle)) {
     const member = index.resolveMember(target, "method");
     if (!member) return;
     const method = index.resolveDeclaration(handle)?.symbol;
     return method?.id === member.id ? method : undefined;
   }
   if (receiver && !isNamespaceReference(receiver, checker)) return;
+  if (construction && isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;
   if (!isFunctionDeclaration.Handle(handle)) return index.resolveVariable(handle);
 
   const declarationPath = handle.path;

@@ -1,0 +1,17 @@
+import { fileURLToPath } from "node:url";
+import { cliInputCases } from "./cli-input.ts";
+import { constructorCase } from "./constructors.ts";
+import { depthOneCases } from "./depth-one.ts";
+
+const cli = fileURLToPath(new URL("../../../dist/cli.js", import.meta.url));
+const cases = [...depthOneCases(cli), constructorCase(cli), ...cliInputCases(cli)];
+const results = cases.map(({ name, run }) => {
+  try {
+    run();
+    return { name, status: "passed" };
+  } catch (error) {
+    return { name, status: "failed", error: error instanceof Error ? error.stack : String(error) };
+  }
+});
+console.log(JSON.stringify(results));
+if (results.some(({ status }) => status !== "passed")) process.exitCode = 1;
