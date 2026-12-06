@@ -1,7 +1,7 @@
 import { dirname, relative, resolve, sep } from "node:path";
 import {
-  SyntaxKind, type ImportClause, type ImportDeclaration, type ImportSpecifier, type NamespaceImport, type Node,
-  type SourceFile,
+  SyntaxKind, type Expression, type ImportClause, type ImportDeclaration, type ImportSpecifier, type NamespaceImport,
+  type Node, type SourceFile,
 } from "typescript/ast";
 import {
   isExportDeclaration, isImportClause, isImportDeclaration, isImportSpecifier, isNamedExports, isNamedImports,
@@ -85,27 +85,32 @@ export function removeMovedImportBindings(
   return { source, start: statement.getStart(source), end: statement.end, replacement };
 }
 
+function* namedModuleLinks(source: SourceFile, name: string) {
+  for (const statement of source.statements) {
+    if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) continue;
+    const module = statement.moduleSpecifier;
+    if (!module) continue;
+    const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
+    const bindings = isExportDeclaration(statement) ? statement.exportClause : clause?.namedBindings;
+    if (!bindings || (!isNamedImports(bindings) && !isNamedExports(bindings))) continue;
+    const matching = bindings.elements.filter(element => (element.propertyName ?? element.name).text === name);
+    if (matching.length) yield { statement, module, clause, bindings, matching };
+  }
+}
+
+function moduleDeclarations(checker: Checker, module: Expression) {
+  return resolveAlias(checker, checker.getSymbolAtLocation(module))?.declarations ?? [];
+}
+
 export function rewiredNamedLinks(
   program: Program, checker: Checker, source: SourceFile, origin: SourceFile, destination: SourceFile, name: string,
 ) {
   const rewrites = [];
-  for (const statement of source.statements) {
-    if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) continue;
-    const module = statement.moduleSpecifier;
-    if (!module || !isStringLiteral(module)) continue;
-    const binding = resolveAlias(checker, checker.getSymbolAtLocation(module));
-    if (!binding?.declarations.some(handle => {
+  for (const { statement, module, clause, bindings, matching: moved } of namedModuleLinks(source, name)) {
+    if (!isStringLiteral(module) || !moduleDeclarations(checker, module).some(handle => {
       const declaration = handle.resolve();
       return declaration?.kind === SyntaxKind.SourceFile && declaration.getSourceFile() === origin;
     })) continue;
-
-    const clause = isImportDeclaration(statement) ? statement.importClause : undefined;
-    const imports = clause?.namedBindings;
-    const exports = isExportDeclaration(statement) ? statement.exportClause : undefined;
-    const bindings = imports && isNamedImports(imports) ? imports : exports && isNamedExports(exports) ? exports : undefined;
-    if (!bindings) continue;
-    const moved = bindings.elements.filter(element => (element.propertyName ?? element.name).text === name);
-    if (!moved.length) continue;
     if (statement.attributes || (clause?.phaseModifier !== undefined && clause.phaseModifier !== SyntaxKind.TypeKeyword)) {
       throw new Error("A coordinated move cannot redirect attributed or deferred imports and re-exports.");
     }
@@ -140,17 +145,10 @@ export function checkRewiredNamedLinks(
   checker: Checker, source: SourceFile, destination: SourceFile, moved: Node, name: string, links: readonly string[],
 ) {
   const remaining = [...links];
-  for (const statement of source.statements) {
-    if (!isImportDeclaration(statement) && !isExportDeclaration(statement)) continue;
-    const module = statement.moduleSpecifier;
-    if (!module) continue;
-    const binding = resolveAlias(checker, checker.getSymbolAtLocation(module));
-    if (!binding?.declarations.some(handle => handle.resolve()?.getSourceFile() === destination)) continue;
-    const bindings = isImportDeclaration(statement) ? statement.importClause?.namedBindings : statement.exportClause;
-    if (!bindings || (!isNamedImports(bindings) && !isNamedExports(bindings))) continue;
-    const candidates = bindings.elements.filter(element => (element.propertyName ?? element.name).text === name
-      && resolveAlias(checker, checker.getSymbolAtLocation(element.name))
-        ?.declarations.some(handle => handle.resolve() === moved));
+  for (const { statement, module, matching } of namedModuleLinks(source, name)) {
+    if (!moduleDeclarations(checker, module).some(handle => handle.resolve()?.getSourceFile() === destination)) continue;
+    const candidates = matching.filter(element => resolveAlias(checker, checker.getSymbolAtLocation(element.name))
+      ?.declarations.some(handle => handle.resolve() === moved));
     for (const link of describeLinks(statement, candidates)) {
       const position = remaining.indexOf(link);
       if (position !== -1) remaining.splice(position, 1);

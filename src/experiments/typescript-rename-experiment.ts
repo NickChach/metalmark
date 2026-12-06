@@ -16,16 +16,21 @@ function resolvesTo(checker: Checker, binding: Symbol | undefined, declaration: 
   return resolveAlias(checker, binding)?.declarations.some(handle => handle.resolve() === declaration) ?? false;
 }
 
-function referenceBinding(checker: Checker, node: Node) {
+function renameBinding(checker: Checker, node: Node) {
   const parent = node.parent;
   if (parent && isShorthandPropertyAssignment(parent) && parent.name === node) {
-    return checker.getShorthandAssignmentValueSymbol(parent);
+    return { binding: checker.getShorthandAssignmentValueSymbol(parent), explicitAlias: false };
   }
   if (parent && isElementAccessExpression(parent) && parent.argumentExpression === node) {
     const access = staticMemberAccess(parent);
-    return checker.getSymbolAtLocation(node) ?? (access && findLiteralMemberBinding(checker, access));
+    const binding = checker.getSymbolAtLocation(node) ?? (access && findLiteralMemberBinding(checker, access));
+    return { binding, explicitAlias: false };
   }
-  return checker.getSymbolAtLocation(node);
+  const specifier = parent && (isImportSpecifier(parent) || isExportSpecifier(parent)) ? parent : undefined;
+  if (specifier && (specifier.propertyName ?? specifier.name) === node) {
+    return { binding: moduleInput(checker, specifier), explicitAlias: false };
+  }
+  return { binding: checker.getSymbolAtLocation(node), explicitAlias: specifier !== undefined };
 }
 
 function moduleInput(checker: Checker, specifier: Node) {
@@ -76,19 +81,17 @@ function renameSites(source: SourceFile, checker: Checker, declaration: Node, ol
     ))) return;
     if (node.text !== oldName && node.text !== newName) return;
 
-    const { parent } = node;
-    const isSpecifier = parent && (isImportSpecifier(parent) || isExportSpecifier(parent));
-    const input = isSpecifier && (parent.propertyName ?? parent.name) === node;
-    const binding = input ? moduleInput(checker, parent) : referenceBinding(checker, node);
+    const { binding, explicitAlias } = renameBinding(checker, node);
     const offset = node.getStart(source);
     const length = node.end - offset;
-    if (node.text === newName || (isSpecifier && !input) || !changesName(binding)) {
+    if (node.text === newName || explicitAlias || !changesName(binding)) {
       // Existing references that already resolve to the target must still reach it after renaming.
       const resolvesToTarget = resolvesTo(checker, binding, declaration);
       if (resolvesToTarget || node.text === newName) sites.push({ offset, length, resolvesToTarget });
       return;
     }
 
+    const { parent } = node;
     const shorthand = parent && isShorthandPropertyAssignment(parent) && parent.name === node;
     // The computed key preserves an own property instead of invoking object literal prototype syntax.
     const key = node.text === "__proto__" ? '["__proto__"]' : node.getText(source);
@@ -115,9 +118,8 @@ export function renameTypeScriptFunction(
     if (oldName === newName) return { edits: [] };
 
     const edits: SourceEdit[] = [];
-    const expected = new Map<string, Map<number, boolean>>();
+    const expected = new Map<string, RenameSite[]>();
     const { program, checker } = context.project;
-    let newDeclarationOffset = declarationOffset;
     if (mode === "isolated") {
       edits.push(declarationEdit);
     } else {
@@ -129,22 +131,18 @@ export function renameTypeScriptFunction(
           sites.push({ offset: declarationOffset, length: declarationEdit.end - declarationOffset,
             replacement: newName, resolvesToTarget: true });
         }
-        let shift = 0;
-        const checks = new Map<number, boolean>();
-        for (const site of sites.sort((left, right) => left.offset - right.offset)) {
-          if (path === declarationPath && site.offset === declarationOffset) newDeclarationOffset = site.offset + shift;
-          checks.set(site.offset + shift + (site.referenceOffset ?? 0), site.resolvesToTarget);
+        for (const site of sites) {
           if (site.replacement === undefined) continue;
           edits.push({ source: file, start: site.offset, end: site.offset + site.length, replacement: site.replacement });
-          shift += site.replacement.length - site.length;
         }
-        if (checks.size) expected.set(path, checks);
+        if (sites.length) expected.set(path, sites);
       }
     }
 
     return {
       edits,
-      validate({ project: { program, checker } }) {
+      validate({ project: { program, checker } }, offsetsForFile) {
+        const newDeclarationOffset = offsetsForFile(declarationPath)(declarationOffset);
         const file = program.getSourceFile(declarationPath);
         const renamed = file?.statements.find(statement => isFunctionDeclaration(statement)
           && statement.name?.getStart(file) === newDeclarationOffset && statement.name.text === newName);
@@ -152,20 +150,19 @@ export function renameTypeScriptFunction(
           pos >= newDeclarationOffset && pos <= newDeclarationOffset + newName.length
         )) throw new Error("--rename must produce a valid function declaration.");
 
-        for (const [path, checks] of expected) {
+        for (const [path, sites] of expected) {
           const updated = program.getSourceFile(path);
           if (!updated) throw new Error(`The edited project could not load ${path}.`);
-          const remaining = new Map(checks);
+          const mapOffset = offsetsForFile(path);
+          const remaining = new Map(sites.map(({ offset, referenceOffset = 0, resolvesToTarget }) =>
+            [mapOffset(offset) + referenceOffset, resolvesToTarget]));
           walkTypeScriptNodes(updated.statements, candidate => {
             if (!isIdentifier(candidate) && !isStringLiteral(candidate)) return;
             const offset = candidate.getStart(updated);
             const shouldResolve = remaining.get(offset);
             if (shouldResolve === undefined) return;
 
-            const { parent } = candidate;
-            const isSpecifier = parent && (isImportSpecifier(parent) || isExportSpecifier(parent));
-            const input = isSpecifier && (parent.propertyName ?? parent.name) === candidate;
-            const binding = input ? moduleInput(checker, parent) : referenceBinding(checker, candidate);
+            const { binding } = renameBinding(checker, candidate);
             if (shouldResolve !== resolvesTo(checker, binding, renamed)
               || (shouldResolve && binding?.declarations.filter(handle => handle.resolve()).length !== 1)) {
               throw new Error(`Renaming to "${newName}" changes or conflicts with a binding in ${path}.`);

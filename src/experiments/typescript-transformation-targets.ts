@@ -1,5 +1,6 @@
 import { ScriptKind, type Identifier, type Node } from "typescript/ast";
 import { isFunctionDeclaration, isInterfaceDeclaration } from "typescript/ast/is";
+import type { Program } from "typescript/sync";
 import { indexTypeScriptDeclarations } from "../analysis/symbols/typescript-declaration-index.ts";
 import { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import type { TypeScriptProjectContext } from "../project/typescript-project.ts";
@@ -40,4 +41,23 @@ export function findFunction(context: TypeScriptProjectContext, symbolId: string
 
 export function findInterface(context: TypeScriptProjectContext, symbolId: string) {
   return findDeclaration(context, symbolId, "interface", isInterfaceDeclaration);
+}
+
+interface TextSpan {
+  start: number;
+  end: number;
+}
+
+export function findEditedDeclaration<T extends Node>(
+  program: Program,
+  { path, start, end }: TextSpan & { path: string },
+  fragment: TextSpan,
+  matches: (node: Node) => node is T,
+) {
+  const source = program.getSourceFile(path);
+  if (!source) return;
+  const declaration = source.statements.find(node => node.getStart(source) === start);
+  if (!declaration || !matches(declaration) || declaration.end !== end) return;
+  if (program.getSyntacticDiagnostics(path).some(({ pos }) => pos >= fragment.start && pos <= fragment.end)) return;
+  return { source, declaration };
 }

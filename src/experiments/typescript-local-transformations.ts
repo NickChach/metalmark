@@ -3,7 +3,7 @@ import { SyntaxKind, type Node, type SourceFile } from "typescript/ast";
 import { isFunctionDeclaration, isImportDeclaration, isInterfaceDeclaration, isPropertySignatureDeclaration } from "typescript/ast/is";
 import { staticPropertyName } from "../analysis/syntax/typescript-ast.ts";
 import { runSourceTransformation } from "./typescript-source-edits.ts";
-import { findFunction, findInterface } from "./typescript-transformation-targets.ts";
+import { findEditedDeclaration, findFunction, findInterface } from "./typescript-transformation-targets.ts";
 
 function token(node: Node, source: SourceFile, kind: SyntaxKind) {
   return node.getChildren(source).find(child => child.kind === kind);
@@ -31,11 +31,12 @@ export function replaceTypeScriptParameters(configFile: string, symbolId: string
     return {
       edits: [{ source, start, end, replacement: parameters }],
       validate({ project: { program } }) {
-        const edited = program.getSourceFile(path);
-        const declaration = edited?.statements.find(node => node.getStart(edited) === declarationStart);
-        if (!edited || !declaration || !isFunctionDeclaration(declaration) || declaration.end !== declarationEnd
-          || token(declaration, edited, SyntaxKind.CloseParenToken)?.getStart(edited) !== replacementEnd
-          || program.getSyntacticDiagnostics(path).some(({ pos }) => pos >= start && pos <= replacementEnd)) {
+        const edited = findEditedDeclaration(
+          program, { path, start: declarationStart, end: declarationEnd }, { start, end: replacementEnd },
+          isFunctionDeclaration,
+        );
+        const closeParen = edited && token(edited.declaration, edited.source, SyntaxKind.CloseParenToken);
+        if (!edited || closeParen?.getStart(edited.source) !== replacementEnd) {
           throw new Error("--parameters must be a TypeScript parameter list without the enclosing parentheses.");
         }
       },
@@ -73,14 +74,15 @@ export function editTypeScriptInterfaceProperty(configFile: string, symbolId: st
     return {
       edits: [{ source, start, end, replacement }],
       validate({ project: { program } }) {
-        const edited = program.getSourceFile(path);
-        const declaration = edited?.statements.find(node => node.getStart(edited) === declarationStart);
-        if (edited && declaration && isInterfaceDeclaration(declaration)
-          && declaration.end === declarationEnd && declaration.members.length === memberCount) {
-          const updated = declaration.members.find(member => "name" in member && staticPropertyName(member.name as Node)?.key === property);
-          if (updated && isPropertySignatureDeclaration(updated) && updated.type?.getStart(edited) === typeStart
-            && updated.type.end === typeEnd
-            && !program.getSyntacticDiagnostics(path).some(({ pos }) => pos >= typeStart && pos <= typeEnd)) return;
+        const edited = findEditedDeclaration(
+          program, { path, start: declarationStart, end: declarationEnd }, { start: typeStart, end: typeEnd },
+          isInterfaceDeclaration,
+        );
+        if (edited && edited.declaration.members.length === memberCount) {
+          const updated = edited.declaration.members.find(member =>
+            "name" in member && staticPropertyName(member.name as Node)?.key === property);
+          if (updated && isPropertySignatureDeclaration(updated) && updated.type?.getStart(edited.source) === typeStart
+            && updated.type.end === typeEnd) return;
         }
         throw new Error("--property-type must be a single valid TypeScript property type.");
       },

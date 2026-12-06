@@ -1,6 +1,6 @@
 import { isFunctionDeclaration } from "typescript/ast/is";
 import { runSourceTransformation } from "./typescript-source-edits.ts";
-import { findFunction } from "./typescript-transformation-targets.ts";
+import { findEditedDeclaration, findFunction } from "./typescript-transformation-targets.ts";
 
 export function experimentWithTypeScriptReturnType(configFile: string, symbolId: string, proposedType: string) {
   const returnType = proposedType.trim();
@@ -21,12 +21,12 @@ export function experimentWithTypeScriptReturnType(configFile: string, symbolId:
     return {
       edits: [{ source, start, end, replacement }],
       validate({ project: { program } }) {
-        const edited = program.getSourceFile(path);
-        const declaration = edited?.statements.find(node => node.getStart(edited) === declarationStart);
-        if (!edited || !declaration || !isFunctionDeclaration(declaration)
-          || declaration.end !== declarationEnd
-          || declaration.type?.getStart(edited) !== typeStart || declaration.type.end !== typeEnd
-          || program.getSyntacticDiagnostics(path).some(({ pos }) => pos >= typeStart && pos <= typeEnd)) {
+        const edited = findEditedDeclaration(
+          program, { path, start: declarationStart, end: declarationEnd }, { start: typeStart, end: typeEnd },
+          isFunctionDeclaration,
+        );
+        if (!edited || edited.declaration.type?.getStart(edited.source) !== typeStart
+          || edited.declaration.type.end !== typeEnd) {
           throw new Error("--return-type must be a single valid TypeScript return type.");
         }
       },

@@ -12,10 +12,12 @@ export interface SourceEdit {
 }
 
 interface ChangedRange {
-  start: number;
+  editStart: number;
+  beforeStart: number;
   beforeEnd: number;
+  afterStart: number;
   afterEnd: number;
-  shift: number;
+  shiftAfter: number;
 }
 
 interface EditedFile {
@@ -26,7 +28,7 @@ interface EditedFile {
 
 interface Transformation {
   edits: readonly SourceEdit[];
-  validate?(context: TypeScriptProjectContext): void;
+  validate?(context: TypeScriptProjectContext, offsetsForFile: (path: string) => (offset: number) => number): void;
 }
 
 function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: string) => string) {
@@ -66,13 +68,17 @@ function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: string)
         beforeEnd--;
         afterEnd--;
       }
+      const beforeStart = edit.start + prefix;
+      const shiftAfter = shift + after.length - before.length;
       ranges.push({
-        start: edit.start + prefix,
+        editStart: edit.start,
+        beforeStart,
         beforeEnd: edit.start + beforeEnd,
+        afterStart: beforeStart + shift,
         afterEnd: edit.start + afterEnd + shift,
-        shift,
+        shiftAfter,
       });
-      shift += after.length - before.length;
+      shift = shiftAfter;
     }
 
     let content = source.text;
@@ -84,14 +90,26 @@ function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: string)
   return files;
 }
 
+/** Map an unchanged position or the start of an edit to the edited text. */
+function editedOffset(offset: number, ranges: readonly ChangedRange[]): number {
+  let first = 0;
+  let last = ranges.length;
+  while (first < last) {
+    const middle = Math.floor((first + last) / 2);
+    if (ranges[middle].editStart < offset) first = middle + 1;
+    else last = middle;
+  }
+  return offset + (ranges[first - 1]?.shiftAfter ?? 0);
+}
+
 function baselineOffset(offset: number, ranges: readonly ChangedRange[], modified: boolean) {
   let shift = 0;
   for (const range of ranges) {
-    const start = range.start + (modified ? range.shift : 0);
+    const start = modified ? range.afterStart : range.beforeStart;
     if (offset < start) break;
     const end = modified ? range.afterEnd : range.beforeEnd;
     if (offset < end) return undefined;
-    shift = range.afterEnd - range.beforeEnd;
+    shift = range.shiftAfter;
   }
   return modified ? offset - shift : offset;
 }
@@ -139,7 +157,10 @@ export function runSourceTransformation(
   });
   const files = new Map([...baseline.files.values()].map(({ path, content }) => [path, content]));
   return analyze(context => {
-    baseline.validate?.(context);
+    baseline.validate?.(context, path => {
+      const ranges = baseline.files.get(realpath(path))?.ranges ?? [];
+      return offset => editedOffset(offset, ranges);
+    });
     const modified = locateDiagnostics(context, baseline.files, realpath, true);
     return {
       configPath: context.configPath,
