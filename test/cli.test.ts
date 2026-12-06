@@ -1,4 +1,4 @@
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +14,76 @@ function runProjectCommand(directory: string, command: string, args: string[] = 
   expect(result.stderr).toBe("");
   return JSON.parse(result.stdout);
 }
+
+test.each([
+  { edit: "widening an annotation across lines", initialType: "User", returnType: "User\n  | null", introduced: true },
+  { edit: "narrowing an annotation", initialType: "User | null", returnType: "User", introduced: false },
+  { edit: "adding an annotation", initialType: undefined, returnType: "User | null", introduced: true },
+])("experiment reports the caller diagnostic delta after $edit", ({ initialType, returnType, introduced }) => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-experiment-"));
+  const annotation = initialType === undefined ? "" : `: ${initialType}`;
+  const service = [
+    "export interface User { name: string }",
+    `export function getUser()${annotation} { return { name: "Ada" }; } export const existing: number = "broken";`,
+  ].join("\n");
+  const caller = [
+    'import { getUser, type User } from "./user";',
+    "const user = getUser();",
+    "export const name = user.name;",
+    "declare const other: User | null;",
+    "export const otherName = other.name;",
+  ].join("\n");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["src/caller.ts"]}',
+    "src/user.ts": service,
+    "src/caller.ts": caller,
+  });
+
+  const symbolId = "function:src/user.ts#getUser";
+  const report = runProjectCommand(fixture.path, "experiment", ["--symbol", symbolId, "--return-type", returnType]);
+  const expectedDiagnostic = {
+    code: "TS18047", severity: "error", message: "'user' is possibly 'null'.", file: "src/caller.ts", line: 3, column: 21,
+  };
+  expect(report).toEqual({
+    configPath: join(fixture.path, "tsconfig.json"),
+    symbolId,
+    returnType,
+    introducedDiagnostics: introduced ? [expectedDiagnostic] : [],
+    resolvedDiagnostics: introduced ? [] : [expectedDiagnostic],
+  });
+  expect(readFileSync(join(fixture.path, "src/user.ts"))).toEqual(Buffer.from(service));
+  expect(readFileSync(join(fixture.path, "src/caller.ts"))).toEqual(Buffer.from(caller));
+});
+
+test("experiment rejects source text that extends beyond the return annotation", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-experiment-invalid-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"files":["user.ts"]}',
+    "user.ts": "export function getUser(): string { return 'Ada'; }",
+  });
+  const result = runCli(cliPath, fixture.path, [
+    "experiment", "--project", "tsconfig.json", "--symbol", "function:user.ts#getUser",
+    "--return-type", "string { return 'Bea'; } function extra(): string",
+  ], 10_000);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("--return-type must be a single valid TypeScript return type.");
+  expect(result.stdout).toBe("");
+});
+
+test("experiment rejects overloaded functions declared across files", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-experiment-overloads-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": '{"files":["first.d.ts","second.d.ts"]}',
+    "first.d.ts": "declare function getUser(id: number): string;",
+    "second.d.ts": "declare function getUser(id: string): string;",
+  });
+  const result = runCli(cliPath, fixture.path, [
+    "experiment", "--project", "tsconfig.json", "--symbol", "function:first.d.ts#getUser", "--return-type", "string | null",
+  ], 10_000);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain("Return-type experiments require a function with a single declaration.");
+  expect(result.stdout).toBe("");
+});
 
 test("impact --per-target prints a JSON report for each requested symbol", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-cli-"));

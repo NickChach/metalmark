@@ -22,7 +22,9 @@ export interface TypeScriptProjectContext {
   resolveRequire(specifier: string, containingDirectory: string): ResolvedModule | undefined;
 }
 
-type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T : never;
+export type TypeScriptProjectQuery<T> = (context: TypeScriptProjectContext) => T & (
+  Extract<T, PromiseLike<unknown>> extends never ? T : never
+);
 
 /**
  * Return data detached from the compiler snapshot, which is disposed when the query returns.
@@ -30,7 +32,7 @@ type SynchronousResult<T> = Extract<T, PromiseLike<unknown>> extends never ? T :
  */
 export function withTypeScriptProject<T>(
   configFile: string,
-  query: (context: TypeScriptProjectContext) => T & SynchronousResult<T>,
+  query: TypeScriptProjectQuery<T>,
   fileSystem?: CreateSnapshotParams["fileSystem"],
   hostFileSystem?: FileSystemCallbacks,
 ): T {

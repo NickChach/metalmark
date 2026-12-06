@@ -2,7 +2,7 @@ import { dirname } from "node:path";
 import { DiagnosticCategory, type Diagnostic, type Project } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
 
-interface ProjectDiagnostic {
+export interface ProjectDiagnostic {
   code: string;
   severity: "error" | "warning";
   message: string;

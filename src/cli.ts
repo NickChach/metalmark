@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { UnknownSymbolIdError } from "./graph/dependency-traversal.ts";
+import { experimentCommand } from "./cli/experiment-command.ts";
 import { impactCommand } from "./cli/impact-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { resolveTypeScriptCalls } from "./analysis/relationships/calls/typescript-calls.ts";
@@ -24,6 +25,7 @@ const commands = new Map<string, ProjectCommand>([
     },
   )],
   ["impact", impactCommand],
+  ["experiment", experimentCommand],
 ]);
 
 const usage = [

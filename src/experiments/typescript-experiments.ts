@@ -3,7 +3,9 @@ import { createFileSystemLayer } from "typescript/fs";
 import { trackTypeScriptBaseline } from "./typescript-baseline-filesystem.ts";
 import { withExperimentOverlay } from "./typescript-experiment-filesystem.ts";
 import { collectTypeScriptGraph } from "../analysis/typescript-graph.ts";
-import { collectTypeScriptProjectInspection, withTypeScriptProject } from "../project/typescript-project.ts";
+import {
+  collectTypeScriptProjectInspection, withTypeScriptProject, type TypeScriptProjectContext, type TypeScriptProjectQuery,
+} from "../project/typescript-project.ts";
 
 /** Paths can be absolute or relative to the selected tsconfig directory. */
 export interface TypeScriptExperiment {
@@ -15,34 +17,39 @@ export interface TypeScriptExperiment {
  * Analyze the current disk project and retain its observed inputs for independent experiments.
  * A changed disk input invalidates this baseline and all comparisons using it.
  */
-export function createTypeScriptExperimentSession(configFile: string) {
+export function createTypeScriptExperimentRunner(configFile: string) {
   const configPath = resolve(configFile);
   const directory = dirname(configPath);
   const host = trackTypeScriptBaseline(directory);
 
-  function analyze(experiment?: {
-    changes: readonly (readonly [string, string])[];
-    removals: ReadonlySet<string>;
-  }) {
+  function analyze<T>(query: TypeScriptProjectQuery<T>, experiment?: TypeScriptExperiment): T {
     host.verify();
     try {
-      const fileSystem = experiment && createFileSystemLayer(experiment.changes, { removedPaths: [...experiment.removals] });
-      const hostFileSystem = experiment ? withExperimentOverlay(host, experiment.changes, experiment.removals) : host.fs;
-      return withTypeScriptProject(configPath, context => ({
-        ...collectTypeScriptGraph(context),
-        ...collectTypeScriptProjectInspection(context),
-      }), fileSystem, hostFileSystem);
+      if (!experiment) return withTypeScriptProject<T>(configPath, query, undefined, host.fs);
+
+      const changes = Array.from(experiment.files ?? [], ([path, content]) => [resolve(directory, path), content] as const);
+      const removals = new Set(Array.from(experiment.removedPaths ?? [], path => resolve(directory, path)));
+      const fileSystem = createFileSystemLayer(changes, { removedPaths: [...removals] });
+      return withTypeScriptProject<T>(configPath, query, fileSystem, withExperimentOverlay(host, changes, removals));
     } finally {
       host.verify();
     }
   }
 
+  return { analyze, realpath: host.fs.realpath };
+}
+
+export function createTypeScriptExperimentSession(configFile: string) {
+  const { analyze } = createTypeScriptExperimentRunner(configFile);
+  const collectSnapshot = (context: TypeScriptProjectContext) => ({
+    ...collectTypeScriptGraph(context),
+    ...collectTypeScriptProjectInspection(context),
+  });
+
   return {
-    baseline: analyze(),
-    analyzeExperiment({ files, removedPaths }: TypeScriptExperiment) {
-      const changes = Array.from(files ?? [], ([path, content]) => [resolve(directory, path), content] as const);
-      const removals = new Set(Array.from(removedPaths ?? [], path => resolve(directory, path)));
-      return analyze({ changes, removals });
+    baseline: analyze(collectSnapshot),
+    analyzeExperiment(experiment: TypeScriptExperiment) {
+      return analyze(collectSnapshot, experiment);
     },
   };
 }

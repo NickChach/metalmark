@@ -204,3 +204,18 @@ sites are outside the Phase I report schema.
   of dependents.
 
 These options can be combined with one another and with `--max-depth`.
+
+## Try a function return-type change
+
+```sh
+npm run dev -- experiment --project ./tsconfig.json \
+  --symbol 'function:src/user.ts#getUser' --return-type 'User | null'
+```
+
+Use the ID from `symbols` and supply a TypeScript return type in the selected function's scope. The command accepts top-level TypeScript
+function declarations with a single signature. It replaces the existing annotation or inserts one when the return type is inferred.
+Metalmark typechecks the edit in memory without writing to disk.
+
+The JSON report includes `configPath`, `symbolId`, `returnType`, `introducedDiagnostics`, and `resolvedDiagnostics`. Introduced
+diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline. The command exits with status
+0 when the experiment produces a report, including when the proposed change introduces compiler errors.
