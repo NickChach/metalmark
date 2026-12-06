@@ -125,6 +125,31 @@ test("resolves literal dynamic imports and CommonJS loads in the project snapsho
   expect(findDependents(graph, [target]).dependents.map(({ id }) => id)).toEqual(["file:entry-js.cjs", "file:entry.cts"]);
 });
 
+test("groups path-mapped external imports with direct imports of the same installed package", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-external-paths-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: {
+        module: "esnext", moduleResolution: "bundler", types: [],
+        paths: { "@app/vendor": ["./node_modules/@vendor/package/index.d.ts"] },
+      },
+      files: ["alias.ts", "direct.ts"],
+    }),
+    "alias.ts": 'import { value } from "@app/vendor"; export const total = value;',
+    "direct.ts": 'import { value } from "@vendor/package"; export const total = value;',
+    "node_modules/@vendor/package/package.json": '{"name":"@vendor/package","version":"1.0.0","types":"index.d.ts"}',
+    "node_modules/@vendor/package/index.d.ts": "export declare const value: number;",
+  });
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const target = "package:@vendor/package";
+  expect(graph.nodes.filter(({ kind }) => kind === "package").map(({ id }) => id)).toEqual([target]);
+  expect(findDependents(graph, [target], 1, { edgeKinds: new Set(["IMPORTS"]) }).dependents.map(({ id }) => id))
+    .toEqual(["file:alias.ts", "file:direct.ts"]);
+  expect(graph.incoming.get(target)?.map(({ evidence }) => evidence[0]?.import?.specifier))
+    .toEqual(["@app/vendor", "@vendor/package"]);
+});
+
 test("tracks runtime and type-only import-equals declarations", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-import-equals-"));
   writeFixtureFiles(fixture.path, {

@@ -27,7 +27,7 @@ export function createTypeScriptExperimentSession(configFile: string) {
     host.verify();
     try {
       const fileSystem = experiment && createFileSystemLayer(experiment.changes, { removedPaths: [...experiment.removals] });
-      const hostFileSystem = experiment ? withExperimentOverlay(host.fs, experiment.changes, experiment.removals) : host.fs;
+      const hostFileSystem = experiment ? withExperimentOverlay(host, experiment.changes, experiment.removals) : host.fs;
       return withTypeScriptProject(configPath, context => ({
         ...collectTypeScriptGraph(context),
         ...collectTypeScriptProjectInspection(context),

@@ -6,7 +6,7 @@ import {
   isCallExpression, isExportDeclaration, isExternalModuleReference, isIdentifier, isImportDeclaration,
   isImportEqualsDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
-import { ModuleKind, type Checker, type Program } from "typescript/sync";
+import { ModuleKind, type Checker, type Program, type ResolvedModule } from "typescript/sync";
 import type { DependencyRelationship, ImportEvidence } from "../../graph/dependency-graph.ts";
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "../../graph/source-identity.ts";
 import { sourceLocation, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
@@ -27,6 +27,17 @@ interface ImportSite {
 
 function packageName(specifier: string): string | undefined {
   return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier)?.[0];
+}
+
+function resolvedPackageName(specifier: string, resolved: ResolvedModule): string | undefined {
+  const requested = packageName(specifier);
+  if (resolved.packageId) return requested ?? resolved.packageId.name;
+
+  // Path mappings can resolve to node_modules without a package ID.
+  const path = (resolved.originalPath ?? resolved.resolvedFileName).replaceAll("\\", "/");
+  const boundary = "/node_modules/";
+  const position = path.lastIndexOf(boundary);
+  return (position === -1 ? undefined : packageName(path.slice(position + boundary.length))) ?? requested;
 }
 
 function importKind(statement: ImportDeclaration | ExportDeclaration): ImportEvidence["kind"] {
@@ -107,7 +118,7 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
       let target: FileNode | PackageNode;
       let resolution: ImportEvidence["resolution"] = "typescript";
       if (resolved?.isExternalLibraryImport) {
-        const name = packageName(specifier) ?? resolved.packageId?.name;
+        const name = resolvedPackageName(specifier, resolved);
         if (!name) continue;
         target = { id: `package:${escapeIdComponent(name)}`, kind: "package", name };
       } else if (resolved?.resolvedFileName) {

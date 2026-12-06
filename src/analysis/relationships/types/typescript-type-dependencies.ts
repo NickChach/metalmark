@@ -1,6 +1,6 @@
 import type { Node } from "typescript/ast";
 import {
-  isArrowFunction, isFunctionDeclaration, isFunctionExpression, isMethodDeclaration, isVariableDeclaration,
+  isArrowFunction, isFunctionDeclaration, isFunctionExpression, isGetAccessorDeclaration, isMethodDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
@@ -15,7 +15,8 @@ function inferredReturnType(node: Node, checker: Checker): Type | undefined {
   if (isVariableDeclaration(node) && !node.type && node.initializer) {
     node = unwrapExpression(node.initializer);
   }
-  if ((isFunctionDeclaration(node) || isMethodDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node))
+  if ((isFunctionDeclaration(node) || isMethodDeclaration(node) || isGetAccessorDeclaration(node)
+    || isArrowFunction(node) || isFunctionExpression(node))
     && node.body && !node.type) {
     return checker.getSignatureFromDeclaration(node).getReturnType();
   }

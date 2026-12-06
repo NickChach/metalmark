@@ -2,11 +2,9 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { FileSystemCallbacks } from "typescript/fs";
 import type { trackTypeScriptBaseline } from "./typescript-baseline-filesystem.ts";
 
-type BaselineFileSystem = ReturnType<typeof trackTypeScriptBaseline>["fs"];
-
 /** Extend the request layer to paths reached through host directory or file symlinks. */
 export function withExperimentOverlay(
-  fs: BaselineFileSystem,
+  { fs, linkPaths }: ReturnType<typeof trackTypeScriptBaseline>,
   changes: readonly (readonly [string, string])[],
   removals: ReadonlySet<string>,
 ): FileSystemCallbacks {
@@ -36,13 +34,26 @@ export function withExperimentOverlay(
     fs.stat(path);
     removedEntries.add(resolveEntry(path));
   }
+
+  function isRemoved(path: string): boolean {
+    if (!removedEntries.size) return false;
+    for (let child = path; ; child = dirname(child)) {
+      if (removedEntries.has(child)) return true;
+      if (dirname(child) === child) return false;
+    }
+  }
+
+  function crossesRemovedLink(path: string): boolean {
+    return removedEntries.size > 0 && linkPaths(path).some(isRemoved);
+  }
+
   const editedFiles = new Map<string, string>();
   const editedDirectories = new Map<string, { files: Set<string>; directories: Set<string> }>();
   for (const [path, content] of changes) {
     const entry = resolveEntry(path);
     const exists = fs.fileExists(path);
     const target = exists ? resolve(fs.realpath(path)) : entry;
-    if (removedEntries.has(entry) || removedEntries.has(target)) {
+    if (removedEntries.has(entry) || removedEntries.has(target) || crossesRemovedLink(path)) {
       throw new Error(`An experiment cannot both change and remove ${entry}`);
     }
     if (editedFiles.has(target) && editedFiles.get(target) !== content) {
@@ -59,32 +70,13 @@ export function withExperimentOverlay(
     }
   }
 
-  function isRemoved(path: string): boolean {
-    if (!removedEntries.size) return false;
-    for (let child = path; ; child = dirname(child)) {
-      if (removedEntries.has(child)) return true;
-      if (dirname(child) === child) return false;
-    }
-  }
-
-  function crossesRemovedLink(path: string): boolean {
-    if (!removedEntries.size) return false;
-    for (let child = path, parent = dirname(child); child !== parent; child = parent, parent = dirname(child)) {
-      const entry = resolveEntry(child);
-      if (!isRemoved(entry)) continue;
-      const target = resolve(fs.realpath(child));
-      if (target !== child && target !== entry) return true;
-    }
-    return false;
-  }
-
   function overlayPath(path: string) {
     if (!isAbsolute(path)) return { target: path, removed: false };
     path = resolve(path);
     const entry = resolveEntry(path);
     const realpath = fs.realpath(path);
     const target = realpath === path ? entry : resolve(realpath);
-    if (target !== path && crossesRemovedLink(path)) return { target, removed: true };
+    if (crossesRemovedLink(path)) return { target, removed: true };
     return {
       target,
       removed: isRemoved(entry) || (target !== entry && isRemoved(target)),

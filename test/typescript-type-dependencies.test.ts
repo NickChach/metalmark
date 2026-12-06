@@ -194,6 +194,37 @@ test("tracks parameter and return types inside inferred callable properties", ()
   }
 });
 
+test("includes inferred getters in type impact for their shared property nodes", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-getter-types-"));
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, types: [] }, files: ["reader.ts"] }),
+    "reader.ts": [
+      "export interface Options { item: string; }",
+      'const options: Options = { item: "first" };',
+      "export class Holder {",
+      "  set current(_value) {}",
+      "  get current() { return options; }",
+      "  set broad(_value: unknown) {}",
+      "  get broad() { return options; }",
+      "}",
+      "export const reader = { get current() { return options; } };",
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), {
+    includeDiagnostics: true, includeInferredTypes: false,
+  });
+  expect(graph.diagnostics).toBeUndefined();
+  const target = "interface:reader.ts#Options";
+  const impact = findDependents(graph, [target], 1, { edgeKinds: new Set(["TYPE_DEPENDS_ON"]) });
+  expect(graph.nodes.some(({ id }) => id === "property:reader.ts#Holder%23broad")).toBe(true);
+  expect(impact.dependents.filter(({ id }) => id.startsWith("property:")).map(({ id, path }) => [
+    id, path[0].evidence,
+  ])).toEqual([
+    ["property:reader.ts#Holder%23current", [{ file: "reader.ts", line: 5, column: 7 }]],
+    ["property:reader.ts#reader.current", [{ file: "reader.ts", line: 9, column: 29 }]],
+  ]);
+});
+
 test("follows independent instantiations of a recursive callable type", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-inferred-types-"));
   writeFixtureFiles(fixture.path, {

@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
 import { createFirstLookupCheck, type BaselineChange } from "./typescript-first-lookup.ts";
+import { symlinkHops } from "./typescript-symlink-path.ts";
 
 function readAvailable<T>(read: () => T): T | undefined {
   try {
@@ -40,6 +41,19 @@ function readBytes(path: string): Buffer | undefined {
   if (diskStat(path)?.isFile()) return readAvailable(() => readFileSync(path));
 }
 
+function readSymlink(path: string) {
+  return readAvailable(() => {
+    const entry = lstatSync(path);
+    if (!entry.isSymbolicLink()) return;
+    try {
+      return { target: readlinkSync(path), ctimeMs: entry.ctimeMs };
+    } catch (error) {
+      // The entry can be replaced with a regular file between lstat and readlink.
+      if ((error as NodeJS.ErrnoException).code !== "EINVAL") throw error;
+    }
+  });
+}
+
 function sourceText(bytes: Buffer): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
@@ -55,10 +69,6 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
   const { firstLookupChange, linkChange } = createFirstLookupCheck(projectDirectory, {
     directoryEntries,
     stat: diskStat,
-    linkStat(path) {
-      const entry = readAvailable(() => lstatSync(path));
-      if (entry?.isSymbolicLink()) return entry;
-    },
   });
   const checks: { path: string; changed: () => boolean }[] = [];
   let change: BaselineChange | undefined;
@@ -88,9 +98,24 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
     };
   }
 
+  const readLink = track(readSymlink, undefined, (path, link) => { change ??= linkChange(path, link); });
+  const observedLinks = new Map<string, string | undefined>();
+  const observedLinkPaths = new Map<string, readonly string[]>();
+  function linkPaths(path: string): readonly string[] {
+    const observed = observedLinkPaths.get(path);
+    if (observed) return observed;
+
+    const links = [...symlinkHops(path, entry => {
+      if (!observedLinks.has(entry)) observedLinks.set(entry, readLink(entry)?.target);
+      return observedLinks.get(entry);
+    })];
+    observedLinkPaths.set(path, links);
+    return links;
+  }
+
   const readFile = track(readBytes, fileDigest, checkFirstLookup);
   const realpath = track(path => readAvailable(() => realpathSync.native(path)) ?? path, undefined, path => {
-    change ??= linkChange(path);
+    linkPaths(path);
   });
   const fileExists = track(path => diskStat(path)?.isFile() ?? false, undefined, checkFirstLookup);
   const fs = {
@@ -116,6 +141,7 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
 
   return {
     fs,
+    linkPaths,
     verify() {
       if (!change) {
         const changedInput = checks.find(({ changed }) => changed());
