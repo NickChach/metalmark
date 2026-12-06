@@ -35,12 +35,12 @@ function isLiteralPropertyName(node: Node) {
 }
 
 function literalPropertyKey(expression: Expression) {
-  let name = expression;
-  while (isParenthesizedExpression(name)) name = name.expression;
+  const name = unwrapExpression(expression);
   if (isLiteralPropertyName(name)) return { name, key: name.text };
-  if (isPrefixUnaryExpression(name) && isNumericLiteral(name.operand)
-    && (name.operator === SyntaxKind.PlusToken || name.operator === SyntaxKind.MinusToken)) {
-    const value = Number(name.operand.text);
+  if (isPrefixUnaryExpression(name) && (name.operator === SyntaxKind.PlusToken || name.operator === SyntaxKind.MinusToken)) {
+    const operand = unwrapExpression(name.operand);
+    if (!isNumericLiteral(operand)) return;
+    const value = Number(operand.text);
     return { name, key: String(name.operator === SyntaxKind.MinusToken ? -value : value) };
   }
 }

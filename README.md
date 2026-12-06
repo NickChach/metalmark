@@ -35,8 +35,9 @@ config to `inspect` to inspect it individually. Project commands report a TypeSc
 missing.
 
 Project reports include a `diagnostics` array when TypeScript reports errors or warnings for the selected project. Each diagnostic has a
-`code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. The CLI can return a
-partial report with exit status 0, so automated consumers should check `diagnostics` before interpreting an empty graph or impact set. A
+`code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. Diagnostics cover the
+configured compiler program, including loaded declarations when the compiler checks them under settings such as `skipLibCheck`.
+The CLI can return a partial report with exit status 0, so automated consumers should check `diagnostics` on every report. A
 solution-only config reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects' configs to analyze its
 sources. If an impact target is unknown and diagnostics are available, the CLI returns them in JSON alongside an `UNKNOWN_SYMBOL_ID` error
 and exits with status 1.
@@ -61,6 +62,8 @@ has its own entry, including names introduced by destructuring. A variable initi
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared
 name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
 Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`.
+IDs follow the source paths selected by the compiler. If it loads both a symlink path and its physical target as separate source files,
+each receives its own IDs. Select both sets of affected IDs when tracing a physical-file edit.
 
 The `symbols` and `graph` reports include an `inferredType` string for unannotated variable bindings, class fields, object literal
 properties, and functions or methods with inferred returns. TypeScript formats the type in the declaration's scope. For example,
@@ -110,6 +113,9 @@ npm run dev -- graph --project ./tsconfig.json
 
 The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
 node, including symbols with no edges.
+
+Static literal keys retain their identity through parentheses and type-only syntax such as `["count" as const]`. This applies to
+computed declarations and accesses. An expression such as `[key as "count"]` still uses a runtime key and remains outside this analysis.
 
 - `CALLS` has the same coverage as the `calls` command.
 - `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal `import()` expressions,
@@ -184,6 +190,10 @@ Each dependent includes its minimum `distance`, the `targetId` it reaches, and o
 ordered from the dependent to that target. If a hop has more than one relationship kind, its `parallelEdges` array contains the other edges
 between the same two symbols, each with its own evidence. For example, a JSX component binding can have both a `READS` and a `RENDERS` edge
 on a single hop. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
+
+An empty impact set means the selected traversal found no dependents in the recorded graph. The Phase I report schema exposes source
+evidence, import resolution and compiler diagnostics. The whitepaper's general confidence classifications and inventory of unresolved
+sites are outside the Phase I report schema.
 
 - Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
   `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path

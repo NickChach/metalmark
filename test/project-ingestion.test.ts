@@ -1,8 +1,10 @@
-import { mkdtempDisposableSync, writeFileSync } from "node:fs";
+import { mkdtempDisposableSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { inspectTypeScriptProject } from "../src/project/typescript-project.ts";
+import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
+import { findDependents } from "../src/graph/dependency-traversal.ts";
 import { singleFileProject } from "./fixtures/single-file-project.ts";
 import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
 
@@ -52,6 +54,35 @@ test("ingestion reports direct project references in a solution config", () => {
     sourceFiles: [],
     projectReferences: ["app"],
   });
+});
+
+test.each([false, true])("tracks each compiler path to a directory symlink target with preserveSymlinks=%s", preserveSymlinks => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symlink-paths-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({
+      compilerOptions: { module: "esnext", moduleResolution: "bundler", preserveSymlinks },
+      files: ["entry.ts"],
+    }),
+    "real/value.ts": "export const value = 1;",
+    "entry.ts": [
+      'import { value as direct } from "./real/value";',
+      'import { value as linked } from "./link/value";',
+      "export const a = direct;",
+      "export const b = linked;",
+    ].join("\n"),
+  });
+  symlinkSync(join(fixture.path, "real"), join(fixture.path, "link"), "junction");
+
+  expect(inspectTypeScriptProject(configPath).sourceFiles).toEqual(["entry.ts", "link/value.ts", "real/value.ts"]);
+  const graph = buildTypeScriptGraph(configPath);
+  const direct = "variable:real/value.ts#value";
+  const linked = "variable:link/value.ts#value";
+  const { dependents } = findDependents(graph, [linked, direct], 1, { edgeKinds: new Set(["READS"]), includePaths: false });
+  expect(new Map(dependents.map(({ id, targetId, distance }) => [id, { targetId, distance }]))).toEqual(new Map([
+    ["variable:entry.ts#a", { targetId: direct, distance: 1 }],
+    ["variable:entry.ts#b", { targetId: linked, distance: 1 }],
+  ]));
 });
 
 test("ingestion reports TypeScript diagnostics for invalid configuration", () => {

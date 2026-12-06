@@ -13,6 +13,7 @@ interface Location { file: string; line: number; column: number }
 interface Edge { kind: string; from: string; to: string; evidence: Location[]; parallelEdges?: Edge[] }
 interface Dependent { id: string; targetId: string; distance: number; path: Edge[] }
 interface SymbolNode extends Location { id: string; inferredType?: string }
+interface Diagnostic extends Location { code: string; severity: string; message: string }
 
 using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-acceptance-"));
 const config = join(fixture.path, "tsconfig.json");
@@ -24,7 +25,7 @@ function report<T>(command: string, ...args: string[]): T {
   return JSON.parse(stdout);
 }
 
-const { files, roots, probes, transitive, price } = buildPhaseIFixture();
+const { files, roots, probes, transitive, price } = buildPhaseIFixture({ assertedKeys: true });
 writeFixtureFiles(fixture.path, files);
 let passed = 0;
 const failures: string[] = [];
@@ -76,6 +77,10 @@ for (const file of roots) {
   }
   check(symbols.symbols.find(s => s.id === identity("property", "Field%23n"))?.inferredType === "number",
     "inferred field type in " + file);
+  const settings = symbols.symbols.find(s => s.id === identity("property", "settings.amount"));
+  const settingsLine = lines.findIndex(line => line.startsWith("const settings ="));
+  check(settings?.file === file && settings.inferredType === "number" && settings.line === settingsLine + 1
+    && settings.column === lines[settingsLine].indexOf("[") + 1, "computed property identity, type and location in " + file);
   const shadowLine = lines.findIndex(line => line.startsWith("function shadow("));
   assert.ok(shadowLine >= 0);
   const expectedSignature = {
@@ -91,6 +96,12 @@ const calls = clean<{ calls: { callerId: string; calleeId: string; file: string;
 const callKey = (from: string, to: string, site: Location) => JSON.stringify([from, to, site.file, site.line, site.column]);
 const expectedCalls = graph.edges.filter(e => e.kind === "CALLS").flatMap(e => e.evidence.map(s => callKey(e.from, e.to, s)));
 check(isDeepStrictEqual(expectedCalls.sort(), calls.calls.map(c => callKey(c.callerId, c.calleeId, c)).sort()), "calls and graph agree on all sites");
+const actualCalls = new Set(calls.calls.map(c => callKey(c.callerId, c.calleeId, c)));
+for (const probe of probes) {
+  if (probe.kind !== "CALLS") continue;
+  check(actualCalls.has(callKey(probe.from, probe.to, probe)) === probe.present,
+    `source-derived call site ${probe.from} -> ${probe.to} at ${probe.line}:${probe.column}`);
+}
 
 const impacts = new Map<string, Dependent[]>();
 function impact(target: string) {
@@ -138,6 +149,68 @@ check(!impact("function:named.tsx#pickKey").some(({ id }) => id === "function:na
   "computed binding does not affect a sibling's consumer");
 check(impact(price).some(({ id, distance }) => id === "function:named.tsx#readAccessor" && distance === 2),
   "getter calls carry impact through to a property reader");
+const count = "property:model.ts#Shape%23count";
+const writerQuery = ["--symbol", count, "--edge-kind", "WRITES", "--max-depth", "1", "--no-paths"];
+const expectedWriters = roots.flatMap(file => [
+  `class:${file}#Counter`, `function:${file}#update`, `function:${file}#writeOnly`, `method:${file}#Counter%23set`,
+]).sort();
+const writerIds = () => clean<{ dependents: Dependent[] }>("impact", ...writerQuery).dependents.map(({ id }) => id).sort();
+check(isDeepStrictEqual(writerIds(), expectedWriters), "asserted keys preserve filtered property writers");
+check(isDeepStrictEqual(clean<typeof graph>("graph"), graph), "unchanged input repeats the graph report exactly");
+
+const plain = buildPhaseIFixture();
+writeFixtureFiles(fixture.path, plain.files);
+const plainGraph = clean<typeof graph>("graph");
+const edgeIdentity = ({ from, kind, to }: Edge) => [from, kind, to];
+check(isDeepStrictEqual(plainGraph.nodes.map(n => n.id), graph.nodes.map(n => n.id)), "literal assertions preserve node identity");
+check(isDeepStrictEqual(plainGraph.edges.map(edgeIdentity), graph.edges.map(edgeIdentity)), "literal assertions preserve graph relationships");
+check(isDeepStrictEqual(writerIds(), expectedWriters), "plain keys preserve filtered property writers");
+writeFixtureFiles(fixture.path, files);
+
+const named = join(fixture.path, "named.tsx");
+writeFileSync(named, files["named.tsx"].replace("function invoke() { return price(); }", "function invoke() { return Card(); }"));
+const changed = clean<typeof graph>("graph");
+const invoke = "function:named.tsx#invoke";
+check(isDeepStrictEqual(graph.edges.filter(e => e.from === invoke && e.kind === "CALLS").map(e => e.to),
+  [price]), "original caller targets price");
+check(isDeepStrictEqual(changed.edges.filter(e => e.from === invoke && e.kind === "CALLS").map(e => e.to),
+  ["variable:model.ts#Card"]), "switching the callee removes the old edge and adds the new one");
+const callers = (callee: string) => clean<{ dependents: Dependent[] }>(
+  "impact", "--symbol", callee, "--edge-kind", "CALLS", "--max-depth", "1",
+).dependents;
+check(!callers(price).some(({ id }) => id === invoke) && callers("variable:model.ts#Card").some(({ id }) => id === invoke),
+  "filtered CLI impact follows the new callee after the edit");
+writeFileSync(named, files["named.tsx"]);
+
+const dependency = "node_modules/vitest/index.d.ts";
+const dependencyPath = join(fixture.path, dependency);
+const basePath = join(fixture.path, "base.json");
+const compiler = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", import.meta.url));
+const expectedDiagnostic: Diagnostic = {
+  code: "TS2304", severity: "error", message: "Cannot find name 'MissingAuditType'.", file: dependency, line: 2, column: 27,
+};
+writeFileSync(dependencyPath, files[dependency] + "\nexport type AuditResult = MissingAuditType;");
+for (const skipLibCheck of [false, true]) {
+  const { compilerOptions } = JSON.parse(files["base.json"]);
+  writeFileSync(basePath, JSON.stringify({ compilerOptions: { ...compilerOptions, skipLibCheck } }));
+  const result = runCli(compiler, fixture.path, ["--noEmit", "--pretty", "false", "-p", config], 30_000);
+  const expected = skipLibCheck ? [] : [expectedDiagnostic];
+  const tscDiagnostic = `${dependency}(2,27): error TS2304: ${expectedDiagnostic.message}`;
+  check(skipLibCheck ? result.status === 0 && !result.stdout.trim() : result.status === 2 && result.stdout.trim() === tscDiagnostic,
+    `compiler dependency diagnostics with skipLibCheck=${skipLibCheck}`);
+  const inspected = report<{ diagnostics?: Diagnostic[]; sourceFiles: string[] }>("inspect");
+  check(!inspected.sourceFiles.includes(dependency), "checked declaration stays outside the local source inventory");
+  for (const [command, diagnosticReport] of [
+    ["inspect", inspected],
+    ["impact", report<{ diagnostics?: Diagnostic[] }>("impact", ...writerQuery)],
+  ] as const) {
+    check(isDeepStrictEqual(diagnosticReport.diagnostics ?? [], expected), `${command} dependency diagnostics with skipLibCheck=${skipLibCheck}`);
+  }
+}
+writeFileSync(basePath, files["base.json"]);
+writeFileSync(dependencyPath, files[dependency]);
+clean("inspect");
+
 writeFileSync(join(fixture.path, "model.ts"), "\n" + files["model.ts"]);
 const shifted = clean<typeof symbols>("symbols");
 check(shifted.symbols.length === symbols.symbols.length && symbols.symbols.every(s => shifted.symbols.some(n =>

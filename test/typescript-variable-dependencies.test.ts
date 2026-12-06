@@ -12,11 +12,12 @@ test("reads a namespace export when assigning it to a local binding", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-namespace-assignment-"));
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": JSON.stringify({ files: ["entry.ts"] }),
-    "model.ts": "export let count = 1;",
+    "model.ts": "export let count = 1, unrelated = 2;",
+    "barrel.ts": 'export { count as total, unrelated } from "./model";',
     "entry.ts": [
-      'import * as model from "./model";',
+      'import * as model from "./barrel";',
       "let local = 0;",
-      "export function refresh() { ({ count: local } = model); }",
+      'export function refresh() { ({ ["total" as const]: local } = model); }',
     ].join("\n"),
   });
 
@@ -262,19 +263,24 @@ test("tracks property access and method calls with signed numeric keys", () => {
     'function zero(slots: Slots): number { return slots[-0]; }',
     'function dynamic(slots: Slots, key: number): number { return slots[-key]; }',
     'function call(table?: Table): number | undefined { return table?.[-0x1](); }',
+    'function wrapped(slots: Slots): number { return slots[-(1 satisfies number)]; }',
+    'function asserted(table?: Table): number | undefined { return table?.[(-1 as const)!](); }',
   ], { strict: true });
 
   const graph = buildTypeScriptGraph(fixture.configPath, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   const incoming = (target: string) => graph.incoming.get(target)?.map(({ from, kind }) => [from, kind]);
-  expect(incoming("property:entry.ts#Slots%23-1")).toEqual([["function:entry.ts#read", "READS"]]);
+  expect(incoming("property:entry.ts#Slots%23-1")).toEqual([
+    ["function:entry.ts#read", "READS"],
+    ["function:entry.ts#wrapped", "READS"],
+  ]);
   expect(incoming("property:entry.ts#Slots%231")).toEqual([
     ["function:entry.ts#write", "READS"],
     ["function:entry.ts#write", "WRITES"],
   ]);
   expect(incoming("property:entry.ts#Slots%230")).toEqual([["function:entry.ts#zero", "READS"]]);
   const method = "method:entry.ts#Table%23-1";
-  expect(incoming(method)).toEqual([["function:entry.ts#call", "CALLS"]]);
+  expect(incoming(method)).toEqual([["function:entry.ts#asserted", "CALLS"], ["function:entry.ts#call", "CALLS"]]);
 });
 
 test("traces property impact through indexed methods and their callers", () => {

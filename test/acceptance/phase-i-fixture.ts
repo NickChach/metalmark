@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 interface Location { file: string; line: number; column: number }
 interface Probe extends Location { kind: string; from: string; to: string; present: boolean }
 
-export function buildPhaseIFixture() {
+export function buildPhaseIFixture({ assertedKeys = false } = {}) {
+  const key = (name: string) => `"${name}"${assertedKeys ? " as const" : ""}`;
   const files: Record<string, string> = {
     "base.json": JSON.stringify({
       compilerOptions: {
@@ -52,6 +53,8 @@ export function buildPhaseIFixture() {
     }
     const id = (kind: string, name: string) => kind + ":" + file + "#" + name;
     const terminal = (ref: string) => ref.replace(/\w+$/, "§$&");
+    const functionValue = form === "namespace" ? `§api[${key("price")}]` : '§' + fn;
+    const classBase = form === "namespace" ? `(api[§${key("Base")}])` : terminal(cls);
     row("file:" + file, "IMPORTS", "file:" + module + ".ts", 'import ' + imports + ' from §"./' + module + '";');
     lines.push('import * as runner from "vitest";', "declare const flag: boolean, maybe: (() => number) | undefined;");
     row(id("function", "invoke"), "CALLS", price, 'export function invoke() { return §' + fn + '(); }');
@@ -62,21 +65,24 @@ export function buildPhaseIFixture() {
     row(id("class", "Ctor"), "CALLS", price, 'class Ctor { constructor(n = §' + fn + '()) {} }');
     row(id("enum-member", "Code.Ok"), "CALLS", price, 'enum Code { Ok = §' + fn + '() }');
     row(id("variable", "factory"), "CALLS", base, 'const factory = () => §new ' + cls + '();');
-    row(id("function", "staticCall"), "CALLS", "method:model.ts#Base.run", 'function staticCall() { return §' + cls + '["run"](); }');
-    row(id("variable", "fallback"), "REFERENCES", price, 'const fallback = maybe ?? §' + fn + ';');
+    row(id("function", "staticCall"), "CALLS", "method:model.ts#Base.run", `function staticCall() { return §${cls}[${key("run")}](); }`);
+    row(id("variable", "fallback"), "REFERENCES", price, `const fallback = maybe ?? ${functionValue};`);
     row(id("variable", "conditional"), "REFERENCES", price, 'const conditional = flag && §' + fn + ';');
     row(id("function", "defaulted"), "REFERENCES", price, 'function defaulted([f = §' + fn + ']: [(() => number)?]) { return f(); }');
     const defaultBinding = row(id("variable", "a"), "REFERENCES", price,
       'const { a = §' + fn + ', b: unrelated } = {} as { a?: () => number; b: string };');
     probes.push({ ...defaultBinding, from: id("variable", "unrelated"), present: false });
     row(id("function", "read"), "READS", count, 'function read() { return ' + obj + '.§count; }');
-    row(id("function", "update"), "WRITES", count, 'function update() { ' + obj + '[§"count"]++; }');
+    const updateCount = row(id("function", "update"), "WRITES", count, `function update() { ${obj}[§${key("count")}]++; }`);
+    probes.push({ ...updateCount, kind: "READS" });
+    row(id("function", "dynamicKey"), "WRITES", count,
+      `function dynamicKey(key: "count") { ${obj}[§(key as "count")]++; }`, false);
     row(id("function", "bind"), "READS", count, 'function bind({ §count: n }: ' + type + ') { return n; }');
     row(id("type-alias", "Alias"), "TYPE_DEPENDS_ON", shape, 'type Alias = Array<' + terminal(type) + '>;');
     row(id("property", "Holder%23value"), "TYPE_DEPENDS_ON", shape, 'interface Holder { value: ' + terminal(type) + ' }');
     row(id("variable", "inferred"), "TYPE_DEPENDS_ON", shape, 'const §inferred = ' + obj + ';');
     row(id("interface", "Extended"), "EXTENDS", shape, 'interface Extended extends ' + terminal(type) + ' {}');
-    row(id("class", "Child"), "EXTENDS", base, 'class Child extends ' + terminal(cls) + ' {}');
+    row(id("class", "Child"), "EXTENDS", base, `class Child extends ${classBase} {}`);
     row(id("class", "Impl"), "IMPLEMENTS", shape, 'class Impl implements ' + terminal(type) + ' { count = 0; }');
     row(id("class", "Page"), "RENDERS", card, 'class Page { view() { return [0].map(() => <§' + tag + ' />); } }');
     row("file:" + file, "TESTS", price, 'runner.describe("suite", () => runner.it.only("case", () => §' + fn + '()));');
@@ -100,7 +106,7 @@ export function buildPhaseIFixture() {
     row(id("class", "DeclaredBase"), "EXTENDS", base, 'declare class DeclaredBase extends ' + terminal(cls) + ' {}');
     row(id("class", "Contract"), "IMPLEMENTS", shape, 'abstract class Contract implements ' + terminal(type) + ' { abstract count: number; }');
     row("file:" + file, "TESTS", card, 'runner.it("callable", () => §' + tag + '());');
-    row("file:" + file, "TESTS", "method:model.ts#Base.run", 'runner.it("method", () => §' + cls + '.run());');
+    row("file:" + file, "TESTS", "method:model.ts#Base.run", `runner.it("method", () => §${cls}[${key("run")}]());`);
     row("file:" + file, "IMPORTS", "file:model.ts", 'const load = () => import(§"./model");');
     lines.push('type Wrapped = ({ count: number });');
     row(id("function", "wrapped"), "READS", id("property", "Wrapped%23count"), 'function wrapped(x: Wrapped) { return x.§count; }');
@@ -109,17 +115,22 @@ export function buildPhaseIFixture() {
       'const { rendered = <§' + tag + ' />, sibling } = {} as { rendered?: unknown; sibling: string };');
     probes.push({ ...renderDefault, from: id("variable", "sibling"), present: false });
 
+    const countField = id("property", "WithParameter%23total");
+    const parameterDefault = row(countField, "CALLS", price,
+      'class WithParameter { constructor(public total = §' + fn + '(), plain = 0) { type Local = typeof total; } }');
+    probes.push({ ...parameterDefault, from: id("class", "WithParameter") });
+    probes.push({
+      ...parameterDefault, from: id("class", "WithParameter"), kind: "TYPE_DEPENDS_ON", to: countField, present: false,
+    });
+    const update = row(id("function", "tick"), "WRITES", countField,
+      'function tick(x: WithParameter) { x.§total++; }');
+    probes.push({ ...update, kind: "READS" });
+
+    const objectCall = row(id("property", "settings.amount"), "CALLS", price,
+      `const settings = { [${key("amount")}]: §${fn}() };`);
+    probes.push({ ...objectCall, from: id("variable", "settings") });
+
     if (form === "named") {
-      const countField = id("property", "WithParameter%23total");
-      const parameterDefault = row(countField, "CALLS", price,
-        'class WithParameter { constructor(public total = §' + fn + '(), plain = 0) { type Local = typeof total; } }');
-      probes.push({ ...parameterDefault, from: id("class", "WithParameter") });
-      probes.push({
-        ...parameterDefault, from: id("class", "WithParameter"), kind: "TYPE_DEPENDS_ON", to: countField, present: false,
-      });
-      const update = row(id("function", "tick"), "WRITES", countField,
-        'function tick(x: WithParameter) { x.§total++; }');
-      probes.push({ ...update, kind: "READS" });
 
       const signed = id("method", "Signed%23-1");
       row(signed, "CALLS", price, 'class Signed { [-1]() { return §' + fn + '(); } }');
@@ -131,9 +142,6 @@ export function buildPhaseIFixture() {
       probes.push({ ...enumRead, from: id("enum", "Level") });
       probes.push({ ...enumRead, to: id("enum", "Level") });
 
-      const objectCall = row(id("property", "settings.amount"), "CALLS", price,
-        'const settings = { amount: §' + fn + '() };');
-      probes.push({ ...objectCall, from: id("variable", "settings") });
       const objectRead = row(id("property", "snapshot.box"), "READS", "variable:model.ts#box",
         'const snapshot = ({ §' + obj + ' });');
       probes.push({ ...objectRead, from: id("variable", "snapshot") });

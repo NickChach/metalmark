@@ -100,6 +100,8 @@ test("attributes parameter signatures in destructuring defaults to the affected 
     "declare const pair: [(n: number) => number, number] | [];",
     "const [callback = (count: number) => count, other = 0] = pair;",
     "const [first, second] = [(count: number) => count, 0] as const;",
+    'declare const record: { nested: [{ run?: (n: number) => number; spare: number }]; outside: number };',
+    'const { nested: [{ [((input: "run") => input)("run")]: keyed = (count: number) => count, spare }], outside } = record;',
   ], { strict: true });
 
   const { parameterSignatures } = listTypeScriptSymbols(fixture.configPath);
@@ -107,6 +109,9 @@ test("attributes parameter signatures in destructuring defaults to the affected 
     { kind: "FunctionType", line: 1, ownerIds: ["variable:bindings.ts#pair"] },
     { kind: "ArrowFunction", line: 2, ownerIds: ["variable:bindings.ts#callback"] },
     { kind: "ArrowFunction", line: 3, ownerIds: ["variable:bindings.ts#first", "variable:bindings.ts#second"] },
+    { kind: "FunctionType", line: 4, ownerIds: ["variable:bindings.ts#record"] },
+    { kind: "ArrowFunction", line: 5, ownerIds: ["variable:bindings.ts#keyed"] },
+    { kind: "ArrowFunction", line: 5, ownerIds: ["variable:bindings.ts#keyed"] },
   ]);
   expect(buildTypeScriptGraph(fixture.configPath).parameterSignatures).toEqual(parameterSignatures);
 });

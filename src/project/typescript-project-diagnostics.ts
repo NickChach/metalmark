@@ -37,14 +37,12 @@ export function projectReportMetadata(
       projectReferences: references.map(({ path }) => relativeSourcePath(directory, path)).sort(),
     });
   } else {
-    compilerDiagnostics.push(...program.getGlobalDiagnostics());
-    if (sourceFiles.length) {
-      for (const diagnostic of program.getSyntacticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
-      for (const diagnostic of program.getSemanticDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
-      const { declaration, composite } = program.getCompilerOptions();
-      if (declaration ?? composite) {
-        for (const diagnostic of program.getDeclarationDiagnostics(sourceFiles)) compilerDiagnostics.push(diagnostic);
-      }
+    for (const diagnostic of program.getGlobalDiagnostics()) compilerDiagnostics.push(diagnostic);
+    for (const diagnostic of program.getSyntacticDiagnostics()) compilerDiagnostics.push(diagnostic);
+    for (const diagnostic of program.getSemanticDiagnostics()) compilerDiagnostics.push(diagnostic);
+    const { declaration, composite } = program.getCompilerOptions();
+    if (declaration ?? composite) {
+      for (const diagnostic of program.getDeclarationDiagnostics()) compilerDiagnostics.push(diagnostic);
     }
   }
   const seenDiagnostics = new Set<string>();

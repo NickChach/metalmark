@@ -5,6 +5,7 @@ import {
 import type { Checker, Type } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
+import { findLiteralMemberBinding } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { isValueTypeDependencySource, type InferredSymbolType } from "../../symbols/typescript-inferred-types.ts";
 import { collectExplicitTypeReferences } from "./typescript-type-references.ts";
@@ -55,9 +56,10 @@ function addExplicitTypeRelationships(
   const { references, indexedAccesses } = collectExplicitTypeReferences(sourceDeclarations);
 
   const bindings = references.length ? checker.getSymbolAtLocation(references.map(({ name }) => name)) : [];
-  for (const [position, { name, fromIds, kind, classBase, typeQuery }] of references.entries()) {
+  for (const [position, { name, fromIds, kind, classBase, typeQuery, member }] of references.entries()) {
+    const binding = bindings[position] ?? (member && findLiteralMemberBinding(checker, member));
     const toIds = new Set<string>();
-    for (const target of resolveTypeTargets(bindings[position], checker, index, typeQuery)) {
+    for (const target of resolveTypeTargets(binding, checker, index, typeQuery)) {
       if (classBase && target.kind !== "class") continue;
       if (kind !== "TYPE_DEPENDS_ON" && (target.kind === "enum" || target.kind === "enum-member")) continue;
       toIds.add(target.id);

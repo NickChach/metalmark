@@ -18,6 +18,14 @@ The built CLI checks also cover constructor parameter properties, signed numeric
 The matrix checks function values in JSX props, calls in immediately invoked functions and accessors, tagged templates,
 indexed access types, implicit enum dependency chains, and isolation between computed destructuring keys and sibling bindings.
 
+The built CLI compares plain and type-asserted literal keys across the four module forms. It checks source-derived call sites,
+member identity, relationship kinds and locations, and filtered writer results, with a runtime-key negative control. It also checks
+repeatability and follows a real callee change through the graph and filtered impact.
+
+The diagnostic comparison uses the pinned `tsc --noEmit` on a loaded dependency declaration with `skipLibCheck` on and off.
+The CLI must report the same error when checking is enabled, keep the declaration outside the local source inventory, and
+return a clean report after the error is removed.
+
 ## Findings at 70a7420
 
 All 67 existing tests passed at that revision. The built CLI passed 228 of 244 acceptance checks. The 16 failures came from three issues.

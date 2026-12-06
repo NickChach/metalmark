@@ -17,6 +17,7 @@ interface TypeReference {
   fromIds: readonly string[];
   kind: TypeRelationshipKind;
   classBase?: boolean;
+  member?: NonNullable<ReturnType<typeof staticMemberAccess>>;
   typeQuery?: TypeQueryTargetMode;
 }
 
@@ -25,11 +26,13 @@ function lastIdentifier(name: EntityName | undefined): Identifier | undefined {
   return name;
 }
 
-function baseClassName(expression: Expression): TypeReference["name"] | undefined {
+function heritageTarget(expression: Expression): Pick<TypeReference, "name" | "member"> | undefined {
   expression = unwrapExpression(expression);
-  if (isIdentifier(expression)) return expression;
-  const name = staticMemberAccess(expression)?.name;
-  if (name && (isIdentifier(name) || isStringLiteralLikeNode(name))) return name;
+  if (isIdentifier(expression)) return { name: expression };
+  const member = staticMemberAccess(expression);
+  if (!member) return;
+  const { name } = member;
+  if (isIdentifier(name) || isStringLiteralLikeNode(name)) return { name, member };
 }
 
 export function collectExplicitTypeReferences({ declarations }: SourceDeclarations) {
@@ -49,8 +52,13 @@ export function collectExplicitTypeReferences({ declarations }: SourceDeclaratio
         const classBase = isClassDeclaration(root) && kind === "EXTENDS";
         const children: Node[] = [];
         for (const base of child.types) {
-          const name = isTypeReferenceNode(base) ? lastIdentifier(base.typeName) : baseClassName(base.expression);
-          if (name) references.push({ name, fromIds, kind, classBase });
+          if (isTypeReferenceNode(base)) {
+            const name = lastIdentifier(base.typeName);
+            if (name) references.push({ name, fromIds, kind, classBase });
+          } else {
+            const target = heritageTarget(base.expression);
+            if (target) references.push({ ...target, fromIds, kind, classBase });
+          }
           base.forEachChild(node => { children.push(node); });
         }
         return children;
