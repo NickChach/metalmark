@@ -3,10 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { runCli } from "./fixtures/run-cli.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { runCli } from "../fixtures/run-cli.ts";
+import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
 
-const cliPath = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+const cliPath = fileURLToPath(new URL("../../src/cli.ts", import.meta.url));
 
 function runProjectCommand(directory: string, command: string, args: string[] = [], status = 0) {
   const result = runCli(cliPath, directory, [command, "--project", "tsconfig.json", ...args], 10_000);

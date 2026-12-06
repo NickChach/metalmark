@@ -3,10 +3,10 @@ import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { getSymbolIdentity } from "../src/graph/source-identity.ts";
-import { collectTopLevelDeclarations } from "../src/analysis/symbols/typescript-declarations.ts";
-import { withTypeScriptProject } from "../src/project/typescript-project.ts";
-import { listTypeScriptSymbols } from "../src/analysis/symbols/typescript-symbols.ts";
+import { getSymbolIdentity } from "../../../src/graph/source-identity.ts";
+import { collectTopLevelDeclarations } from "../../../src/analysis/symbols/typescript-declarations.ts";
+import { withTypeScriptProject } from "../../../src/project/typescript-project.ts";
+import { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
 
 test("function IDs distinguish modules and survive declaration line shifts", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));

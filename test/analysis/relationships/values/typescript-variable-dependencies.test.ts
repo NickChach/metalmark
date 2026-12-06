@@ -2,11 +2,11 @@ import { mkdtempDisposableSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { findDependents } from "../src/graph/dependency-traversal.ts";
-import { resolveTypeScriptCalls } from "../src/analysis/relationships/calls/typescript-calls.ts";
-import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
-import { singleFileProject } from "./fixtures/single-file-project.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { findDependents } from "../../../../src/graph/dependency-traversal.ts";
+import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { buildTypeScriptGraph } from "../../../../src/analysis/typescript-graph.ts";
+import { singleFileProject } from "../../../fixtures/single-file-project.ts";
+import { writeFixtureFiles } from "../../../fixtures/write-fixture-files.ts";
 
 test("reads a namespace export when assigning it to a local binding", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-namespace-assignment-"));

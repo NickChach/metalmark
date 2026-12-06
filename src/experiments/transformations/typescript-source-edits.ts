@@ -1,8 +1,8 @@
 import { dirname, resolve } from "node:path";
 import type { SourceFile } from "typescript/ast";
-import type { TypeScriptProjectContext } from "../project/typescript-project.ts";
-import type { ProjectDiagnostic } from "../project/typescript-project-diagnostics.ts";
-import { createTypeScriptExperimentRunner } from "./typescript-experiments.ts";
+import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
+import { createTypeScriptExperimentRunner } from "../typescript-experiments.ts";
 
 export interface SourceEdit {
   source: SourceFile;

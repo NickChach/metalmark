@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { contract } from "./acceptance/phase-i/contract.ts";
-import { verifyEvidence } from "./acceptance/phase-i/verify-evidence.ts";
+import { contract } from "./contract.ts";
+import { verifyEvidence } from "./verify-evidence.ts";
 
 test("the Phase I gate rejects absent, skipped, duplicate and unregistered evidence", () => {
   const sources = contract.flatMap(claim => claim.cases.map(item => item.evidence));

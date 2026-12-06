@@ -1,7 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { SyntaxKind, type Node, type SourceFile } from "typescript/ast";
 import { isFunctionDeclaration, isImportDeclaration, isInterfaceDeclaration, isPropertySignatureDeclaration } from "typescript/ast/is";
-import { staticPropertyName } from "../analysis/syntax/typescript-ast.ts";
+import { staticPropertyName } from "../../analysis/syntax/typescript-ast.ts";
 import { runSourceTransformation } from "./typescript-source-edits.ts";
 import { findEditedDeclaration, findFunction, findInterface } from "./typescript-transformation-targets.ts";
 

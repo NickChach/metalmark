@@ -2,10 +2,10 @@ import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
-import { listTypeScriptSymbols } from "../src/analysis/symbols/typescript-symbols.ts";
-import { singleFileProject } from "./fixtures/single-file-project.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
+import { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
+import { singleFileProject } from "../../fixtures/single-file-project.ts";
+import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 
 test("reports parameter types for callable declarations regardless of return annotations or symbol indexing", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-parameters-"));

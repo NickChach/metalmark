@@ -8,7 +8,7 @@ import {
   isNamespaceImport, isStringLiteral,
 } from "typescript/ast/is";
 import { ModuleKind, ModuleResolutionKind, type Checker, type Program } from "typescript/sync";
-import { resolveAlias } from "../analysis/syntax/typescript-bindings.ts";
+import { resolveAlias } from "../../analysis/syntax/typescript-bindings.ts";
 
 function relativeSpecifier(from: SourceFile, to: string) {
   const name = relative(dirname(from.fileName), to).split(sep).join("/");

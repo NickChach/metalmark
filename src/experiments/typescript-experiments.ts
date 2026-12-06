@@ -1,7 +1,7 @@
 import { dirname, resolve } from "node:path";
 import { createFileSystemLayer } from "typescript/fs";
-import { trackTypeScriptBaseline } from "./typescript-baseline-filesystem.ts";
-import { withExperimentOverlay } from "./typescript-experiment-filesystem.ts";
+import { trackTypeScriptBaseline } from "./filesystem/typescript-baseline-filesystem.ts";
+import { withExperimentOverlay } from "./filesystem/typescript-experiment-filesystem.ts";
 import { collectTypeScriptGraph } from "../analysis/typescript-graph.ts";
 import {
   collectTypeScriptProjectInspection, withTypeScriptProject, type TypeScriptProjectContext, type TypeScriptProjectQuery,

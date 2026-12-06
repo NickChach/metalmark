@@ -5,8 +5,8 @@ import {
 } from "typescript/ast/is";
 import { isIdentifierText } from "typescript/ast/scanner";
 import type { Checker, Symbol } from "typescript/sync";
-import { staticMemberAccess, walkTypeScriptNodes } from "../analysis/syntax/typescript-ast.ts";
-import { findLiteralMemberBinding, resolveAlias } from "../analysis/syntax/typescript-bindings.ts";
+import { staticMemberAccess, walkTypeScriptNodes } from "../../analysis/syntax/typescript-ast.ts";
+import { findLiteralMemberBinding, resolveAlias } from "../../analysis/syntax/typescript-bindings.ts";
 import { findFunction } from "./typescript-transformation-targets.ts";
 import { runSourceTransformation, type SourceEdit } from "./typescript-source-edits.ts";
 

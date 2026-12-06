@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFileSystemLayer, createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
-import { buildDependencyGraph, type DependencyEdge, type DependencyRelationship } from "../src/graph/dependency-graph.ts";
-import { findDependents } from "../src/graph/dependency-traversal.ts";
-import { buildTypeScriptGraph, collectTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
-import { withTypeScriptProject } from "../src/project/typescript-project.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import type { DependencyEdge } from "../../src/graph/dependency-graph.ts";
+import { findDependents } from "../../src/graph/dependency-traversal.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph } from "../../src/analysis/typescript-graph.ts";
+import { withTypeScriptProject } from "../../src/project/typescript-project.ts";
+import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
 
 test("builds a detached graph from an in-memory configured project", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-memory-graph-"));
@@ -174,39 +174,6 @@ test("records function references in const and mutable initializers", () => {
     to: "function:pricing.ts#calculatePrice",
     evidence: [{ file: "checkout.ts", line: 2, column: 15 }],
   }]);
-});
-
-test("sorts evidence on a shared edge by file, line, and column", () => {
-  const nodes = [{ id: "caller" }, { id: "callee" }];
-  const dependency = { from: "caller", kind: "CALLS", to: "callee" } as const;
-  const { edges } = buildDependencyGraph(nodes, [
-    { ...dependency, evidence: { file: "z.ts", line: 1, column: 1 } },
-    { ...dependency, evidence: { file: "a.ts", line: 3, column: 1 } },
-    { ...dependency, evidence: { file: "a.ts", line: 2, column: 8 } },
-    { ...dependency, evidence: { file: "a.ts", line: 2, column: 4 } },
-  ]);
-
-  expect(edges).toEqual([{
-    ...dependency,
-    evidence: [
-      { file: "a.ts", line: 2, column: 4 },
-      { file: "a.ts", line: 2, column: 8 },
-      { file: "a.ts", line: 3, column: 1 },
-      { file: "z.ts", line: 1, column: 1 },
-    ],
-  }]);
-});
-
-test.each(["from", "to"])("rejects a relationship with an unknown %s node", endpoint => {
-  const symbols = [{ id: "caller" }, { id: "callee" }];
-  const relationship: DependencyRelationship = {
-    from: "caller",
-    kind: "CALLS",
-    to: "callee",
-    evidence: { file: "app.ts", line: 2, column: 3 },
-    [endpoint]: "missing",
-  };
-  expect(() => buildDependencyGraph(symbols, [relationship])).toThrow("Unknown dependency graph node missing");
 });
 
 test("preserves distinct symbol IDs for enum members and file paths with separators", () => {

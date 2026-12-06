@@ -2,9 +2,9 @@ import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { findDependents } from "../src/graph/dependency-traversal.ts";
-import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { findDependents } from "../../../src/graph/dependency-traversal.ts";
+import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
+import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 
 test("traces direct calls in Vitest callbacks to test files through impact", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-tests-"));

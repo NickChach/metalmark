@@ -2,11 +2,11 @@ import { mkdtempDisposableSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { inspectTypeScriptProject } from "../src/project/typescript-project.ts";
-import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
-import { findDependents } from "../src/graph/dependency-traversal.ts";
-import { singleFileProject } from "./fixtures/single-file-project.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { inspectTypeScriptProject } from "../../src/project/typescript-project.ts";
+import { buildTypeScriptGraph } from "../../src/analysis/typescript-graph.ts";
+import { findDependents } from "../../src/graph/dependency-traversal.ts";
+import { singleFileProject } from "../fixtures/single-file-project.ts";
+import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
 
 test("ingestion honors inherited configuration and lists files reached through imports", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-project-"));

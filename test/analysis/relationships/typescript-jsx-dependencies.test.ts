@@ -2,9 +2,9 @@ import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { findDependents } from "../src/graph/dependency-traversal.ts";
-import { buildTypeScriptGraph } from "../src/analysis/typescript-graph.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { findDependents } from "../../../src/graph/dependency-traversal.ts";
+import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
+import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 
 test("resolves TSX component bindings and traces render paths with one location per tag", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-render-"));

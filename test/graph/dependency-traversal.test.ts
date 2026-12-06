@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { expect, expectTypeOf, test } from "vitest";
-import { buildDependencyGraph, type DependencyRelationship } from "../src/graph/dependency-graph.ts";
-import { findDependents, findDependentsByTarget } from "../src/graph/dependency-traversal.ts";
+import { buildDependencyGraph, type DependencyRelationship } from "../../src/graph/dependency-graph.ts";
+import { findDependents, findDependentsByTarget } from "../../src/graph/dependency-traversal.ts";
 
 const nodes = ["price", "tax", "checkout", "invoice", "entry", "receipt", "isolated"].map(id => ({ id }));
 const relationships = [

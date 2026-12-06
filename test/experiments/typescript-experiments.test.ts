@@ -4,8 +4,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { createTypeScriptExperimentSession } from "../src/experiments/typescript-experiments.ts";
-import { writeFixtureFiles } from "./fixtures/write-fixture-files.ts";
+import { createTypeScriptExperimentSession } from "../../src/experiments/typescript-experiments.ts";
+import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
 
 const compilerOptions = { strict: true, module: "esnext", moduleResolution: "bundler", lib: ["es2022"], types: [] };
 const config = JSON.stringify({ compilerOptions, include: ["src/**/*.ts"] });
