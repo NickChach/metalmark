@@ -65,3 +65,19 @@ All 67 existing tests passed at that revision. The built CLI passed 228 of 244 a
 | A named object type alias wraps its literal in parentheses, as in `type Wrapped = ({ count: number })` | The property has a stable symbol ID, and a read through a parameter of that type reaches the property. | The property node is absent in all four files, which also prevents the four expected READS paths. |
 
 The fixes pass all 244 acceptance checks and all 68 Vitest tests. The added Vitest regression covers nested array and object defaults and the shared destructuring initializer.
+
+# Phase II specification
+
+Run `npm run spec:phase-ii` from the repository root. It typechecks the tests, builds the CLI, runs the experiment-session and CLI tests, then exercises the built CLI on temporary TypeScript projects. A missing graph comparison makes the command exit unsuccessfully. The [Phase II roadmap](../../whitepaper.md#phase-ii--counterfactual-refactoring) defines five deliverables.
+
+| Deliverable | Observable behavior | Executable evidence |
+| --- | --- | --- |
+| Virtual filesystem overlay | A virtual edit changes what unchanged callers see. Additions and deletions affect glob discovery and import resolution, including across symlinks. Changes to observed disk inputs invalidate the baseline. | [Session tests](../experiments/typescript-experiments.test.ts) |
+| Hypothetical source transformations | Delete a function, change a return type or parameters, edit an interface property, remove a selected import, rename a function, or move it between modules. Rename and move exercise both isolated and coordinated semantics. Conflicting bindings, invalid edits and incompatible options produce a failing exit and an empty report stream. | [Transformation fixtures](../fixtures/phase-ii-transformations.ts) and [CLI acceptance tests](phase-ii-transformations.ts) |
+| Baseline and modified compiler diagnostics | Report introduced errors at edited positions and resolved errors at baseline positions. One edit can do both. Pre-existing errors can shift, and a no-op has an empty diagnostic delta even when the baseline has errors. | [Pinned compiler comparison](phase-ii-transformations.ts) and [CLI diagnostic payloads](../cli/cli.test.ts) |
+| Dependency graph comparison | Every successful transformation reports the added and removed node IDs and typed edges in `graphDelta`, including for partially compiling projects. Compare the virtual result to ordinary graphs of two physical fixtures. Three cases also specify exact identities by hand. | [Graph comparison specs](phase-ii-graph-comparison.ts) |
+| Isolated refactoring experiments | Sibling experiments can modify the same source independently. Replay an experiment after a sibling move, then recover the baseline. The CLI must preserve fixture paths and file contents on success and rejection. A fixture with a top-level throw exercises analysis without executing the application. | [Session isolation](../experiments/typescript-experiments.test.ts), [CLI acceptance tests](phase-ii-transformations.ts) |
+
+Graph nodes use the existing IDs. A coordinated rename removes the old ID and adds the new one. Edges use their source, kind and target, so moving a surviving call down the file preserves its identity. The graph cases include changes to call, import, type and test relationships. Section 7.5 gives illustrative impact counts. The fixtures derive their expected results from the source in each case.
+
+For a focused run, use `npm run audit:phase-ii-transformations` for the transformation and diagnostic checks, or `npm run spec:phase-ii-graph` for graph comparison.

@@ -434,3 +434,29 @@ test("moving an existing directory into a newly referenced path invalidates the 
 
   expect(() => analyzeExperiment(experiment)).toThrow(/baseline changed on disk.*shared[\\/]new/);
 });
+
+test("a broken experiment can be replayed after a successful sibling without leaking either edit", () => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const file = "src/user.ts";
+  const service = "export function getUser(): string { return 'Ada'; }";
+  const caller = "import { getUser } from './user';\nexport const name = getUser().toUpperCase();";
+  writeFixtureFiles(fixture.path, { "tsconfig.json": config, [file]: service, "src/app.ts": caller });
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  const widen = { files: new Map([[file, service.replace(": string", ": string | null")]]) };
+  const broken = analyzeExperiment(widen);
+  expect(broken.diagnostics).toEqual([expect.objectContaining({ file: "src/app.ts", line: 2, code: "TS2531" })]);
+
+  const moved = analyzeExperiment({
+    removedPaths: new Set([file]),
+    files: new Map([["src/data/user.ts", service], ["src/app.ts", caller.replace("./user", "./data/user")]]),
+  });
+  expect(moved.diagnostics).toBeUndefined();
+  expect(moved.sourceFiles).toEqual(["src/app.ts", "src/data/user.ts"]);
+  expect(analyzeExperiment(widen)).toEqual(broken);
+  expect(analyzeExperiment({})).toEqual(baseline);
+  expect(baseline.sourceFiles).toEqual(["src/app.ts", file]);
+  expect(baseline.diagnostics).toBeUndefined();
+  expect(existsSync(join(fixture.path, "src/data"))).toBe(false);
+  expect(readFileSync(join(fixture.path, file), "utf8")).toBe(service);
+  expect(readFileSync(join(fixture.path, "src/app.ts"), "utf8")).toBe(caller);
+});

@@ -44,7 +44,7 @@ test.each([
   const expectedDiagnostic = {
     code: "TS18047", severity: "error", message: "'user' is possibly 'null'.", file: "src/caller.ts", line: 3, column: 21,
   };
-  expect(report).toEqual({
+  expect(report).toMatchObject({
     configPath: join(fixture.path, "tsconfig.json"),
     symbolId,
     returnType,

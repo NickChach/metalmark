@@ -14,6 +14,8 @@
 		"build": "tsc -p tsconfig.json",
 		"audit:phase-i": "node test/acceptance/phase-i/audit.ts",
 		"audit:phase-ii-transformations": "npm run build && node test/acceptance/phase-ii-transformations.ts",
+		"spec:phase-ii": "npm run typecheck:test && npm run build && vitest run --maxWorkers=2 test/experiments test/cli/cli.test.ts && node --test --test-isolation=none test/acceptance/phase-ii-transformations.ts test/acceptance/phase-ii-graph-comparison.ts",
+		"spec:phase-ii-graph": "npm run build && node test/acceptance/phase-ii-graph-comparison.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit",
 		"typecheck:test": "tsc -p test/tsconfig.json",
 		"test": "vitest run --maxWorkers=2",
