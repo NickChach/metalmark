@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { snapshotFixture } from "../fixtures/snapshot-fixture.ts";
-import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
+import { snapshotFixture } from "../../fixtures/snapshot-fixture.ts";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 
-const sessionModule = new URL("../../dist/experiments/typescript-experiments.js", import.meta.url);
-const { createTypeScriptExperimentSession }: typeof import("../../src/experiments/typescript-experiments.ts") =
+const sessionModule = new URL("../../../dist/experiments/typescript-experiments.js", import.meta.url);
+const { createTypeScriptExperimentSession }: typeof import("../../../src/experiments/typescript-experiments.ts") =
   await import(sessionModule.href);
 
 const compilerOptions = { strict: true, module: "esnext", moduleResolution: "bundler", types: [] };
 const config = JSON.stringify({ compilerOptions, include: ["src/**/*.ts"] });
 
 test("sibling overlays edit, add, and remove sources independently of each other and of disk", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-overlay-"));
+  using fixture = createTempDirectory("overlay");
   const servicePath = "src/user.ts";
   const service = "export function getUser(): string { return 'Ada'; }";
   const app = "import { getUser } from './user';\nexport function shout() { return getUser().toUpperCase(); }";
@@ -62,7 +62,7 @@ test("sibling overlays edit, add, and remove sources independently of each other
 });
 
 test("a virtual directory target resolves a dangling link and contributes roots only within that experiment", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-overlay-link-"));
+  using fixture = createTempDirectory("overlay-link");
   writeFixtureFiles(fixture.path, {
     "tsconfig.json": JSON.stringify({ compilerOptions, include: ["src/**/*.ts"] }),
     "src/app.ts": "import { read } from './generated/reader';\nexport function consume() { return read(); }",
@@ -88,7 +88,7 @@ test("a virtual directory target resolves a dangling link and contributes roots 
 });
 
 test("removing the only file matched by the glob returns an empty virtual graph", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-overlay-empty-"));
+  using fixture = createTempDirectory("overlay-empty");
   writeFixtureFiles(fixture.path, { "tsconfig.json": config, "src/entry.ts": "export const entry = 1;" });
   const disk = snapshotFixture(fixture.path);
   const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
@@ -105,7 +105,7 @@ test("removing the only file matched by the glob returns an empty virtual graph"
 });
 
 test("a disk change to an inherited config invalidates the session even with restored mtime", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-overlay-baseline-"));
+  using fixture = createTempDirectory("overlay-baseline");
   const strict = JSON.stringify({ compilerOptions }) + "\n";
   writeFixtureFiles(fixture.path, {
     "base.json": strict,

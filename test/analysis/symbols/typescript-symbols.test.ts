@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempDisposableSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { getSymbolIdentity } from "../../../src/graph/source-identity.ts";
 import { collectTopLevelDeclarations } from "../../../src/analysis/symbols/typescript-declarations.ts";
 import { withTypeScriptProject } from "../../../src/project/typescript-project.ts";
 import { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 
 test("function IDs distinguish modules and survive declaration line shifts", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  using fixture = createTempDirectory("symbols");
   const configPath = join(fixture.path, "tsconfig.json");
   const usersPath = join(fixture.path, "users.ts");
   const usersSource = 'export function getUser() { return "public"; }';
@@ -46,7 +46,7 @@ test("function IDs distinguish modules and survive declaration line shifts", () 
 });
 
 test("overloads produce one symbol located at the implementation when present", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  using fixture = createTempDirectory("symbols");
   const configPath = join(fixture.path, "tsconfig.json");
   writeFileSync(configPath, '{ "files": ["functions.ts"] }');
   writeFileSync(join(fixture.path, "functions.ts"), [
@@ -66,7 +66,7 @@ test("overloads produce one symbol located at the implementation when present", 
 });
 
 test("distinguishes static methods from instance overloads and locates their implementations", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  using fixture = createTempDirectory("symbols");
   const configPath = join(fixture.path, "tsconfig.json");
   writeFileSync(configPath, '{ "files": ["service.ts"] }');
   writeFileSync(join(fixture.path, "service.ts"), [
@@ -86,7 +86,7 @@ test("distinguishes static methods from instance overloads and locates their imp
 });
 
 test("extracts named top-level declarations and individual destructured bindings", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  using fixture = createTempDirectory("symbols");
   const configPath = join(fixture.path, "tsconfig.json");
   writeFileSync(configPath, '{ "files": ["catalog.ts"] }');
   writeFileSync(join(fixture.path, "catalog.ts"), [
@@ -121,7 +121,7 @@ test("extracts named top-level declarations and individual destructured bindings
 });
 
 test("keeps declaration locations and gives each project's symbols distinct repository IDs", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-symbols-"));
+  using fixture = createTempDirectory("symbols");
   const source = [
     "export function run(id: string): string;",
     "export function run(id: string) { return id; }",

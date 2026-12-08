@@ -1,18 +1,15 @@
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import { findDependents } from "../../src/graph/dependency-traversal.ts";
 import { buildTypeScriptGraph } from "../../src/analysis/typescript-graph.ts";
-import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
+import { createTempDirectory } from "../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../fixtures/write-typescript-project.ts";
 
 test("finds callers through const function aliases and preserves parallel read evidence", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-alias-impact-"));
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
-      files: ["checkout.ts"],
-    }),
+  using fixture = createTempDirectory("alias-impact");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+    files: ["checkout.ts"],
+  }, {
     "pricing.ts": "export function calculatePrice() {}",
     "checkout.ts": [
       'import * as pricing from "./pricing";',
@@ -21,7 +18,7 @@ test("finds callers through const function aliases and preserves parallel read e
     ].join("\n"),
   });
 
-  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  const graph = buildTypeScriptGraph(configPath);
   const checkout = "function:checkout.ts#checkout";
   const price = "variable:checkout.ts#price";
   const calculatePrice = "function:pricing.ts#calculatePrice";
@@ -42,12 +39,11 @@ test("finds callers through const function aliases and preserves parallel read e
 });
 
 test("finds transitive dependents through instance methods and super calls", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-method-impact-"));
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
-      files: ["checkout.ts"],
-    }),
+  using fixture = createTempDirectory("method-impact");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+    files: ["checkout.ts"],
+  }, {
     "service.ts": [
       "export function helper() {}",
       "export class Service {",
@@ -65,7 +61,7 @@ test("finds transitive dependents through instance methods and super calls", () 
     ].join("\n"),
   });
 
-  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  const graph = buildTypeScriptGraph(configPath);
   const { dependents } = findDependents(graph, ["function:service.ts#helper"]);
   expect(dependents.map(({ id, distance }) => [id, distance])).toEqual([
     ["method:service.ts#Service%23run", 1],
@@ -77,9 +73,8 @@ test("finds transitive dependents through instance methods and super calls", () 
 });
 
 test("traces transitive impact through reads and type dependencies", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-transitive-impact-"));
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+  using fixture = createTempDirectory("transitive-impact");
+  const configPath = writeTypeScriptProject(fixture.path, '{"compilerOptions":{"strict":true},"files":["app.ts"]}', {
     "model.ts": [
       "export const defaultRate = 2;",
       "export function price(n: number): number { return n; }",
@@ -98,7 +93,7 @@ test("traces transitive impact through reads and type dependencies", () => {
     ].join("\n"),
   });
 
-  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), {
+  const graph = buildTypeScriptGraph(configPath, {
     includeDiagnostics: true,
     includeInferredTypes: false,
     includeParameterSignatures: false,

@@ -1,19 +1,17 @@
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
 import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
 test("resolves TSX component bindings and traces render paths with one location per tag", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-render-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] },
-      files: ["page.tsx"],
-    }),
+  using fixture = createTempDirectory("render");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { jsx: "preserve", module: "esnext", moduleResolution: "bundler", types: [] },
+    files: ["page.tsx"],
+  }, {
     "components.tsx": [
       "export default function Hero() { return <main />; }",
       "export const Card = () => <article />;",
@@ -75,7 +73,7 @@ test("resolves TSX component bindings and traces render paths with one location 
 });
 
 test("finds render dependencies in JavaScript projects with JSX enabled", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-jsx-"));
+  using fixture = createTempDirectory("jsx");
   const configPath = join(fixture.path, "jsconfig.json");
   writeFixtureFiles(fixture.path, {
     "jsconfig.json": JSON.stringify({

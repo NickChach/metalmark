@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { buildDependencyGraph, type DependencyKind, type DependencyRelationship } from "../../src/graph/dependency-graph.ts";
-import { findDependents, findDependentsByTarget } from "../../src/graph/dependency-traversal.ts";
+import { buildDependencyGraph, type DependencyKind, type DependencyRelationship } from "../../../src/graph/dependency-graph.ts";
+import { findDependents, findDependentsByTarget } from "../../../src/graph/dependency-traversal.ts";
 
 const ids = ["a", "b", "c"];
 

@@ -1,20 +1,16 @@
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
 import { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
 import { singleFileProject } from "../../fixtures/single-file-project.ts";
-import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
 test("reports parameter types for callable declarations regardless of return annotations or symbol indexing", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-parameters-"));
-  const configPath = join(fixture.path, "tsconfig.json");
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { strict: true, target: "es2022", allowJs: true, checkJs: true },
-      files: ["example.ts", "legacy.js"],
-    }),
+  using fixture = createTempDirectory("parameters");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { strict: true, target: "es2022", allowJs: true, checkJs: true },
+    files: ["example.ts", "legacy.js"],
+  }, {
     "example.ts": [
       "interface Quote { cents: number }",
       "export function price(quote: Quote, fee = 5): number { return quote.cents + fee; }",

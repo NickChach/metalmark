@@ -1,0 +1,111 @@
+import { acceptance, acrossModules, unit, type Claim } from "./evidence.ts";
+
+const graphSource = "Build the dependency graph";
+
+const relationships = [
+  ["CALLS", "Resolve direct calls, constructions and tags at supported execution sites. Respect shadowing and stored callback boundaries.", [
+    acceptance("function-construction", "New expressions reach named JavaScript functions across direct, aliased and namespace imports, excluding shadowed parameters.",
+      "calls.function-construction"),
+    unit("overload", "The compiler-selected signature identifies the correct declaration across files.",
+      "analysis/relationships/calls/target-resolution",
+      "uses the selected signature when ambient overloads live in different files"),
+    unit("method", "Instance, inherited, this and super calls resolve to their declared methods.",
+      "analysis/relationships/calls/method-dispatch",
+      "traces class method calls to their declared targets and through their bodies"),
+    unit("scope", "Skip shadowed and external targets and nested execution scopes.", "analysis/relationships/calls/execution-owners",
+      "respects shadowing, nested execution scopes and the local project boundary"),
+  ]],
+  ["IMPORTS", "Link static ES loads and re-exports, literal dynamic loads, CommonJS loads and import-equals to files or package identities.", [
+    unit("resolution", "Group subpaths, resolve local mappings and retain literal relative fallbacks with their evidence.",
+      "analysis/relationships/typescript-imports",
+      "tracks package subpaths, local files, and import evidence through file-level impact"),
+    unit("path-mapped-package", "Direct and path-mapped imports to the same installed package share an ID.",
+      "analysis/relationships/typescript-imports",
+      "groups path-mapped external imports with direct imports of the same installed package"),
+    unit("require", "Distinguish literal CommonJS loads from computed or shadowed ones.", "analysis/relationships/typescript-imports",
+      "resolves literal dynamic imports and CommonJS loads in the project snapshot"),
+    unit("import-equals", "Classify runtime and type-only import-equals by their syntax.", "analysis/relationships/typescript-imports",
+      "tracks runtime and type-only import-equals declarations"),
+  ]],
+  ["REFERENCES", "Trace a local named function taken as a value through supported value contexts and to the appropriate owner.", [
+    unit("value-contexts", "An imported function used in arguments, properties and returns retains its original identity.",
+      "analysis/graph/function-references",
+      "traces passing, storing and returning a function through its imported name"),
+    unit("namespace-binding", "A static namespace destructuring binding reaches the export.",
+      "analysis/relationships/values/bindings",
+      "reads a namespace export when assigning it to a local binding"),
+  ]],
+  ["RENDERS", "Trace local JSX component declarations from the enclosing symbol, with source evidence at the tag.", [
+    unit("tsx", "Resolve the local component in the supported import forms and skip intrinsic and out-of-scope tags.",
+      "analysis/relationships/typescript-jsx-dependencies",
+      "resolves TSX component bindings and traces render paths with one location per tag"),
+    unit("jsx", "Recognize components in JavaScript when JSX files are in the project.", "analysis/relationships/typescript-jsx-dependencies",
+      "finds render dependencies in JavaScript projects with JSX enabled"),
+  ]],
+  ["READS", "Trace reads of indexed values and statically named, uniquely resolved properties, including destructured source properties.", [
+    unit("property-identity", "Distinct receivers of the same declared property share its graph ID.",
+      "analysis/relationships/values/property-access",
+      "traces writes and reads through different receivers to one declared property"),
+    unit("binding", "Map static destructuring keys to source properties.", "analysis/relationships/values/static-keys",
+      "resolves static object binding keys to the source property"),
+    acceptance("enum-chain", "Implicit members depend on the preceding value, and an explicit value resets the chain.", "traversal.enum-chain"),
+  ]],
+  ["WRITES", "Trace assignments and mutations with the correct write and read distinction, property identity, and owner.", [
+    unit("access-modes", "Assignment, compound assignment, and receiver reads have distinct effects.",
+      "analysis/relationships/values/property-access",
+      "distinguishes reads, writes, and assignments to properties of a variable"),
+    unit("private-key", "Public quoted names and private names resolve to their own members.",
+      "analysis/relationships/values/property-access",
+      "keeps private and quoted public member keys distinct"),
+  ]],
+  ["TYPE_DEPENDS_ON", "Trace explicit and supported inferred type dependencies with declaration or reference evidence.", [
+    unit("explicit", "Annotations, type arguments, and type declarations reach local types.",
+      "analysis/relationships/types/explicit-types",
+      "resolves explicit type references and follows them alongside calls"),
+    unit("queries", "Type queries and asserted named bases resolve to the original declarations.",
+      "analysis/relationships/types/explicit-types",
+      "tracks dependencies from type queries and asserted named bases"),
+    unit("returns", "Inferred function and method returns reach the named types they expose.",
+      "analysis/relationships/types/inferred-types",
+      "finds local type dependencies through inferred return types"),
+    unit("getter", "An inferred getter's shared property has a dependency on its return type.",
+      "analysis/relationships/types/inferred-types",
+      "includes inferred getters in type impact for their shared property nodes"),
+    unit("signature", "Anonymous inferred call and construct signatures retain dependencies from inputs and outputs.",
+      "analysis/relationships/types/inferred-types",
+      "tracks parameter and return types inside inferred callable properties"),
+    unit("recursive", "Independent instantiations of recursive signatures still reach distinct targets.",
+      "analysis/relationships/types/inferred-types",
+      "follows independent instantiations of a recursive callable type"),
+  ]],
+  ["EXTENDS", "Trace direct named class and interface bases, including declaration-only classes, while preserving type dependencies on arguments.", [
+    unit("heritage-arguments", "Named bases and their type arguments contribute different edge kinds.",
+      "analysis/relationships/types/heritage",
+      "traces enum members, named bases, and implemented types through aliases"),
+  ]],
+  ["IMPLEMENTS", "Trace direct named local types from class implements clauses, including abstract classes.", []],
+  ["TESTS", "Trace supported Vitest registrations and direct invocations inside inline test callbacks, with call-site evidence.", [
+    unit("registration-boundary", "Named and namespace bindings, nested suites and .only work with supported callbacks. Excluded registrations are absent.",
+      "analysis/relationships/typescript-tests", "traces direct calls in Vitest callbacks to test files through impact"),
+  ]],
+] as const;
+
+export const relationshipClaims: readonly Claim[] = [
+  ...relationships.map(([kind, promise, cases]): Claim => ({
+    id: `graph.${kind}`, deliverable: "relationships", source: graphSource, promise,
+    cases: [...acrossModules(`relationships.${kind}`, "Check exact owner, target, relationship kind and evidence in graph and impact."), ...cases],
+  })),
+  {
+    id: "graph.key-equivalence",
+    deliverable: "relationships",
+    source: graphSource,
+    promise: "Static literal keys retain identity through parentheses and type-only syntax. Computed runtime keys remain outside static resolution.",
+    cases: [
+      acceptance("assertion-parity", "Replacing plain keys with asserted literals preserves IDs, edge identities and the filtered writer set.",
+        "relationships.literal-keys"),
+      unit("wrappers", "Wrapped and optional literal accesses resolve to the same declaration.",
+        "analysis/relationships/values/static-keys",
+        "finds value dependencies through wrapped and optional literal keys"),
+    ],
+  },
+];

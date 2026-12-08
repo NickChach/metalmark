@@ -42,7 +42,7 @@ run("test typecheck", "npm", ["run", "typecheck:test"]);
 run("Vitest", "npm", ["test", "--", "--reporter=default", "--reporter=json", `--outputFile.json=${vitestOutput}`]);
 run("build", "npm", ["run", "build"]);
 const built = stages.at(-1)?.status === "passed";
-const matrixOutput = built ? run("built CLI matrix", process.execPath, ["test/acceptance/phase-i.ts", "--json"], true) : null;
+const matrixOutput = built ? run("built CLI matrix", process.execPath, ["test/acceptance/phase-i/matrix/run.ts", "--json"], true) : null;
 const acceptanceOutput = built
   ? run("contract acceptance cases", process.execPath, ["test/acceptance/phase-i/run-cases.ts"], true)
   : null;

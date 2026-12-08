@@ -1,17 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import type { DependencyEdge } from "../../src/graph/dependency-graph.ts";
-import { config, transforms, type ExperimentCase } from "../fixtures/phase-ii-transformations.ts";
-import { runCli } from "../fixtures/run-cli.ts";
-import { snapshotFixture } from "../fixtures/snapshot-fixture.ts";
-import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
-
-const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
-const compiler = fileURLToPath(new URL("../../node_modules/typescript/bin/tsc", import.meta.url));
+import type { DependencyEdge } from "../../../src/graph/dependency-graph.ts";
+import { snapshotFixture } from "../../fixtures/snapshot-fixture.ts";
+import { transformations } from "./fixtures/cases.ts";
+import { createProjectPair, runBuiltProjectCommand, runCompiler, type ProjectEdit } from "./project.ts";
 
 type EdgeIdentity = Pick<DependencyEdge, "from" | "kind" | "to">;
 
@@ -22,14 +14,14 @@ interface GraphDelta {
   removedEdges: EdgeIdentity[];
 }
 
-type GraphExperiment = Pick<ExperimentCase, "baseline" | "modified" | "args" | "configText"> & { expected?: GraphDelta };
+type GraphExperiment = ProjectEdit & { expected?: GraphDelta };
 
 function edgeKey({ from, kind, to }: EdgeIdentity) {
   return JSON.stringify([from, kind, to]);
 }
 
 function graphIdentities(cwd: string) {
-  const result = runCli(cli, cwd, ["graph", "--project", "tsconfig.json"], 20_000);
+  const result = runBuiltProjectCommand(cwd, "graph");
   assert.equal(result.status, 0, result.stderr);
   const graph: { nodes: { id: string }[]; edges: EdgeIdentity[] } = JSON.parse(result.stdout);
   return { nodes: new Set(graph.nodes.map(node => node.id)), edges: new Set(graph.edges.map(edgeKey)) };
@@ -50,16 +42,13 @@ function normalizedDelta(delta: GraphDelta) {
   };
 }
 
-function verifyGraphExperiment({ baseline, modified, args, expected, configText = config }: GraphExperiment) {
-  using before = mkdtempDisposableSync(join(tmpdir(), "metalmark-graph-before-"));
-  using after = mkdtempDisposableSync(join(tmpdir(), "metalmark-graph-after-"));
-  const originalFiles = { "tsconfig.json": configText, ...baseline };
-  writeFixtureFiles(before.path, originalFiles);
-  writeFixtureFiles(after.path, { ...originalFiles, ...modified });
+function verifyGraphExperiment(experiment: GraphExperiment) {
+  const { args, expected } = experiment;
+  using project = createProjectPair(experiment);
 
-  const disk = snapshotFixture(before.path);
-  const original = graphIdentities(before.path);
-  const edited = graphIdentities(after.path);
+  const disk = snapshotFixture(project.before);
+  const original = graphIdentities(project.before);
+  const edited = graphIdentities(project.after);
   const reference = {
     addedNodeIds: difference(edited.nodes, original.nodes),
     removedNodeIds: difference(original.nodes, edited.nodes),
@@ -68,15 +57,15 @@ function verifyGraphExperiment({ baseline, modified, args, expected, configText 
   };
   if (expected) {
     assert.deepEqual(reference, normalizedDelta(expected), "physical graphs should match the hand-authored expectation");
-    for (const [snapshot, cwd] of [["baseline", before.path], ["manually edited", after.path]]) {
-      const result = runCli(compiler, cwd, ["--noEmit", "--pretty", "false", "--project", "tsconfig.json"], 20_000);
+    for (const [snapshot, cwd] of [["baseline", project.before], ["manually edited", project.after]]) {
+      const result = runCompiler(cwd);
       assert.equal(result.status, 0, `${snapshot} fixture should compile cleanly\n${result.stdout}${result.stderr}`);
       assert.equal(result.stdout, "");
       assert.equal(result.stderr, "");
     }
   }
 
-  const result = runCli(cli, before.path, ["experiment", "--project", "tsconfig.json", ...args], 20_000);
+  const result = runBuiltProjectCommand(project.before, "experiment", args);
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stderr, "");
   const report: { introducedDiagnostics: unknown; resolvedDiagnostics: unknown; graphDelta?: GraphDelta } =
@@ -85,7 +74,7 @@ function verifyGraphExperiment({ baseline, modified, args, expected, configText 
     assert.deepEqual(report.introducedDiagnostics, []);
     assert.deepEqual(report.resolvedDiagnostics, []);
   }
-  assert.deepEqual(snapshotFixture(before.path), disk);
+  assert.deepEqual(snapshotFixture(project.before), disk);
 
   const { graphDelta } = report;
   assert.ok(graphDelta, "experiment report should include graphDelta");
@@ -197,6 +186,6 @@ test("a return annotation can replace a type edge while preserving all node IDs"
   });
 });
 
-for (const fixture of transforms) {
-  test(`graph comparison for ${fixture.name}`, () => verifyGraphExperiment(fixture));
+for (const experiment of transformations) {
+  test(`graph comparison for ${experiment.name}`, () => verifyGraphExperiment(experiment));
 }

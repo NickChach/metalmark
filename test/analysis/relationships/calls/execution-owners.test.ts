@@ -1,0 +1,171 @@
+import { expect, test } from "vitest";
+import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
+import { checkoutConfig } from "./checkout-config.ts";
+
+test("respects shadowing, nested execution scopes and the local project boundary", () => {
+  using fixture = createTempDirectory("calls");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "node_modules/catalog/index.d.ts": "export declare function lookup(): void;",
+    "checkout.ts": [
+      'import { lookup } from "catalog";',
+      "function price() {}",
+      "function checkout() {",
+      "  { const price = () => {}; price(); }",
+      "  function nested() { price(); }",
+      "  const callback = () => price();",
+      "  const item = { method() { price(); } };",
+      "  class Invoice { total = price(); }",
+      "  const indirect = price; indirect();",
+      "  lookup(); missing();",
+      "  price();",
+      "}",
+      "function shadow(price: typeof checkout) { price(); }",
+      "price();",
+    ].join("\n"),
+  });
+
+  expect(resolveTypeScriptCalls(configPath)).toEqual({
+    configPath,
+    diagnostics: [{
+      code: "TS2304", severity: "error", message: "Cannot find name 'missing'.",
+      file: "checkout.ts", line: 10, column: 13,
+    }],
+    calls: [{
+      callerId: "function:checkout.ts#checkout",
+      calleeId: "function:checkout.ts#price",
+      file: "checkout.ts",
+      line: 11,
+      column: 3,
+    }],
+  });
+});
+
+test("attributes calls inside inline callbacks to their enclosing symbols", () => {
+  using fixture = createTempDirectory("inline-callbacks");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "pricing.ts": "export function formatAmount(amount: number) { return amount.toFixed(2); }",
+    "checkout.ts": [
+      'import { formatAmount as format } from "./pricing";',
+      "export function formatAll(amounts: number[]) {",
+      "  return amounts.map(amount => format(amount));",
+      "}",
+      "export class Formatter {",
+      "  groups(groups: number[][]) {",
+      "    return groups.map((function formatGroup(group) {",
+      "      return group.map(amount => format(amount));",
+      "    }));",
+      "  }",
+      "}",
+      "export const deferred = new Promise(resolve => resolve(format(0)));",
+      "export const shadowed = [(n: number) => n].map(format => format(0));",
+    ].join("\n"),
+  });
+
+  expect(resolveTypeScriptCalls(configPath).calls.map(({ callerId, calleeId, line, column }) => (
+    [callerId, calleeId, line, column]
+  ))).toEqual([
+    ["function:checkout.ts#formatAll", "function:pricing.ts#formatAmount", 3, 32],
+    ["method:checkout.ts#Formatter%23groups", "function:pricing.ts#formatAmount", 8, 34],
+    ["variable:checkout.ts#deferred", "function:pricing.ts#formatAmount", 12, 56],
+  ]);
+});
+
+test("visits computed method names and superclass expressions in the outer function", () => {
+  using fixture = createTempDirectory("calls");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      'function key() { return "item"; }',
+      "function makeBase() { return class {}; }",
+      "function nested() {}",
+      "export function build() {",
+      "  const item = { [key()]() { nested(); } };",
+      "  return class extends makeBase() { value = nested(); };",
+      "}",
+    ].join("\n"),
+  });
+
+  const { calls } = resolveTypeScriptCalls(configPath);
+  expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
+    ["function:checkout.ts#build", "function:checkout.ts#key", 5],
+    ["function:checkout.ts#build", "function:checkout.ts#makeBase", 6],
+  ]);
+});
+
+test("attributes class initialization calls to the top-level class", () => {
+  using fixture = createTempDirectory("calls");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      "class Base {}",
+      "function chooseBase() { return Base; }",
+      "function initialize() {}",
+      "function stored() {}",
+      "function decorate() { return (_target: unknown) => {}; }",
+      "@decorate()",
+      "class Child extends chooseBase() {",
+      "  static {",
+      "    initialize();",
+      "    const later = () => stored();",
+      "  }",
+      "}",
+    ].join("\n"),
+  });
+
+  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  expect(diagnostics).toBeUndefined();
+  expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
+    ["class:checkout.ts#Child", "function:checkout.ts#decorate", 6],
+    ["class:checkout.ts#Child", "function:checkout.ts#chooseBase", 7],
+    ["class:checkout.ts#Child", "function:checkout.ts#initialize", 9],
+  ]);
+});
+
+test("attributes decorator factory calls on class members to the class", () => {
+  using fixture = createTempDirectory("calls");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      "function decorate() { return (_value: unknown, _context: unknown) => {}; }",
+      "function initialize() { return 1; }",
+      "export class Service {",
+      "  @decorate()",
+      "  field = initialize();",
+      "  @decorate()",
+      "  run() { return this.field; }",
+      "  @decorate()",
+      "  get extra() { return this.field; }",
+      "}",
+    ].join("\n"),
+  });
+
+  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  expect(diagnostics).toBeUndefined();
+  expect(calls.filter(({ calleeId }) => calleeId === "function:checkout.ts#decorate")).toEqual(
+    [4, 6, 8].map(line => ({
+      callerId: "class:checkout.ts#Service", calleeId: "function:checkout.ts#decorate",
+      file: "checkout.ts", line, column: 4,
+    })),
+  );
+});
+
+test("attributes calls in nested destructuring defaults to the bindings they supply", () => {
+  using fixture = createTempDirectory("calls");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      "function leaf() { return 1; }",
+      "function pair(): [number?, number?] { return []; }",
+      "function source(): { pair?: [number?, number?]; sibling: number } { return { sibling: 0 }; }",
+      "const { pair: [a = leaf(), b] = pair(), sibling } = source();",
+    ].join("\n"),
+  });
+
+  const { calls } = resolveTypeScriptCalls(configPath);
+  expect(calls.map(({ callerId, calleeId }) => [callerId, calleeId])).toEqual([
+    ["variable:checkout.ts#a", "function:checkout.ts#leaf"],
+    ["variable:checkout.ts#a", "function:checkout.ts#pair"],
+    ["variable:checkout.ts#b", "function:checkout.ts#pair"],
+    ["variable:checkout.ts#a", "function:checkout.ts#source"],
+    ["variable:checkout.ts#b", "function:checkout.ts#source"],
+    ["variable:checkout.ts#sibling", "function:checkout.ts#source"],
+  ]);
+});

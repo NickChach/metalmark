@@ -1,19 +1,16 @@
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { expect, test } from "vitest";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
-import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
 test("traces direct calls in Vitest callbacks to test files through impact", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-tests-"));
+  using fixture = createTempDirectory("tests");
   const testPath = "test/cart.test.ts";
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: { module: "esnext", moduleResolution: "bundler" },
-      files: [testPath, "test/unrelated.test.ts"],
-    }),
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "esnext", moduleResolution: "bundler" },
+    files: [testPath, "test/unrelated.test.ts"],
+  }, {
     "node_modules/vitest/package.json": '{ "name": "vitest", "types": "./index.d.ts" }',
     "node_modules/vitest/index.d.ts": [
       "type Callback = () => void | Promise<void>;",
@@ -61,7 +58,7 @@ test("traces direct calls in Vitest callbacks to test files through impact", () 
     ].join("\n"),
   });
 
-  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"));
+  const graph = buildTypeScriptGraph(configPath);
   const testFile = `file:${testPath}`;
   const target = "function:cart.ts#total";
   const testsTotal = {

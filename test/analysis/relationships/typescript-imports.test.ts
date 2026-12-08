@@ -1,15 +1,14 @@
-import { mkdtempDisposableSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { buildTypeScriptGraph, collectTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
 import { withTypeScriptProject } from "../../../src/project/typescript-project.ts";
-import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
 test("tracks package subpaths, local files, and import evidence through file-level impact", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-imports-"));
+  using fixture = createTempDirectory("imports");
   const configPath = join(fixture.path, "tsconfig.json");
   const page = [
     'import { widget } from "@vendor/ui/react";',
@@ -92,7 +91,7 @@ test("tracks package subpaths, local files, and import evidence through file-lev
 });
 
 test("resolves literal dynamic imports and CommonJS loads in the project snapshot", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-runtime-imports-"));
+  using fixture = createTempDirectory("runtime-imports");
   const files = {
     "tsconfig.json": JSON.stringify({
       compilerOptions: { module: "nodenext", allowJs: true, paths: { "@app/*": ["./lib/*"] } },
@@ -126,21 +125,20 @@ test("resolves literal dynamic imports and CommonJS loads in the project snapsho
 });
 
 test("groups path-mapped external imports with direct imports of the same installed package", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-external-paths-"));
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({
-      compilerOptions: {
-        module: "esnext", moduleResolution: "bundler", types: [],
-        paths: { "@app/vendor": ["./node_modules/@vendor/package/index.d.ts"] },
-      },
-      files: ["alias.ts", "direct.ts"],
-    }),
+  using fixture = createTempDirectory("external-paths");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: {
+      module: "esnext", moduleResolution: "bundler", types: [],
+      paths: { "@app/vendor": ["./node_modules/@vendor/package/index.d.ts"] },
+    },
+    files: ["alias.ts", "direct.ts"],
+  }, {
     "alias.ts": 'import { value } from "@app/vendor"; export const total = value;',
     "direct.ts": 'import { value } from "@vendor/package"; export const total = value;',
     "node_modules/@vendor/package/package.json": '{"name":"@vendor/package","version":"1.0.0","types":"index.d.ts"}',
     "node_modules/@vendor/package/index.d.ts": "export declare const value: number;",
   });
-  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), { includeDiagnostics: true });
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   const target = "package:@vendor/package";
   expect(graph.nodes.filter(({ kind }) => kind === "package").map(({ id }) => id)).toEqual([target]);
@@ -151,9 +149,8 @@ test("groups path-mapped external imports with direct imports of the same instal
 });
 
 test("tracks runtime and type-only import-equals declarations", () => {
-  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-import-equals-"));
-  writeFixtureFiles(fixture.path, {
-    "tsconfig.json": JSON.stringify({ compilerOptions: { module: "nodenext" }, files: ["entry.mts"] }),
+  using fixture = createTempDirectory("import-equals");
+  const configPath = writeTypeScriptProject(fixture.path, { compilerOptions: { module: "nodenext" }, files: ["entry.mts"] }, {
     "entry.mts": [
       'import config = require("./config.cjs");',
       'import type shape = require("./shape.cjs");',
@@ -164,7 +161,7 @@ test("tracks runtime and type-only import-equals declarations", () => {
     "shape.cts": "export type Shape = number;",
   });
 
-  const graph = buildTypeScriptGraph(join(fixture.path, "tsconfig.json"), { includeDiagnostics: true });
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   expect(graph.edges.filter(({ kind }) => kind === "IMPORTS")).toEqual([
     {
