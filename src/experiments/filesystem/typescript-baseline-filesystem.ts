@@ -3,7 +3,7 @@ import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statS
 import { join } from "node:path";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
 import { createFirstLookupCheck, type BaselineChange } from "./typescript-first-lookup.ts";
-import { symlinkHops } from "./typescript-symlink-path.ts";
+import { resolveSymlinkPath } from "./typescript-symlink-path.ts";
 
 function readAvailable<T>(read: () => T): T | undefined {
   try {
@@ -26,15 +26,21 @@ function directoryEntries(path: string) {
   const files: string[] = [];
   const directories: string[] = [];
   const symlinks: string[] = [];
+  const danglingSymlinks: string[] = [];
   for (const entry of entries) {
     const symlink = entry.isSymbolicLink();
     const target = symlink ? diskStat(join(path, entry.name)) : entry;
     if (target?.isDirectory()) directories.push(entry.name);
     else if (target?.isFile()) files.push(entry.name);
-    else continue;
+    else {
+      if (symlink && !target) danglingSymlinks.push(entry.name);
+      continue;
+    }
     if (symlink) symlinks.push(entry.name);
   }
-  return { files: files.sort(), directories: directories.sort(), symlinks: symlinks.sort() };
+  return {
+    files: files.sort(), directories: directories.sort(), symlinks: symlinks.sort(), danglingSymlinks: danglingSymlinks.sort(),
+  };
 }
 
 function readBytes(path: string): Buffer | undefined {
@@ -100,24 +106,27 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
 
   const readLink = track(readSymlink, undefined, (path, link) => { change ??= linkChange(path, link); });
   const observedLinks = new Map<string, string | undefined>();
-  const observedLinkPaths = new Map<string, readonly string[]>();
-  function linkPaths(path: string): readonly string[] {
-    const observed = observedLinkPaths.get(path);
+  const observedResolutions = new Map<string, ReturnType<typeof resolveSymlinkPath>>();
+  function resolveLinks(path: string) {
+    const observed = observedResolutions.get(path);
     if (observed) return observed;
 
-    const links = [...symlinkHops(path, entry => {
+    const resolution = resolveSymlinkPath(path, entry => {
       if (!observedLinks.has(entry)) observedLinks.set(entry, readLink(entry)?.target);
       return observedLinks.get(entry);
-    })];
-    observedLinkPaths.set(path, links);
-    return links;
+    });
+    observedResolutions.set(path, resolution);
+    return resolution;
   }
 
   const readFile = track(readBytes, fileDigest, checkFirstLookup);
   const realpath = track(path => readAvailable(() => realpathSync.native(path)) ?? path, undefined, path => {
-    linkPaths(path);
+    resolveLinks(path);
   });
   const fileExists = track(path => diskStat(path)?.isFile() ?? false, undefined, checkFirstLookup);
+  const readDirectory = track(path => directoryEntries(path) ?? {
+    files: [], directories: [], symlinks: [], danglingSymlinks: [],
+  }, undefined, checkFirstLookup);
   const fs = {
     readFile(path: string) {
       const bytes = readFile(path);
@@ -127,9 +136,10 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
     directoryExists: track(path => diskStat(path)?.isDirectory() ?? false, undefined, (path, exists) => {
       if (!exists) checkFirstLookup(path);
     }),
-    getAccessibleEntries: track(path => directoryEntries(path) ?? {
-      files: [], directories: [], symlinks: [],
-    }, undefined, checkFirstLookup),
+    getAccessibleEntries(path) {
+      const { files, directories, symlinks } = readDirectory(path);
+      return { files, directories, symlinks };
+    },
     realpath,
     stat: track(path => {
       const stats = diskStat(path);
@@ -141,7 +151,8 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
 
   return {
     fs,
-    linkPaths,
+    resolveLinks,
+    readDirectory,
     verify() {
       if (!change) {
         const changedInput = checks.find(({ changed }) => changed());

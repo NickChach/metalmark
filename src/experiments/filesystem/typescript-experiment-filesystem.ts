@@ -4,7 +4,7 @@ import type { trackTypeScriptBaseline } from "./typescript-baseline-filesystem.t
 
 /** Extend the request layer to paths reached through host directory or file symlinks. */
 export function withExperimentOverlay(
-  { fs, linkPaths }: ReturnType<typeof trackTypeScriptBaseline>,
+  { fs, resolveLinks, readDirectory }: ReturnType<typeof trackTypeScriptBaseline>,
   changes: readonly (readonly [string, string])[],
   removals: ReadonlySet<string>,
 ): FileSystemCallbacks {
@@ -44,7 +44,7 @@ export function withExperimentOverlay(
   }
 
   function crossesRemovedLink(path: string): boolean {
-    return removedEntries.size > 0 && linkPaths(path).some(isRemoved);
+    return removedEntries.size > 0 && resolveLinks(path).links.some(isRemoved);
   }
 
   const editedFiles = new Map<string, string>();
@@ -70,13 +70,25 @@ export function withExperimentOverlay(
     }
   }
 
+  function virtualLinkTarget(path: string) {
+    const { target, links, requiredDirectories } = resolveLinks(path);
+    if (!links.length || target === undefined || (!editedFiles.has(target) && !editedDirectories.has(target))) return undefined;
+    if (requiredDirectories.some(directory =>
+      !editedDirectories.has(directory) && (isRemoved(directory) || !fs.directoryExists(directory))
+    )) return undefined;
+    return target;
+  }
+
   function overlayPath(path: string) {
     if (!isAbsolute(path)) return { target: path, removed: false };
     path = resolve(path);
     const entry = resolveEntry(path);
     const realpath = fs.realpath(path);
-    const target = realpath === path ? entry : resolve(realpath);
+    let target = realpath === path ? entry : resolve(realpath);
     if (crossesRemovedLink(path)) return { target, removed: true };
+    if (realpath === path && !editedFiles.has(entry) && !editedDirectories.has(entry)) {
+      target = virtualLinkTarget(path) ?? entry;
+    }
     return {
       target,
       removed: isRemoved(entry) || (target !== entry && isRemoved(target)),
@@ -114,16 +126,27 @@ export function withExperimentOverlay(
     },
     getAccessibleEntries(path) {
       const { additions, removed } = overlayPath(path);
-      const entries = removed ? { files: [], directories: [], symlinks: [] } : fs.getAccessibleEntries(path);
+      const entries = removed ? { files: [], directories: [], symlinks: [], danglingSymlinks: [] } : readDirectory(path);
       const visible = (name: string) => {
         if (!removedEntries.size) return true;
         const entry = overlayPath(join(path, name));
         return !entry.removed || entry.content !== undefined || !!entry.additions;
       };
+      const files = new Set([...entries.files.filter(visible), ...(additions?.files ?? [])]);
+      const directories = new Set([...entries.directories.filter(visible), ...(additions?.directories ?? [])]);
+      const symlinks = entries.symlinks.filter(visible);
+      for (const name of entries.danglingSymlinks) {
+        if (files.has(name) || directories.has(name)) continue;
+        const linked = overlayPath(join(path, name));
+        if (linked.content !== undefined) files.add(name);
+        else if (linked.additions) directories.add(name);
+        else continue;
+        symlinks.push(name);
+      }
       return {
-        files: [...new Set([...entries.files.filter(visible), ...(additions?.files ?? [])])].sort(),
-        directories: [...new Set([...entries.directories.filter(visible), ...(additions?.directories ?? [])])].sort(),
-        symlinks: entries.symlinks.filter(visible),
+        files: [...files].sort(),
+        directories: [...directories].sort(),
+        symlinks: symlinks.sort(),
       };
     },
   };

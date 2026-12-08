@@ -177,6 +177,30 @@ test("glob discovery sees virtual files below a directory symlink", () => {
   expect(result.rootFiles).toEqual(["alias/nested/new.ts"]);
 });
 
+test.each([
+  { kind: "file", link: "alias.ts", target: "generated.ts", file: "generated.ts", imported: "alias.ts", specifier: "./alias" },
+  { kind: "junction", link: "alias", target: "generated", file: "generated/value.ts", imported: "alias/value.ts", specifier: "./alias/value" },
+] as const)("a virtual addition makes a dangling $kind symlink visible", ({ kind, link, target, file, imported, specifier }) => {
+  using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
+  const configPath = join(fixture.path, "tsconfig.json");
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions, include: ["entry.ts", kind === "file" ? "alias*.ts" : "alias/**/*.ts"] }),
+    "entry.ts": `export { value } from "${specifier}";`,
+  });
+  symlinkSync(join(fixture.path, target), join(fixture.path, link), kind);
+
+  const { baseline, analyzeExperiment } = createTypeScriptExperimentSession(configPath);
+  expect(baseline.rootFiles).toEqual(["entry.ts"]);
+  expect(baseline.diagnostics).toEqual([expect.objectContaining({ code: "TS2307", file: "entry.ts" })]);
+
+  const result = analyzeExperiment({ files: new Map([[file, "export const value = 1;"]]) });
+  expect(result.diagnostics).toBeUndefined();
+  expect(result.rootFiles).toEqual([imported, "entry.ts"]);
+  expect(result.sourceFiles).toEqual([imported, "entry.ts"]);
+  expect(existsSync(join(fixture.path, target))).toBe(false);
+  expect(analyzeExperiment({})).toEqual(baseline);
+});
+
 test("deleting a file symlink leaves edits to its target accessible", () => {
   using fixture = mkdtempDisposableSync(join(tmpdir(), "metalmark-experiment-"));
   const configPath = join(fixture.path, "tsconfig.json");
