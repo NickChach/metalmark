@@ -20,7 +20,8 @@ npm start -- --help
 
 Run `npm run dev -- --help` to invoke the CLI directly from source.
 
-Run `npm run audit:phase-i` for the [Phase I acceptance checks](test/acceptance/README.md) or `npm run spec:phase-ii` for the [Phase II specification](test/acceptance/README.md#phase-ii-specification).
+Run `npm run audit:phase-i` for the [Phase I acceptance checks](test/acceptance/README.md) or `npm run audit:phase-ii` for the
+[Phase II acceptance suites](test/acceptance/README.md#phase-ii-specification). Run `npm run spec:phase-ii` to include the Phase II regression tests.
 
 ## Inspect a TypeScript project
 

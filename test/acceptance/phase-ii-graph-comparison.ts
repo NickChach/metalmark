@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { DependencyEdge } from "../../src/graph/dependency-graph.ts";
 import { config, transforms, type ExperimentCase } from "../fixtures/phase-ii-transformations.ts";
 import { runCli } from "../fixtures/run-cli.ts";
+import { snapshotFixture } from "../fixtures/snapshot-fixture.ts";
 import { writeFixtureFiles } from "../fixtures/write-fixture-files.ts";
 
 const cli = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
@@ -56,7 +57,7 @@ function verifyGraphExperiment({ baseline, modified, args, expected, configText 
   writeFixtureFiles(before.path, originalFiles);
   writeFixtureFiles(after.path, { ...originalFiles, ...modified });
 
-  const entries = readdirSync(before.path, { recursive: true }).sort();
+  const disk = snapshotFixture(before.path);
   const original = graphIdentities(before.path);
   const edited = graphIdentities(after.path);
   const reference = {
@@ -84,10 +85,7 @@ function verifyGraphExperiment({ baseline, modified, args, expected, configText 
     assert.deepEqual(report.introducedDiagnostics, []);
     assert.deepEqual(report.resolvedDiagnostics, []);
   }
-  assert.deepEqual(readdirSync(before.path, { recursive: true }).sort(), entries);
-  for (const [file, contents] of Object.entries(originalFiles)) {
-    assert.deepEqual(readFileSync(join(before.path, file)), Buffer.from(contents), `${file} on disk`);
-  }
+  assert.deepEqual(snapshotFixture(before.path), disk);
 
   const { graphDelta } = report;
   assert.ok(graphDelta, "experiment report should include graphDelta");
@@ -136,13 +134,17 @@ test("deleting one caller removes its node and call edge while the shifted calle
   });
 });
 
-test("a coordinated rename replaces the symbol ID and redirects the cross-file call edge", () => {
+test("a coordinated rename replaces the symbol ID and redirects call and test edges", () => {
   verifyGraphExperiment({
     baseline: {
+      "node_modules/vitest/package.json": '{"name":"vitest","types":"./index.d.ts"}',
+      "node_modules/vitest/index.d.ts": "export declare function it(name: string, run: () => void): void;",
+      "user.test.ts": "import { it } from 'vitest';\nimport { getUser } from './user';\nit('lookup', () => getUser());",
       "user.ts": 'export function getUser(): string { return "Ada"; }',
       "app.ts": 'import { getUser } from "./user";\nexport function printUser(): string { return getUser(); }',
     },
     modified: {
+      "user.test.ts": "import { it } from 'vitest';\nimport { findUser } from './user';\nit('lookup', () => findUser());",
       "user.ts": 'export function findUser(): string { return "Ada"; }',
       "app.ts": 'import { findUser } from "./user";\nexport function printUser(): string { return findUser(); }',
     },
@@ -150,8 +152,47 @@ test("a coordinated rename replaces the symbol ID and redirects the cross-file c
     expected: {
       addedNodeIds: ["function:user.ts#findUser"],
       removedNodeIds: ["function:user.ts#getUser"],
-      addedEdges: [{ from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#findUser" }],
-      removedEdges: [{ from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#getUser" }],
+      addedEdges: [
+        { from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#findUser" },
+        { from: "file:user.test.ts", kind: "TESTS", to: "function:user.ts#findUser" },
+      ],
+      removedEdges: [
+        { from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#getUser" },
+        { from: "file:user.test.ts", kind: "TESTS", to: "function:user.ts#getUser" },
+      ],
+    },
+  });
+});
+
+test("removing the sole import of a non-root file drops the unreachable symbols and file nodes", () => {
+  verifyGraphExperiment({
+    configText: '{"compilerOptions":{"strict":true},"files":["app.ts"]}',
+    baseline: {
+      "app.ts": 'export const value = 1;\nimport "./helper";',
+      "helper.ts": "export function helper() { return 1; }",
+    },
+    modified: { "app.ts": "export const value = 1;\n" },
+    args: ["--remove-import", "app.ts:2:1"],
+    expected: {
+      addedNodeIds: [],
+      removedNodeIds: ["file:app.ts", "file:helper.ts", "function:helper.ts#helper"],
+      addedEdges: [],
+      removedEdges: [{ from: "file:app.ts", kind: "IMPORTS", to: "file:helper.ts" }],
+    },
+  });
+});
+
+test("a return annotation can replace a type edge while preserving all node IDs", () => {
+  const models = "export interface Current { id: string }\nexport interface Proposed { id: string }";
+  verifyGraphExperiment({
+    baseline: { "user.ts": `${models}\nexport function getUser(): Current { return { id: '42' }; }` },
+    modified: { "user.ts": `${models}\nexport function getUser(): Proposed { return { id: '42' }; }` },
+    args: ["--symbol", "function:user.ts#getUser", "--return-type", "Proposed"],
+    expected: {
+      addedNodeIds: [],
+      removedNodeIds: [],
+      addedEdges: [{ from: "function:user.ts#getUser", kind: "TYPE_DEPENDS_ON", to: "interface:user.ts#Proposed" }],
+      removedEdges: [{ from: "function:user.ts#getUser", kind: "TYPE_DEPENDS_ON", to: "interface:user.ts#Current" }],
     },
   });
 });

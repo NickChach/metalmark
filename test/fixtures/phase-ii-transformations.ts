@@ -78,6 +78,20 @@ export const transforms: ExperimentCase[] = [
     introduced: ["app.ts(2,7): TS2420"],
   },
   {
+    name: "an empty parameter list removes the signature dependency and rejects a formerly valid call",
+    baseline: {
+      "model.ts": "export interface Query { id: string }",
+      "user.ts": "import type { Query } from './model';\nexport function getUser(query: Query): string { return 'Ada'; }",
+      "app.ts": "import { getUser } from './user';\ngetUser({ id: '42' });",
+    },
+    modified: {
+      "user.ts": "import type { Query } from './model';\nexport function getUser(): string { return 'Ada'; }",
+    },
+    args: [...symbol, "--parameters", ""],
+    reportFields: { operation: "replace-parameters", symbolId: userFunction, parameters: "" },
+    introduced: ["app.ts(2,9): TS2554"],
+  },
+  {
     name: "an interface property edit introduces a recursive type dependency",
     baseline: {
       "model.ts": "export interface Branch { leaf: Leaf }\nexport interface Leaf { parent?: string }",
@@ -94,7 +108,12 @@ export const transforms: ExperimentCase[] = [
     name: "existing readonly optional interface property",
     baseline: {
       "user.ts": "export interface User { readonly id?: number }",
-      "app.ts": "import type { User } from './user';\nexport const user: User = { id: 'Ada' };",
+      "app.ts": [
+        "import type { User } from './user';",
+        "export const user: User = { id: 'Ada' };",
+        "export const unnamed: User = {};",
+        "user.id = undefined;",
+      ].join("\n"),
     },
     modified: { "user.ts": "export interface User { readonly id?: string }" },
     args: ["--symbol", "interface:user.ts#User", "--interface-property", "id", "--property-type", "string"],
