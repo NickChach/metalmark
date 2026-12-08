@@ -1,5 +1,7 @@
 import { dirname, resolve } from "node:path";
 import type { SourceFile } from "typescript/ast";
+import { collectTypeScriptGraph } from "../../analysis/typescript-graph.ts";
+import { compareDependencyGraphs } from "../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
 import { createTypeScriptExperimentRunner } from "../typescript-experiments.ts";
@@ -150,10 +152,16 @@ export function runSourceTransformation(
   plan: (context: TypeScriptProjectContext) => Transformation,
 ) {
   const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
+  const graphOptions = { includeParameterSignatures: false, includeInferredTypes: false };
   const baseline = analyze(context => {
     const { edits, validate } = plan(context);
     const files = applySourceEdits(edits, realpath);
-    return { files, validate, diagnostics: locateDiagnostics(context, files, realpath, false) };
+    return {
+      files,
+      validate,
+      diagnostics: locateDiagnostics(context, files, realpath, false),
+      graph: collectTypeScriptGraph(context, graphOptions),
+    };
   });
   const files = new Map([...baseline.files.values()].map(({ path, content }) => [path, content]));
   return analyze(context => {
@@ -168,6 +176,7 @@ export function runSourceTransformation(
         .filter(({ key }) => key === undefined || !baseline.diagnostics.keys.has(key)).map(({ diagnostic }) => diagnostic),
       resolvedDiagnostics: baseline.diagnostics.entries
         .filter(({ key }) => key === undefined || !modified.keys.has(key)).map(({ diagnostic }) => diagnostic),
+      graphDelta: compareDependencyGraphs(baseline.graph, collectTypeScriptGraph(context, graphOptions)),
     };
   }, { files });
 }

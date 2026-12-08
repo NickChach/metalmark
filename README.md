@@ -216,9 +216,11 @@ Use the ID from `symbols` and supply a TypeScript return type in the selected fu
 function declarations with a single signature. It replaces the existing annotation or inserts one when the return type is inferred.
 Metalmark typechecks the edit in memory without writing to disk.
 
-The JSON report includes `configPath`, `symbolId`, `returnType`, `introducedDiagnostics`, and `resolvedDiagnostics`. Introduced
-diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline. The command exits with status
-0 when the experiment produces a report, including when the proposed change introduces compiler errors.
+The JSON report includes `configPath` and transformation details, along with `introducedDiagnostics`, `resolvedDiagnostics`, and
+`graphDelta`. Introduced diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline.
+`graphDelta` lists `addedNodeIds`, `removedNodeIds`, `addedEdges`, and `removedEdges`. Edges are identified by their `from`, `kind`,
+and `to` fields, so a change in source location alone leaves the edge intact. The command exits with status 0 when the experiment
+produces a report, including when the proposed change introduces compiler errors.
 
 Select one transformation for each `experiment` invocation.
 
@@ -239,5 +241,5 @@ conflicting destination bindings, and module-relative constructs inside function
 that would change a reference's binding exits with an error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
-alongside the same diagnostic arrays. Run `npm run audit:phase-ii-transformations` to check the built CLI against the pinned compiler
-on manually edited fixtures.
+alongside the diagnostic and graph changes. Run `npm run spec:phase-ii` to check the experiments against the pinned compiler and
+dependency graphs from manually edited fixtures.

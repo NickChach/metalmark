@@ -38,6 +38,28 @@ export interface DependencyGraph<Node> {
   incoming: ReadonlyMap<string, readonly DependencyEdge[]>;
 }
 
+function dependencyKey({ from, kind, to }: Dependency): string {
+  return JSON.stringify([from, kind, to]);
+}
+
+export function compareDependencyGraphs(
+  baseline: DependencyGraph<{ id: string }>,
+  modified: DependencyGraph<{ id: string }>,
+) {
+  const baselineIds = new Set(baseline.nodes.map(({ id }) => id));
+  const modifiedIds = new Set(modified.nodes.map(({ id }) => id));
+  const baselineEdges = new Set(baseline.edges.map(dependencyKey));
+  const modifiedEdges = new Set(modified.edges.map(dependencyKey));
+  const edgeIdentity = ({ from, kind, to }: DependencyEdge): Dependency => ({ from, kind, to });
+
+  return {
+    addedNodeIds: [...modifiedIds].filter(id => !baselineIds.has(id)),
+    removedNodeIds: [...baselineIds].filter(id => !modifiedIds.has(id)),
+    addedEdges: modified.edges.filter(edge => !baselineEdges.has(dependencyKey(edge))).map(edgeIdentity),
+    removedEdges: baseline.edges.filter(edge => !modifiedEdges.has(dependencyKey(edge))).map(edgeIdentity),
+  };
+}
+
 function compareText(left: string, right: string): number {
   if (left === right) return 0;
   return left < right ? -1 : 1;
@@ -64,7 +86,7 @@ export function buildDependencyGraph<Node extends { id: string }>(
       }
     }
 
-    const key = JSON.stringify([from, kind, to]);
+    const key = dependencyKey({ from, kind, to });
     const edge = groupedEdges.get(key);
     if (edge) {
       edge.evidence.push(evidence);

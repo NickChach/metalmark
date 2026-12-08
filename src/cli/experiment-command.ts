@@ -8,7 +8,7 @@ import { renameTypeScriptFunction } from "../experiments/transformations/typescr
 import { requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const experimentCommand: ProjectCommand = {
-  description: "Compare compiler diagnostics after a hypothetical source transformation.",
+  description: "Compare compiler diagnostics and dependency graphs after a hypothetical source transformation.",
   extraUsage: " [--symbol <id>] (--return-type <type> | --delete-function | --parameters <list> |"
     + " --interface-property <name> --property-type <type> | --remove-import <file>:<line>:<column>"
     + " | --rename <name> [--mode <isolated|coordinated>] | --move-to <file> [--mode <isolated|coordinated>])",

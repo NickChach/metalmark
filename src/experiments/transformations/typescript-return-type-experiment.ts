@@ -32,6 +32,5 @@ export function experimentWithTypeScriptReturnType(configFile: string, symbolId:
       },
     };
   });
-  return { configPath: report.configPath, symbolId, returnType,
-    introducedDiagnostics: report.introducedDiagnostics, resolvedDiagnostics: report.resolvedDiagnostics };
+  return { ...report, symbolId, returnType };
 }
