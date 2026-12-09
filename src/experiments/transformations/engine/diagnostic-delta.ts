@@ -8,10 +8,11 @@ export function locateDiagnostics(
   files: ReadonlyMap<string, EditedFile>,
   realpath: (path: string) => string,
   modified: boolean,
+  additional: readonly ProjectDiagnostic[],
 ) {
   const directory = dirname(context.configPath);
   const keys = new Set<string>();
-  const entries = (context.reportMetadata.diagnostics ?? []).map(diagnostic => {
+  const entries = [...(context.reportMetadata.diagnostics ?? []), ...additional].map(diagnostic => {
     const key = diagnosticKey(diagnostic);
     if (key !== undefined) keys.add(key);
     return { diagnostic, key };

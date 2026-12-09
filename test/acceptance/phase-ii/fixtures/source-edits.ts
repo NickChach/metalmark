@@ -4,6 +4,14 @@ const remaining = "export const unrelated: number = 'broken';";
 
 export const sourceEdits: readonly ExperimentCase[] = [
   {
+    name: "parameter changes preserve a diagnostic between changed types",
+    baseline: { "user.ts": "export function getUser(x: number, y: Missing, z: number) {}" },
+    modified: { "user.ts": "export function getUser(x: boolean, y: Missing, z: string) {}" },
+    args: [...symbol, "--parameters", "x: boolean, y: Missing, z: string"],
+    reportFields: { operation: "replace-parameters", symbolId: userFunction, parameters: "x: boolean, y: Missing, z: string" },
+    shiftedDiagnostics: [["user.ts(1,39): TS2304", "user.ts(1,40): TS2304"]],
+  },
+  {
     name: "return type",
     baseline: { "user.ts": fn, "app.ts": "import { getUser } from './user';\ngetUser().toUpperCase();" },
     modified: { "user.ts": fn.replace("string", "string | null") },

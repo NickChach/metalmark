@@ -17,15 +17,16 @@ export function runSourceTransformation(
   plan: (context: TypeScriptProjectContext) => Transformation,
 ) {
   const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
-  const graphOptions = { includeParameterSignatures: false, includeInferredTypes: false };
+  const graphOptions = { includeParameterSignatures: false, includeInferredTypes: false, includeMdxSemanticDiagnostics: true };
   const baseline = analyze(context => {
     const { edits, validate } = plan(context);
     const files = applySourceEdits(edits, realpath);
+    const graph = collectTypeScriptGraph(context, graphOptions);
     return {
       files,
       validate,
-      diagnostics: locateDiagnostics(context, files, realpath, false),
-      graph: collectTypeScriptGraph(context, graphOptions),
+      diagnostics: locateDiagnostics(context, files, realpath, false, graph.diagnostics ?? []),
+      graph,
     };
   });
   const files = new Map([...baseline.files.values()].map(({ path, content }) => [path, content]));
@@ -34,8 +35,8 @@ export function runSourceTransformation(
       const ranges = baseline.files.get(realpath(path))?.ranges ?? [];
       return offset => editedOffset(offset, ranges);
     });
-    const modified = locateDiagnostics(context, baseline.files, realpath, true);
     const graph = collectTypeScriptGraph(context, graphOptions);
+    const modified = locateDiagnostics(context, baseline.files, realpath, true, graph.diagnostics ?? []);
     const graphDelta = compareDependencyGraphs(baseline.graph, graph);
     const removed = new Set(graphDelta.removedEdges.map(dependencyKey));
     const affectedMdxReferences = baseline.graph.edges.flatMap(edge => {

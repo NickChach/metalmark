@@ -1,19 +1,37 @@
 import type { Node, SourceFile } from "typescript/ast";
 import {
-  isElementAccessExpression, isExportDeclaration, isExportSpecifier, isIdentifier, isImportDeclaration,
-  isImportSpecifier, isShorthandPropertyAssignment, isStringLiteral,
+  isBindingElement, isComputedPropertyName, isElementAccessExpression, isExportDeclaration, isExportSpecifier,
+  isIdentifier, isImportDeclaration, isImportSpecifier, isObjectBindingPattern, isShorthandPropertyAssignment,
+  isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import type { Checker, Symbol } from "typescript/sync";
-import { staticMemberAccess, walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
+import { outerExpression, staticMemberAccess, staticPropertyName, walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
 import { findLiteralMemberBinding, resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
+
+function memberSite(node: Node) {
+  const outer = outerExpression(node);
+  const computed = outer.parent && isComputedPropertyName(outer.parent) ? outer.parent : undefined;
+  const key = computed ?? node;
+  const element = key.parent;
+  if (!element || !isBindingElement(element) || element.dotDotDotToken
+    || !element.parent || !isObjectBindingPattern(element.parent)) return;
+  const member = staticPropertyName(element.propertyName ?? element.name);
+  if (member?.name === node) return { pattern: element.parent, key: member.key, shorthand: !element.propertyName };
+}
 
 export function renameBinding(checker: Checker, node: Node) {
   const parent = node.parent;
+  const member = memberSite(node);
+  if (member) {
+    const binding = checker.getPropertyOfType(checker.getTypeAtLocation(member.pattern), member.key);
+    return { binding, explicitAlias: false };
+  }
   if (parent && isShorthandPropertyAssignment(parent) && parent.name === node) {
     return { binding: checker.getShorthandAssignmentValueSymbol(parent), explicitAlias: false };
   }
-  if (parent && isElementAccessExpression(parent) && parent.argumentExpression === node) {
-    const access = staticMemberAccess(parent);
+  const outer = outerExpression(node);
+  if (outer.parent && isElementAccessExpression(outer.parent) && outer.parent.argumentExpression === outer) {
+    const access = staticMemberAccess(outer.parent);
     const binding = checker.getSymbolAtLocation(node) ?? (access && findLiteralMemberBinding(checker, access));
     return { binding, explicitAlias: false };
   }
@@ -67,10 +85,13 @@ export function renameSites(source: SourceFile, checker: Checker, declaration: N
 
   const sites: RenameSite[] = [];
   walkTypeScriptNodes(source.statements, node => {
-    if (!isIdentifier(node) && !(isStringLiteral(node) && node.parent && (
-      isImportSpecifier(node.parent) || isExportSpecifier(node.parent) || isElementAccessExpression(node.parent)
-    ))) return;
+    if (!isIdentifier(node) && !isStringLiteralLikeNode(node)) return;
     if (node.text !== oldName && node.text !== newName) return;
+    if (isStringLiteralLikeNode(node)) {
+      const parent = outerExpression(node).parent;
+      if (!memberSite(node) && (!parent ||
+        (!isImportSpecifier(parent) && !isExportSpecifier(parent) && !isElementAccessExpression(parent)))) return;
+    }
 
     const { binding, explicitAlias } = renameBinding(checker, node);
     const offset = node.getStart(source);
@@ -86,8 +107,9 @@ export function renameSites(source: SourceFile, checker: Checker, declaration: N
     const shorthand = parent && isShorthandPropertyAssignment(parent) && parent.name === node;
     // The computed key preserves an own property instead of invoking object literal prototype syntax.
     const key = node.text === "__proto__" ? '["__proto__"]' : node.getText(source);
-    const prefix = shorthand ? key + ": " : isStringLiteral(node) ? '"' : "";
-    const replacement = prefix + newName + (isStringLiteral(node) ? '"' : "");
+    const prefix = shorthand ? key + ": " : "";
+    const renamed = isStringLiteralLikeNode(node) ? JSON.stringify(newName) : newName;
+    const replacement = memberSite(node)?.shorthand ? `${renamed}: ${node.getText(source)}` : prefix + renamed;
     sites.push({ offset, length, replacement, referenceOffset: shorthand ? prefix.length : 0, resolvesToTarget: true });
   });
   return sites;

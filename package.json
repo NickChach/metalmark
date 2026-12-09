@@ -13,8 +13,9 @@
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
 		"audit:phase-i": "node test/acceptance/phase-i/audit.ts",
-		"audit:phase-ii": "npm run typecheck:test && npm run build && node --test --test-isolation=none test/acceptance/phase-ii/overlay.ts test/acceptance/phase-ii/transformation-diagnostics.ts test/acceptance/phase-ii/transformation-rejections.ts test/acceptance/phase-ii/graph-comparison.ts",
-		"audit:phase-ii-transformations": "npm run build && node --test --test-isolation=none test/acceptance/phase-ii/transformation-diagnostics.ts test/acceptance/phase-ii/transformation-rejections.ts",
+		"audit:phase-ii": "node test/acceptance/phase-ii/audit.ts",
+		"audit:phase-ii-transformations": "npm run build && node --test --test-isolation=none test/acceptance/phase-ii/transformation-diagnostics.ts test/acceptance/phase-ii/transformation-rejections.ts test/acceptance/phase-ii/mdx-diagnostics.ts",
+		"signoff:phase-ii": "node test/acceptance/phase-ii/audit.ts --sign-off",
 		"spec:phase-ii": "npm run audit:phase-ii && vitest run --maxWorkers=2 test/experiments test/cli",
 		"spec:phase-ii-graph": "npm run build && node test/acceptance/phase-ii/graph-comparison.ts",
 		"typecheck": "tsc -p tsconfig.json --noEmit",

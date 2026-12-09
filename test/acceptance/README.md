@@ -73,15 +73,23 @@ The fixes pass all 244 acceptance checks and all 68 Vitest tests. The added Vite
 
 # Phase II specification
 
-Run `npm run audit:phase-ii` from the repository root with the Node version in `.nvmrc` and the locked dependencies. It typechecks the tests, builds Metalmark, and runs all three acceptance suites against the built CLI and experiment API on temporary TypeScript projects. Run `npm run spec:phase-ii` to include the source-level experiment and CLI regression tests.
+Run `npm run audit:phase-ii` from the repository root with the Node version in `.nvmrc` and the locked dependencies. It typechecks the tests, builds Metalmark, and checks the named cases in the [contract](phase-ii/contract.ts) against the built CLI and experiment API. The audit fails on missing, duplicate, skipped, unregistered or failing cases, or on open items and missing regression evidence in the [review record](phase-ii/review.ts). Run `npm run spec:phase-ii` to include the source-level experiment and CLI regression tests.
+
+Run the sign-off gate on the exact candidate revision. This adds the full Vitest suite and requires a clean working tree at the same revision before and after the run. Save the report outside the checkout.
+
+```sh
+npm run --silent signoff:phase-ii -- --json > /tmp/metalmark-phase-ii.json
+```
+
+The report records the revision, toolchain, acceptance results and review decisions. Use the same candidate review procedure as Phase I, including a fresh fixture with an independently specified outcome and a check that a representative regression fails the gate. Rerun sign-off for each candidate revision.
 
 The [Phase II roadmap](../../whitepaper.md#phase-ii--counterfactual-refactoring) defines five deliverables.
 
 | Deliverable | Observable behavior | Executable evidence |
 | --- | --- | --- |
-| Virtual filesystem overlay | An edit changes how an unchanged caller typechecks. Adding and removing files changes roots and imports, including files added through a dangling directory link and removal of the final matching root. A disk edit to an inherited config invalidates the session even with the original mtime. | [Built experiment API](phase-ii/overlay.ts) |
+| Virtual filesystem overlay | An edit changes how an unchanged caller typechecks. Adding and removing files changes roots and imports. This includes files added through a dangling directory link, removal of the final matching root and replacement of a directory containing MDX. A disk edit to an inherited config invalidates the session even with the original mtime. | [Built experiment API](phase-ii/overlay.ts) |
 | Hypothetical source transformations | Delete a function, change a return type or parameters, add or retype an interface property, remove a selected import, rename a function, or move it between modules. Rename and move exercise isolated and coordinated modes. Rejected targets, edits, binding conflicts and options produce a failing exit and an empty report stream. | [Transformation fixtures](phase-ii/fixtures/cases.ts), [built CLI tests](phase-ii/transformation-diagnostics.ts) and [input rejections](phase-ii/transformation-rejections.ts) |
-| Baseline and modified compiler diagnostics | Report introduced errors at edited positions and resolved errors at baseline positions. Compare codes, locations, severity and the first line of each reported message with the pinned compiler. One edit can resolve and introduce errors. The comparison recognizes shifted pre-existing errors and reports an empty delta for a no-op. | [Pinned compiler comparison](phase-ii/transformation-diagnostics.ts) |
+| Baseline and modified compiler diagnostics | Report introduced errors at edited positions and resolved errors at baseline positions. Compare codes, locations, severity and the first line of each reported message with the pinned compiler. One edit can resolve and introduce errors. The comparison recognizes shifted pre-existing errors, including errors inside replacements, and reports an empty delta for a no-op. MDX type errors are mapped to the document even when the graph is unchanged. | [Pinned compiler comparison](phase-ii/transformation-diagnostics.ts), [MDX diagnostics](phase-ii/mdx-diagnostics.ts) |
 | Dependency graph comparison | Every shared transformation fixture checks the added and removed node IDs and typed edges in `graphDelta` against graphs from two physical fixtures, including when a project has errors. Hand-authored cases cover changes to call, import, type and test edges and the removal of files reached only through an import. | [Graph comparison tests](phase-ii/graph-comparison.ts) |
 | Isolated refactoring experiments | Run a broken sibling and a clean move in the same session, replay the broken experiment, then recover the baseline. Verify the baseline and prior results still match their original snapshots. Check fixture paths, file bytes and symlink targets on disk. A CLI fixture with a top-level throw exercises analysis without executing the application. | [Session isolation](phase-ii/overlay.ts) and [built CLI tests](phase-ii/transformation-diagnostics.ts) |
 

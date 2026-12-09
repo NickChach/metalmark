@@ -1,4 +1,4 @@
-import { isFunctionDeclaration, isIdentifier, isStringLiteral } from "typescript/ast/is";
+import { isFunctionDeclaration, isIdentifier, isStringLiteralLikeNode } from "typescript/ast/is";
 import { isIdentifierText } from "typescript/ast/scanner";
 import { walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
 import { resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
@@ -66,7 +66,7 @@ export function renameTypeScriptFunction(
           const remaining = new Map(sites.map(({ offset, referenceOffset = 0, resolvesToTarget }) =>
             [mapOffset(offset) + referenceOffset, resolvesToTarget]));
           walkTypeScriptNodes(updated.statements, candidate => {
-            if (!isIdentifier(candidate) && !isStringLiteral(candidate)) return;
+            if (!isIdentifier(candidate) && !isStringLiteralLikeNode(candidate)) return;
             const offset = candidate.getStart(updated);
             const shouldResolve = remaining.get(offset);
             if (shouldResolve === undefined) return;

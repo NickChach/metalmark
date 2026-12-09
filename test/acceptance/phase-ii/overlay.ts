@@ -104,6 +104,34 @@ test("removing the only file matched by the glob returns an empty virtual graph"
   assert.deepEqual(snapshotFixture(fixture.path), disk);
 });
 
+test("replacing a directory preserves virtual MDX the same way as physical MDX", () => {
+  using fixture = createTempDirectory("overlay-mdx");
+  using physical = createTempDirectory("overlay-mdx-physical");
+  const replacement = {
+    "src/new.ts": "export function read() { return 1; }",
+    "src/guide.mdx": "import { read } from './new'\n\n{read()}",
+  };
+  writeFixtureFiles(fixture.path, {
+    "tsconfig.json": config, "src/old.ts": "export const old = 1;", "src/guide.mdx": "# Old guide",
+  });
+  writeFixtureFiles(physical.path, { "tsconfig.json": config, ...replacement });
+  const disk = snapshotFixture(fixture.path);
+
+  const session = createTypeScriptExperimentSession(join(fixture.path, "tsconfig.json"));
+  const result = session.analyzeExperiment({
+    removedPaths: new Set(["src"]),
+    files: new Map(Object.entries(replacement)),
+  });
+  const expected = createTypeScriptExperimentSession(join(physical.path, "tsconfig.json")).baseline;
+  assert.deepEqual(result, { ...expected, configPath: result.configPath });
+  assert.deepEqual(result.edges.map(({ from, kind, to }) => [from, kind, to]), [
+    ["file:src/guide.mdx", "CALLS", "function:src/new.ts#read"],
+    ["file:src/guide.mdx", "IMPORTS", "file:src/new.ts"],
+  ]);
+  assert.deepEqual(session.analyzeExperiment({}), session.baseline);
+  assert.deepEqual(snapshotFixture(fixture.path), disk);
+});
+
 test("a disk change to an inherited config invalidates the session even with restored mtime", () => {
   using fixture = createTempDirectory("overlay-baseline");
   const strict = JSON.stringify({ compilerOptions }) + "\n";

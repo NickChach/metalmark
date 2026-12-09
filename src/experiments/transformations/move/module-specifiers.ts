@@ -18,7 +18,8 @@ export function moduleSpecifierForMove(program: Program, from: SourceFile, to: S
   let target: string = file;
   if (!/\.[cm]?tsx?$/u.test(previous)) {
     const emitted = extension === ".mts" ? ".mjs" : extension === ".cts" ? ".cjs" : ".js";
-    target = file.slice(0, -extension.length) + (nodeEsm || /\.[cm]?jsx?$/u.test(previous) ? emitted : "");
+    const explicitExtension = extension === ".mts" || extension === ".cts" || nodeEsm || /\.[cm]?jsx?$/u.test(previous);
+    target = file.slice(0, -extension.length) + (explicitExtension ? emitted : "");
   }
   return JSON.stringify(relativeSpecifier(from, target));
 }

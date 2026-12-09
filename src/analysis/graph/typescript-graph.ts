@@ -2,17 +2,23 @@ import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
+import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
 import { remapMdxGraph } from "../mdx/mdx-graph.ts";
 import { collectGraphInputs, type GraphOptions } from "./graph-inputs.ts";
 
 /** Analyze a live project and return a graph detached from the compiler snapshot. */
 export function collectTypeScriptGraph(
   context: TypeScriptProjectContext,
-  options: GraphOptions = {},
+  { includeMdxSemanticDiagnostics = false, ...options }: GraphOptions & { includeMdxSemanticDiagnostics?: boolean } = {},
 ) {
   const documents = collectMdxDocuments(context);
   const { projections, diagnostics } = documents;
-  const collect = (view: TypeScriptProjectContext) => collectGraphInputs(view, options);
+  const collect = (view: TypeScriptProjectContext) => {
+    if (includeMdxSemanticDiagnostics && projections.length) {
+      diagnostics.push(...collectMdxSemanticDiagnostics(view.project.program, projections));
+    }
+    return collectGraphInputs(view, options);
+  };
   const inputs = projections.length
     ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
     : collect(context);

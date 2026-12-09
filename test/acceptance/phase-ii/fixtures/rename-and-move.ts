@@ -56,6 +56,33 @@ export const renameAndMove: readonly ExperimentCase[] = [
     shiftedDiagnostics: [["app.ts(2,29): TS2322", "app.ts(2,31): TS2322"]],
   },
   {
+    name: "coordinated rename preserves a destructured local and updates wrapped namespace keys",
+    baseline: {
+      "user.ts": fn,
+      "app.ts": [
+        "import * as users from './user';",
+        "const { getUser, ['getUser' as const]: lookup } = users;",
+        "getUser(); lookup(); users['getUser' as const](); users[`getUser`]();",
+        "const unrelated = { getUser: () => 1 };",
+        "const { getUser: other } = unrelated;",
+        "other(); unrelated['getUser' as const]();",
+      ].join("\n"),
+    },
+    modified: {
+      "user.ts": fn.replace("getUser", "findUser"),
+      "app.ts": [
+        "import * as users from './user';",
+        'const { findUser: getUser, ["findUser" as const]: lookup } = users;',
+        'getUser(); lookup(); users["findUser" as const](); users["findUser"]();',
+        "const unrelated = { getUser: () => 1 };",
+        "const { getUser: other } = unrelated;",
+        "other(); unrelated['getUser' as const]();",
+      ].join("\n"),
+    },
+    args: [...symbol, "--rename", "findUser", "--mode", "coordinated"],
+    reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "coordinated" },
+  },
+  {
     name: "isolated move between modules",
     baseline: {
       "user.ts": fn + "\nexport const existing = 1;",
@@ -117,4 +144,26 @@ export const renameAndMove: readonly ExperimentCase[] = [
     args: [...symbol, "--move-to", "feature/destination.ts", "--mode", "coordinated"],
     reportFields: { operation: "move", symbolId: userFunction, destination: "feature/destination.ts", mode: "coordinated" },
   },
+  ...(["mts", "cts"] as const).map(extension => {
+    const destination = `destination.${extension}`;
+    const specifier = extension === "mts" ? "./destination.mjs" : "./destination.cjs";
+    return {
+      name: `coordinated move to an explicit .${extension} destination`,
+      configText: JSON.stringify({
+        compilerOptions: { strict: true, module: extension === "mts" ? "esnext" : "nodenext" },
+      }),
+      baseline: {
+        "user.ts": fn,
+        [destination]: "export {};",
+        "app.ts": "import { getUser } from './user';\ngetUser();",
+      },
+      modified: {
+        "user.ts": `import { getUser } from "${specifier}";\nexport { getUser };`,
+        [destination]: `export {};\n\n${fn}\n`,
+        "app.ts": `import { getUser } from "${specifier}";\ngetUser();`,
+      },
+      args: [...symbol, "--move-to", destination, "--mode", "coordinated"],
+      reportFields: { operation: "move", symbolId: userFunction, destination, mode: "coordinated" },
+    };
+  }),
 ];

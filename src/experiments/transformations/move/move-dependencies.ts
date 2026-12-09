@@ -58,6 +58,14 @@ export function collectMovedDependencies(
 
     if (!isIdentifier(child)) return;
     const binding = bindingAt(checker, child);
+    if ((child.text === "__filename" || (child.text === "__dirname" && dirname(source.fileName) !== dirname(destination.fileName)))
+      && checker.resolveName(child.text, symbolMeaning, child)?.id === binding?.id
+      && binding?.declarations.some(handle => {
+        const declaration = handle.resolve();
+        return declaration && declaration.getSourceFile().isDeclarationFile;
+      })) {
+      throw new Error(`A coordinated move cannot relocate the CommonJS global "${child.text}".`);
+    }
     if (!binding?.declarations.length) return;
     const declaration = binding.declarations[0].resolve();
     if (!declaration) return;

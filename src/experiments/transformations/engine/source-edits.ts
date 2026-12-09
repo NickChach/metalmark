@@ -1,4 +1,5 @@
 import type { SourceFile } from "typescript/ast";
+import { matchInteriorText } from "./unchanged-text.ts";
 
 export interface SourceEdit {
   source: SourceFile;
@@ -59,17 +60,27 @@ export function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: 
         beforeEnd--;
         afterEnd--;
       }
-      const beforeStart = edit.start + prefix;
-      const shiftAfter = shift + after.length - before.length;
-      ranges.push({
-        editStart: edit.start,
-        beforeStart,
-        beforeEnd: edit.start + beforeEnd,
-        afterStart: beforeStart + shift,
-        afterEnd: edit.start + afterEnd + shift,
-        shiftAfter,
-      });
-      shift = shiftAfter;
+      let beforeCursor = prefix;
+      let afterCursor = prefix;
+      for (const match of matchInteriorText(before.slice(prefix, beforeEnd), after.slice(prefix, afterEnd))) {
+        addRange(prefix + match.before, prefix + match.after);
+        beforeCursor = prefix + match.before + match.length;
+        afterCursor = prefix + match.after + match.length;
+      }
+      addRange(beforeEnd, afterEnd);
+      shift += after.length - before.length;
+
+      function addRange(beforeLimit: number, afterLimit: number) {
+        if (beforeCursor === beforeLimit && afterCursor === afterLimit) return;
+        ranges.push({
+          editStart: edit.start,
+          beforeStart: edit.start + beforeCursor,
+          beforeEnd: edit.start + beforeLimit,
+          afterStart: edit.start + shift + afterCursor,
+          afterEnd: edit.start + shift + afterLimit,
+          shiftAfter: shift + afterLimit - beforeLimit,
+        });
+      }
     }
 
     let content = source.text;

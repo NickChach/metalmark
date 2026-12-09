@@ -32,8 +32,10 @@ export function* discoverMdx(
   const excludedName = (name: string) => name.startsWith(".") || ["node_modules", "bower_components", "jspm_packages"].includes(name);
   function inScope(path: string) {
     return insideDirectory(root, path) && !relative(root, path).split(sep).some(excludedName)
-      && !outputDirectories.some(directory => insideDirectory(directory, path))
-      && !removed.some(directory => insideDirectory(directory, path));
+      && !outputDirectories.some(directory => insideDirectory(directory, path));
+  }
+  function visibleOnHost(path: string) {
+    return inScope(path) && !removed.some(directory => insideDirectory(directory, path));
   }
   const paths = new Set<string>();
   const virtual = new Map(Object.entries(fileSystem?.files ?? {}).map(([path, text]) => [resolve(root, path), text]));
@@ -44,7 +46,7 @@ export function* discoverMdx(
   if (fileSystem?.kind !== "full") {
     const pending = [root];
     for (let directory = pending.pop(); directory; directory = pending.pop()) {
-      if (!inScope(directory)) continue;
+      if (!visibleOnHost(directory)) continue;
       const hostEntries = typeof list === "function" ? list(directory as RootedDirectoryPath) : list;
       let files: readonly string[];
       let directories: readonly string[];
@@ -60,11 +62,11 @@ export function* discoverMdx(
       }
       for (const name of files) {
         const path = join(directory, name);
-        if (name.endsWith(".mdx") && inScope(path)) paths.add(path);
+        if (name.endsWith(".mdx") && visibleOnHost(path)) paths.add(path);
       }
       for (const name of directories) {
         const path = join(directory, name);
-        if (inScope(path)) pending.push(path);
+        if (visibleOnHost(path)) pending.push(path);
       }
     }
   }
@@ -80,7 +82,7 @@ export function* discoverMdx(
   }
 
   function hasHostCollision(path: string) {
-    if (fileSystem?.kind === "full" || !inScope(path)) return false;
+    if (fileSystem?.kind === "full" || !visibleOnHost(path)) return false;
     const value = typeof exists === "function" ? exists(path as RootedFilePath) : exists;
     if (value === serverFS.error) throw new Error(`Could not check the MDX projection path ${path}`);
     return value === serverFS.useOS ? readOptional(() => statSync(path)) !== undefined : value;

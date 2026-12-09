@@ -1,0 +1,92 @@
+// Keep this list independent of test registration so omitted cases fail the audit.
+const transformationCases = [
+  "parameter changes preserve a diagnostic between changed types",
+  "return type",
+  "one return type edit both resolves and introduces a caller error",
+  "reapplying an existing annotation with a pre-existing error",
+  "function deletion with a shifted baseline error",
+  "required parameter",
+  "required interface property",
+  "an empty parameter list removes the signature dependency and rejects a formerly valid call",
+  "an interface property edit introduces a recursive type dependency",
+  "existing readonly optional interface property",
+  "one of two static imports from the same module",
+  "isolated rename",
+  "coordinated rename through aliases and a barrel",
+  "coordinated rename with several edits before an existing diagnostic",
+  "coordinated rename preserves a destructured local and updates wrapped namespace keys",
+  "isolated move between modules",
+  "coordinated move across directories with an imported type and a barrel",
+  "coordinated move to an explicit .mts destination",
+  "coordinated move to an explicit .cts destination",
+] as const;
+
+export const contract = [
+  {
+    deliverable: "Virtual filesystem overlay",
+    suite: "overlay.ts",
+    cases: [
+      "a virtual directory target resolves a dangling link and contributes roots only within that experiment",
+      "removing the only file matched by the glob returns an empty virtual graph",
+      "replacing a directory preserves virtual MDX the same way as physical MDX",
+      "a disk change to an inherited config invalidates the session even with restored mtime",
+    ],
+  },
+  {
+    deliverable: "Hypothetical source transformations",
+    suite: "transformation-rejections.ts",
+    cases: [
+      "an invalid parameter fragment",
+      "a nonexistent import location",
+      "an invalid property type fragment",
+      "a rename that captures a caller without changing its type",
+      "a move into a destination name collision",
+      "a move with a private dependency",
+      "selecting two transformations in one experiment",
+      "requesting coordinated mode for a parameter edit",
+      "a declaration edit without a symbol",
+      "function deletion selects an interface",
+      "a return type change on an overloaded function",
+      "a return type fragment adds a declaration",
+      "import removal also receives a symbol ID",
+      "an interface property edit omits the type",
+      "a rename uses an invalid identifier",
+      "a move targets a file outside the configured program",
+      "a move targets a script with no module boundary",
+      "a cross-directory coordinated move contains a module-relative dynamic import",
+      "a cross-directory coordinated move uses the CommonJS directory global",
+      "a same-directory coordinated move uses the CommonJS filename global",
+    ],
+  },
+  {
+    deliverable: "Baseline and modified compiler diagnostics",
+    suite: "transformation-diagnostics.ts",
+    cases: transformationCases,
+  },
+  {
+    deliverable: "Baseline and modified compiler diagnostics",
+    suite: "mdx-diagnostics.ts",
+    cases: [
+      "reports introduced and resolved MDX type errors when dependency edges survive",
+    ],
+  },
+  {
+    deliverable: "Dependency graph comparison",
+    suite: "graph-comparison.ts",
+    cases: [
+      "removing an unused import removes only its IMPORTS edge",
+      "deleting one caller removes its node and call edge while the shifted caller keeps its edge",
+      "a coordinated rename replaces the symbol ID and redirects call and test edges",
+      "removing the sole import of a non-root file drops the unreachable symbols and file nodes",
+      "a return annotation can replace a type edge while preserving all node IDs",
+      ...transformationCases.map(name => `graph comparison for ${name}`),
+    ],
+  },
+  {
+    deliverable: "Isolated refactoring experiments",
+    suite: "overlay.ts",
+    cases: [
+      "sibling overlays edit, add, and remove sources independently of each other and of disk",
+    ],
+  },
+];

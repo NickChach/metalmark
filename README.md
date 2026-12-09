@@ -189,7 +189,9 @@ Invalid documents retain their file node and produce an `MDX_PARSE_ERROR` diagno
 The MDX analysis uses static bindings and does not execute content or load repository plugins. Framework-provided components, layouts, and
 routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program.
 Experiments include MDX dependencies in graph comparisons. If a transformation removes a tracked dependency originating in MDX, the report
-includes its original locations in `affectedMdxReferences`. Coordinated transformations edit TypeScript sources only.
+includes its original locations in `affectedMdxReferences`. Experiments also compare TypeScript semantic diagnostics on the projected MDX
+code and report them at their original document locations, even when the dependency edges stay the same. Coordinated transformations edit
+TypeScript sources only.
 
 ## Find affected symbols or files
 
@@ -256,7 +258,8 @@ Select one transformation for each `experiment` invocation.
 Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. Coordinated
 moves redirect direct named imports and re-exports, carry referenced imports to the destination, and leave the original module
 forwarding the export for namespace imports and other indirect consumers. They reject moves with private module dependencies,
-conflicting destination bindings, and module-relative constructs inside functions moved across directories. A coordinated rename
+conflicting destination bindings, and module-relative constructs inside functions moved across directories. Moves also reject a reference
+to the CommonJS `__filename` global anywhere and `__dirname` when changing directories. A coordinated rename
 that would change a reference's binding exits with an error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
