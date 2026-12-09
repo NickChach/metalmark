@@ -31,13 +31,13 @@ export function collectGraphInputs(
     : index.symbols;
   const calls = collectTypeScriptCalls(checker, index);
   const imports = collectTypeScriptImports(context, index);
-  const renderRelationships = collectTypeScriptRenderRelationships(checker, index);
+  const renders = collectTypeScriptRenderRelationships(checker, index);
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index, inferredTypes);
   const values = collectTypeScriptValueRelationships(checker, index);
   const tests = collectTypeScriptTests(program, checker, index);
-  const moduleNodes = [...imports.nodes, ...tests.nodes, ...values.nodes];
+  const moduleNodes = [...imports.nodes, ...renders.nodes, ...tests.nodes, ...values.nodes];
   const relationships: DependencyRelationship[] = [
-    ...calls, ...imports.relationships, ...renderRelationships, ...typeRelationships, ...values.relationships,
+    ...calls, ...imports.relationships, ...renders.relationships, ...typeRelationships, ...values.relationships,
     ...tests.relationships,
   ];
   return {

@@ -94,3 +94,29 @@ test("finds render dependencies in JavaScript projects with JSX enabled", () => 
     evidence: [{ file: "page.jsx", line: 2, column: 48 }],
   }]);
 });
+
+test("attributes renders in directly default-exported arrows and function expressions to the file", () => {
+  using fixture = createTempDirectory("render-default-expression");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { jsx: "preserve", module: "esnext", moduleResolution: "bundler", allowJs: true, noEmit: true, types: [] },
+  }, {
+    "Card.tsx": "export default function Card() { return null; }",
+    "arrow.tsx": 'import Card from "./Card";\nexport default (() => <Card></Card>);',
+    "expression.jsx": 'import Card from "./Card";\nexport default (function () { return <Card />; });',
+    "binding.tsx": 'import Card from "./Card";\nconst Page = () => <Card />; export default Page;',
+    "named.tsx": 'import Card from "./Card";\nexport default function Page() { return <Card />; }',
+  });
+
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const target = "function:Card.tsx#Card";
+  const renders = graph.edges.filter(({ kind }) => kind === "RENDERS");
+  expect(renders.map(({ from, to, evidence }) => [from, to, evidence])).toEqual([
+    ["file:arrow.tsx", target, [{ file: "arrow.tsx", line: 2, column: 24 }]],
+    ["file:expression.jsx", target, [{ file: "expression.jsx", line: 2, column: 39 }]],
+    ["function:named.tsx#Page", target, [{ file: "named.tsx", line: 2, column: 42 }]],
+    ["variable:binding.tsx#Page", target, [{ file: "binding.tsx", line: 2, column: 21 }]],
+  ]);
+  expect(findDependents(graph, [target], 1, { edgeKinds: new Set(["RENDERS"]) }).dependents.map(({ id }) => id))
+    .toEqual(renders.map(({ from }) => from));
+});

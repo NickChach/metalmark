@@ -54,6 +54,11 @@ The diagnostic comparison uses the pinned `tsc --noEmit` on a loaded dependency 
 The CLI must report the same error when checking is enabled, keep the declaration outside the local source inventory, and
 return a clean report after the error is removed.
 
+The MDX acceptance case exercises the built CLI on a project with an invalid document, a standalone document, and documents in
+excluded directories. It checks dependency locations in the original document and follows reverse impact from a rendered component
+through the document to its TypeScript importer. The contract also requires the Vitest evidence for mapped value relationships
+and MDX-only projects.
+
 ## Findings at 70a7420
 
 All 67 existing tests passed at that revision. The built CLI passed 228 of 244 acceptance checks. The 16 failures came from three issues.

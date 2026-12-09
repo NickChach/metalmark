@@ -129,12 +129,16 @@ test("groups path-mapped external imports with direct imports of the same instal
   const configPath = writeTypeScriptProject(fixture.path, {
     compilerOptions: {
       module: "esnext", moduleResolution: "bundler", types: [],
-      paths: { "@app/vendor": ["./node_modules/@vendor/package/index.d.ts"] },
+      paths: {
+        "@app/vendor": ["./node_modules/@vendor/package/index.d.ts"],
+        "@app/vendor-entry": ["./node_modules/@vendor/package/index"],
+      },
     },
-    files: ["alias.ts", "direct.ts"],
+    files: ["alias.ts", "direct.ts", "extensionless.ts"],
   }, {
     "alias.ts": 'import { value } from "@app/vendor"; export const total = value;',
     "direct.ts": 'import { value } from "@vendor/package"; export const total = value;',
+    "extensionless.ts": 'import { value } from "@app/vendor-entry"; export const total = value;',
     "node_modules/@vendor/package/package.json": '{"name":"@vendor/package","version":"1.0.0","types":"index.d.ts"}',
     "node_modules/@vendor/package/index.d.ts": "export declare const value: number;",
   });
@@ -143,9 +147,64 @@ test("groups path-mapped external imports with direct imports of the same instal
   const target = "package:@vendor/package";
   expect(graph.nodes.filter(({ kind }) => kind === "package").map(({ id }) => id)).toEqual([target]);
   expect(findDependents(graph, [target], 1, { edgeKinds: new Set(["IMPORTS"]) }).dependents.map(({ id }) => id))
-    .toEqual(["file:alias.ts", "file:direct.ts"]);
+    .toEqual(["file:alias.ts", "file:direct.ts", "file:extensionless.ts"]);
   expect(graph.incoming.get(target)?.map(({ evidence }) => evidence[0]?.import?.specifier))
-    .toEqual(["@app/vendor", "@vendor/package"]);
+    .toEqual(["@app/vendor", "@vendor/package", "@app/vendor-entry"]);
+});
+
+test("resolves wrapped literal loads using the import and require conditions", () => {
+  using fixture = createTempDirectory("wrapped-imports");
+  const entry = [
+    'export const plain = import("./dep.js");',
+    'export const wrapped = import(("@app/dep.js"));',
+    'export const asserted = import("@app/dep.js" as const);',
+    'export const esm = import(("branch" as const));',
+    'export const cjs = require(("branch" as const));',
+    'const key = "@app/dep.js"; import(key); require(key as "@app/dep.js");',
+    'function shadow(require: Function) { return require(("branch")); }',
+  ];
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "nodenext", paths: { "@app/*": ["./*"] }, types: [] },
+    files: ["entry.cts"],
+  }, {
+    "entry.cts": entry.join("\n"),
+    "dep.ts": "export const value = 1;",
+    "node_modules/branch/package.json": '{"name":"branch","exports":{"import":"./missing.mjs","require":"./actual.cjs"}}',
+    "node_modules/branch/actual.d.cts": "export declare const value: number;",
+  });
+
+  const graph = buildTypeScriptGraph(configPath);
+  const imports = graph.edges.filter(({ kind }) => kind === "IMPORTS");
+  const site = (line: number, specifier: string, kind: "dynamic" | "require") => ({
+    file: "entry.cts", line, column: entry[line - 1].indexOf(`"${specifier}"`) + 1,
+    import: { specifier, kind, resolution: "typescript" },
+  });
+  expect(imports).toEqual([
+    {
+      from: "file:entry.cts", kind: "IMPORTS", to: "file:dep.ts",
+      evidence: [site(1, "./dep.js", "dynamic"), ...[2, 3].map(line => site(line, "@app/dep.js", "dynamic"))],
+    },
+    {
+      from: "file:entry.cts", kind: "IMPORTS", to: "package:branch",
+      evidence: [site(5, "branch", "require")],
+    },
+  ]);
+  expect(findDependents(graph, ["file:dep.ts"]).dependents.map(({ id }) => id)).toEqual(["file:entry.cts"]);
+});
+
+test("keeps the runtime package identity for imports resolved through DefinitelyTyped", () => {
+  using fixture = createTempDirectory("package-declaration-fallback");
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "esnext", moduleResolution: "bundler", types: [] },
+    files: ["entry.ts"],
+  }, {
+    "entry.ts": 'import { value } from "@vendor/package"; export const total = value;',
+    "node_modules/@types/vendor__package/package.json": '{"name":"@types/vendor__package","version":"1.0.0","types":"index.d.ts"}',
+    "node_modules/@types/vendor__package/index.d.ts": "export declare const value: number;",
+  });
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.nodes.filter(({ kind }) => kind === "package").map(({ id }) => id)).toEqual(["package:@vendor/package"]);
 });
 
 test("tracks runtime and type-only import-equals declarations", () => {

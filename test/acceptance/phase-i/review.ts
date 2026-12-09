@@ -25,4 +25,28 @@ export const defects: readonly ReviewItem[] = [
     detail: "The call resolver dropped new expressions targeting local named JavaScript functions. The compiler accepted the fixture and the built CLI omitted the three function targets before the fix.",
     evidence: "graph.CALLS.function-construction",
   },
+  {
+    id: "path-mapped-package-identity",
+    status: "resolved",
+    detail: "An extensionless path mapping could split a package node from the same package reached by direct imports.",
+    evidence: "graph.IMPORTS.path-mapped-package",
+  },
+  {
+    id: "wrapped-literal-module-loads",
+    status: "resolved",
+    detail: "Parentheses and type-only wrappers hid literal import and require specifiers.",
+    evidence: "graph.IMPORTS.wrapped-literals",
+  },
+  {
+    id: "default-expression-render-owner",
+    status: "resolved",
+    detail: "A directly default-exported arrow or function expression had no render owner. These renders belong to the containing file.",
+    evidence: "graph.RENDERS.default-expressions",
+  },
+  {
+    id: "mandatory-mdx-evidence",
+    status: "resolved",
+    detail: "The Phase I contract did not require evidence for the documented MDX graph and impact behavior.",
+    evidence: "graph.mdx.cli-impact",
+  },
 ];

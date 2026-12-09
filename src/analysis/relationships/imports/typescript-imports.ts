@@ -19,13 +19,18 @@ function packageName(specifier: string): string | undefined {
 
 function resolvedPackageName(specifier: string, resolved: ResolvedModule): string | undefined {
   const requested = packageName(specifier);
-  if (resolved.packageId) return requested ?? resolved.packageId.name;
-
-  // Path mappings can resolve to node_modules without a package ID.
+  // Use the installed name even when a path mapping supplies a different specifier.
   const path = (resolved.originalPath ?? resolved.resolvedFileName).replaceAll("\\", "/");
   const boundary = "/node_modules/";
   const position = path.lastIndexOf(boundary);
-  return (position === -1 ? undefined : packageName(path.slice(position + boundary.length))) ?? requested;
+  const installed = (position === -1 ? undefined : packageName(path.slice(position + boundary.length)))
+    ?? resolved.packageId?.name;
+  if (installed?.startsWith("@types/") && !requested?.startsWith("@types/")) {
+    // Declaration packages stand in for the runtime package in dependency reports.
+    const name = installed.slice("@types/".length);
+    return name.includes("__") ? `@${name.replace("__", "/")}` : name;
+  }
+  return installed ?? requested;
 }
 
 export function collectTypeScriptImports(context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex) {
@@ -37,10 +42,15 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
     const importer = fileNode(file);
     for (const { specifierNode, kind, lookup } of collectImportSites(source, context)) {
       const specifier = specifierNode.text;
-      const resolved = lookup === "require-call"
-        ? program.getResolvedModule(source.fileName, specifier, ModuleKind.CommonJS)
-          ?? context.resolveRequire(specifier, dirname(source.fileName))
-        : program.getResolvedModuleFromModuleSpecifier(specifierNode);
+      let resolved: ResolvedModule | undefined;
+      if (lookup === "module-specifier") {
+        resolved = program.getResolvedModuleFromModuleSpecifier(specifierNode);
+      } else {
+        // The compiler may not have cached resolutions for wrapped literals or require calls.
+        const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
+        resolved = program.getResolvedModule(source.fileName, specifier, mode)
+          ?? context.resolveModule(specifier, dirname(source.fileName), mode);
+      }
       let target: FileNode | PackageNode;
       let resolution: ImportEvidence["resolution"] = "typescript";
       if (resolved?.isExternalLibraryImport) {

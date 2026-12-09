@@ -1,8 +1,8 @@
 import { dirname, resolve } from "node:path";
 import { createFileSystemLayer, type FileSystemCallbacks, type RequestFileEntries } from "typescript/fs";
 import {
-  API, ModuleKind, formatDiagnostics,
-  type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule,
+  API, formatDiagnostics,
+  type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
 import { projectReportMetadata, type ProjectReportMetadata } from "./typescript-project-diagnostics.ts";
@@ -21,7 +21,7 @@ export interface TypeScriptProjectContext {
   readonly reportMetadata: ProjectReportMetadata;
   readonly fileSystem?: CreateSnapshotParams["fileSystem"];
   readonly hostFileSystem?: FileSystemCallbacks;
-  resolveRequire(specifier: string, containingDirectory: string): ResolvedModule | undefined;
+  resolveModule(specifier: string, containingDirectory: string, mode: ResolutionMode): ResolvedModule | undefined;
   withAdditionalSources<T>(files: RequestFileEntries, query: TypeScriptProjectQuery<T>): T;
 }
 
@@ -88,10 +88,9 @@ export function withTypeScriptProject<T>(
       get reportMetadata() {
         return projectReportMetadata(configPath, selected, sourceFiles, [...configDiagnostics, ...programDiagnostics]);
       },
-      resolveRequire(specifier, containingDirectory) {
-        // The program may not have cached resolutions for require calls in TypeScript files.
+      resolveModule(specifier, containingDirectory, mode) {
         resolver ??= resources.use(api.createModuleResolver(compilerOptions));
-        return resolver.resolveModuleName(specifier, containingDirectory, ModuleKind.CommonJS, { snapshot: view }).resolvedModule;
+        return resolver.resolveModuleName(specifier, containingDirectory, mode, { snapshot: view }).resolvedModule;
       },
       withAdditionalSources<Output>(files: RequestFileEntries, collectAdditional: TypeScriptProjectQuery<Output>) {
         using augmented = view.update({

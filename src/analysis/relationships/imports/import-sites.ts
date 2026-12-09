@@ -11,7 +11,7 @@ import { unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-a
 interface ImportSite {
   specifierNode: StringLiteralLikeNode;
   kind: ImportEvidence["kind"];
-  lookup: "module-specifier" | "require-call";
+  lookup: "module-specifier" | "require-call" | "wrapped-dynamic-import";
 }
 
 function importKind(statement: ImportDeclaration | ExportDeclaration): ImportEvidence["kind"] {
@@ -63,11 +63,16 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
       return [];
     }
     if (!isCallExpression(node)) return;
-    const [specifierNode] = node.arguments;
-    if (!specifierNode || !isStringLiteralLikeNode(specifierNode)) return;
+    const [argument] = node.arguments;
+    if (!argument) return;
+    const specifierNode = unwrapExpression(argument);
+    if (!isStringLiteralLikeNode(specifierNode)) return;
     const callee = unwrapExpression(node.expression);
     if (callee.kind === SyntaxKind.ImportKeyword) {
-      sites.push({ specifierNode, kind: "dynamic", lookup: "module-specifier" });
+      sites.push({
+        specifierNode, kind: "dynamic",
+        lookup: specifierNode === argument ? "module-specifier" : "wrapped-dynamic-import",
+      });
     } else if (node.arguments.length === 1 && isIdentifier(callee) && callee.text === "require"
       && isCommonJsRequire(callee, source, checker, program)) {
       sites.push({ specifierNode, kind: "require", lookup: "require-call" });

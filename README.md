@@ -121,9 +121,11 @@ computed declarations and accesses. An expression such as `[key as "count"]` sti
 - `CALLS` has the same coverage as the `calls` command.
 - `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal `import()` expressions,
   literal calls to the CommonJS `require()` loader, and TypeScript import-equals declarations such as `import dep = require("./dep")`.
+  Parentheses and type-only syntax around a literal preserve its specifier.
   Import evidence records the specifier and its kind, which can be `runtime`, `type-only`, `side-effect`, `dynamic`, or `require`. The
   classification describes the source syntax. Imports with both value and type bindings count as runtime. Package subpaths such as
-  `next/font/google` group under the package node `package:next`. TypeScript resolves local aliases to file nodes such as
+  `next/font/google` group under the package node `package:next`. Imports through a path mapping to the same installed package share that
+  package's node. TypeScript resolves local aliases to file nodes such as
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists. Package nodes cover resolved
   external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
@@ -134,7 +136,8 @@ computed declarations and accesses. An expression such as `[key as "count"]` sti
   produce a reference from the file node. Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Named and default imports, re-exports, and namespace-qualified tags resolve to their
+  default belong to the bindings it supplies. Tags in directly default-exported arrows and function expressions belong to the file.
+  Named and default imports, re-exports, and namespace-qualified tags resolve to their
   declarations. Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
   points to the start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
