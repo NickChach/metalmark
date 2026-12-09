@@ -7,7 +7,7 @@ export type DependencyKind = typeof dependencyKinds[number];
 export interface ImportEvidence {
   specifier: string;
   kind: "runtime" | "type-only" | "side-effect" | "dynamic" | "require";
-  resolution: "typescript" | "relative-path";
+  resolution: "typescript" | "relative-path" | "mdx-declaration";
 }
 
 interface DependencyEvidence {

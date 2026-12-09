@@ -173,6 +173,21 @@ Each edge points from the dependent node (`from`) to the dependency (`to`). Refe
 edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`,
 `kind`, and `to`, and evidence by file, line, and column.
 
+### MDX dependencies
+
+`graph` and `impact` discover `.mdx` documents below the selected tsconfig directory, including standalone documents. Discovery skips hidden
+paths, dependency and compiler output directories, and symlinks. TypeScript's `include` and `exclude` patterns govern the TypeScript program.
+
+Metalmark parses MDX and analyzes its module declarations, JSX, and embedded expressions. It records resolvable imports, renders, calls, and
+value dependencies with locations in the original document. Markdown prose and fenced examples are ignored. If a runtime import resolves to a
+per-file declaration such as `guide.d.mdx.ts`, Metalmark also links it to the discovered document with `resolution: "mdx-declaration"`.
+Invalid documents retain their file node and produce an `MDX_PARSE_ERROR` diagnostic. Compiler diagnostics come from the original TypeScript project.
+
+The MDX analysis uses static bindings and does not execute content or load repository plugins. Framework-provided components, layouts, and
+routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program.
+Experiments include MDX dependencies in graph comparisons. If a transformation removes a tracked dependency originating in MDX, the report
+includes its original locations in `affectedMdxReferences`. Coordinated transformations edit TypeScript sources only.
+
 ## Find affected symbols or files
 
 ```sh

@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import type { FileSystemCallbacks } from "typescript/fs";
+import { createFileSystemLayer, type FileSystemCallbacks, type RequestFileEntries } from "typescript/fs";
 import {
   API, ModuleKind, formatDiagnostics,
   type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule,
@@ -19,7 +19,10 @@ export interface TypeScriptProjectContext {
   project: Project;
   sourceFiles: readonly string[];
   readonly reportMetadata: ProjectReportMetadata;
+  readonly fileSystem?: CreateSnapshotParams["fileSystem"];
+  readonly hostFileSystem?: FileSystemCallbacks;
   resolveRequire(specifier: string, containingDirectory: string): ResolvedModule | undefined;
+  withAdditionalSources<T>(files: RequestFileEntries, query: TypeScriptProjectQuery<T>): T;
 }
 
 export type TypeScriptProjectQuery<T> = (context: TypeScriptProjectContext) => T & (
@@ -35,6 +38,7 @@ export function withTypeScriptProject<T>(
   query: TypeScriptProjectQuery<T>,
   fileSystem?: CreateSnapshotParams["fileSystem"],
   hostFileSystem?: FileSystemCallbacks,
+  allowNoInputs = false,
 ): T {
   const configPath = resolve(configFile);
 
@@ -48,7 +52,7 @@ export function withTypeScriptProject<T>(
   const { program } = project;
   const configDiagnostics = program.getConfigFileParsingDiagnostics();
   // Removing the last matching source in a virtual snapshot can leave an empty program.
-  const fatalConfigDiagnostics = fileSystem
+  const fatalConfigDiagnostics = fileSystem || allowNoInputs
     ? configDiagnostics.filter(({ code }) => code !== 18003) // No inputs found.
     : configDiagnostics;
   if (fatalConfigDiagnostics.length > 0) {
@@ -65,24 +69,43 @@ export function withTypeScriptProject<T>(
     }
   }
 
-  const sourceFiles = program.getSourceFileNames().filter(path => {
-    const metadata = program.getSourceFileMetadata(path);
-    return !metadata?.isDefaultLibrary && !metadata?.isFromExternalLibrary;
-  });
+  return analyzeProject(project, snapshot, query);
 
-  using resources = new DisposableStack();
-  let resolver: ModuleResolver | undefined;
-  return query({
-    configPath, project, sourceFiles,
-    get reportMetadata() {
-      return projectReportMetadata(configPath, project, sourceFiles, [...configDiagnostics, ...programDiagnostics]);
-    },
-    resolveRequire(specifier, containingDirectory) {
-      // The program may not have cached resolutions for require calls in TypeScript files.
-      resolver ??= resources.use(api.createModuleResolver(program.getCompilerOptions()));
-      return resolver.resolveModuleName(specifier, containingDirectory, ModuleKind.CommonJS, { snapshot }).resolvedModule;
-    },
-  });
+  function analyzeProject<Result>(
+    selected: Project,
+    view: typeof snapshot,
+    collect: TypeScriptProjectQuery<Result>,
+  ): Result {
+    const sourceFiles = selected.program.getSourceFileNames().filter(path => {
+      const metadata = selected.program.getSourceFileMetadata(path);
+      return !metadata?.isDefaultLibrary && !metadata?.isFromExternalLibrary;
+    });
+    const compilerOptions = selected.program.getCompilerOptions();
+    using resources = new DisposableStack();
+    let resolver: ModuleResolver | undefined;
+    return collect({
+      configPath, project: selected, sourceFiles, fileSystem, hostFileSystem,
+      get reportMetadata() {
+        return projectReportMetadata(configPath, selected, sourceFiles, [...configDiagnostics, ...programDiagnostics]);
+      },
+      resolveRequire(specifier, containingDirectory) {
+        // The program may not have cached resolutions for require calls in TypeScript files.
+        resolver ??= resources.use(api.createModuleResolver(compilerOptions));
+        return resolver.resolveModuleName(specifier, containingDirectory, ModuleKind.CommonJS, { snapshot: view }).resolvedModule;
+      },
+      withAdditionalSources<Output>(files: RequestFileEntries, collectAdditional: TypeScriptProjectQuery<Output>) {
+        using augmented = view.update({
+          fileSystem: createFileSystemLayer(files),
+          createPrograms: [{
+            rootFiles: [...selected.parsedCommandLine.fileNames, ...files.map(([path]) => path)],
+            compilerOptions,
+            options: { projectReferences: selected.parsedCommandLine.projectReferences },
+          }],
+        });
+        return analyzeProject(augmented.operation.createdPrograms[0].getProject(), augmented, collectAdditional);
+      },
+    });
+  }
 }
 
 export function collectTypeScriptProjectInspection({

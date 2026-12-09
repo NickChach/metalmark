@@ -24,6 +24,7 @@
 		"start": "node dist/cli.js"
 	},
 	"dependencies": {
+		"@mdx-js/mdx": "3.1.1",
 		"typescript": "7.1.0-beta"
 	},
 	"devDependencies": {

@@ -170,13 +170,22 @@ export function runSourceTransformation(
       return offset => editedOffset(offset, ranges);
     });
     const modified = locateDiagnostics(context, baseline.files, realpath, true);
+    const graph = collectTypeScriptGraph(context, graphOptions);
+    const graphDelta = compareDependencyGraphs(baseline.graph, graph);
+    const removed = new Set(graphDelta.removedEdges.map(({ from, kind, to }) => JSON.stringify([from, kind, to])));
+    const affectedMdxReferences = baseline.graph.edges.flatMap(({ from, to, kind, evidence }) => {
+      if (!removed.has(JSON.stringify([from, kind, to]))) return [];
+      const sites = evidence.filter(({ file }) => file.endsWith(".mdx"));
+      return sites.length ? [{ from, to, kind, evidence: sites }] : [];
+    });
     return {
       configPath: context.configPath,
       introducedDiagnostics: modified.entries
         .filter(({ key }) => key === undefined || !baseline.diagnostics.keys.has(key)).map(({ diagnostic }) => diagnostic),
       resolvedDiagnostics: baseline.diagnostics.entries
         .filter(({ key }) => key === undefined || !modified.keys.has(key)).map(({ diagnostic }) => diagnostic),
-      graphDelta: compareDependencyGraphs(baseline.graph, collectTypeScriptGraph(context, graphOptions)),
+      graphDelta,
+      ...(affectedMdxReferences.length > 0 && { affectedMdxReferences }),
     };
   }, { files });
 }

@@ -41,10 +41,12 @@ export function createTypeScriptExperimentRunner(configFile: string) {
 
 export function createTypeScriptExperimentSession(configFile: string) {
   const { analyze } = createTypeScriptExperimentRunner(configFile);
-  const collectSnapshot = (context: TypeScriptProjectContext) => ({
-    ...collectTypeScriptGraph(context),
-    ...collectTypeScriptProjectInspection(context),
-  });
+  const collectSnapshot = (context: TypeScriptProjectContext) => {
+    const graph = collectTypeScriptGraph(context);
+    const inspection = collectTypeScriptProjectInspection(context);
+    const diagnostics = [...(inspection.diagnostics ?? []), ...(graph.diagnostics ?? [])];
+    return { ...graph, ...inspection, ...(diagnostics.length > 0 && { diagnostics }) };
+  };
 
   return {
     baseline: analyze(collectSnapshot),
