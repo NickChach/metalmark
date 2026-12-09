@@ -7,7 +7,7 @@ _work in progress_
 
 ## Development setup
 
-Use Node.js 26.13.1 with npm. If you use nvm, run `nvm use` in the repository root.
+Use Node.js 26.15.0 with npm. If you use nvm, run `nvm use` in the repository root.
 
 ```sh
 npm ci
@@ -21,7 +21,8 @@ npm start -- --help
 Run `npm run dev -- --help` to invoke the CLI directly from source.
 
 Run `npm run audit:phase-i` for the [Phase I acceptance checks](test/acceptance/README.md) or `npm run audit:phase-ii` for the
-[Phase II acceptance suites](test/acceptance/README.md#phase-ii-specification). Run `npm run spec:phase-ii` to include the Phase II regression tests.
+[Phase II acceptance suites](test/acceptance/README.md#phase-ii-specification). Run `npm run spec:phase-ii` to include the Phase II
+regression tests.
 
 ## Inspect a TypeScript project
 
@@ -37,11 +38,11 @@ missing.
 
 Project reports include a `diagnostics` array when TypeScript reports errors or warnings for the selected project. Each diagnostic has a
 `code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. Diagnostics cover the
-configured compiler program, including loaded declarations when the compiler checks them under settings such as `skipLibCheck`.
-The CLI can return a partial report with exit status 0, so automated consumers should check `diagnostics` on every report. A
-solution-only config reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects' configs to analyze its
-sources. If an impact target is unknown and diagnostics are available, the CLI returns them in JSON alongside an `UNKNOWN_SYMBOL_ID` error
-and exits with status 1.
+configured compiler program, including loaded declarations when the compiler checks them under settings such as `skipLibCheck`. The CLI can
+return a partial report with exit status 0, so automated consumers should check `diagnostics` on every report. A solution-only config
+reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects' configs to analyze its sources. If an impact
+target is unknown and diagnostics are available, the CLI returns them in JSON alongside an `UNKNOWN_SYMBOL_ID` error and exits with
+status 1.
 
 ## List symbols
 
@@ -62,9 +63,9 @@ has its own entry, including names introduced by destructuring. A variable initi
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared
 name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
-Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`.
-IDs follow the source paths selected by the compiler. If it loads both a symlink path and its physical target as separate source files,
-each receives its own IDs. Select both sets of affected IDs when tracing a physical-file edit.
+Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`. IDs
+follow the source paths selected by the compiler. If it loads both a symlink path and its physical target as separate source files, each
+receives its own IDs. Select both sets of affected IDs when tracing a physical-file edit.
 
 The `symbols` and `graph` reports include an `inferredType` string for unannotated variable bindings, class fields, object literal
 properties, and functions or methods with inferred returns. TypeScript formats the type in the declaration's scope. For example,
@@ -115,17 +116,16 @@ npm run dev -- graph --project ./tsconfig.json
 The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
 node, including symbols with no edges.
 
-Static literal keys retain their identity through parentheses and type-only syntax such as `["count" as const]`. This applies to
-computed declarations and accesses. An expression such as `[key as "count"]` still uses a runtime key and remains outside this analysis.
+Static literal keys retain their identity through parentheses and type-only syntax such as `["count" as const]`. This applies to computed
+declarations and accesses. An expression such as `[key as "count"]` still uses a runtime key and remains outside this analysis.
 
 - `CALLS` has the same coverage as the `calls` command.
 - `IMPORTS` links files to local files and external packages through static ES imports and re-exports, literal `import()` expressions,
   literal calls to the CommonJS `require()` loader, and TypeScript import-equals declarations such as `import dep = require("./dep")`.
-  Parentheses and type-only syntax around a literal preserve its specifier.
-  Import evidence records the specifier and its kind, which can be `runtime`, `type-only`, `side-effect`, `dynamic`, or `require`. The
-  classification describes the source syntax. Imports with both value and type bindings count as runtime. Package subpaths such as
-  `next/font/google` group under the package node `package:next`. Imports through a path mapping to the same installed package share that
-  package's node. TypeScript resolves local aliases to file nodes such as
+  Parentheses and type-only syntax around a literal preserve its specifier. Import evidence records the specifier and its kind, which can be
+  `runtime`, `type-only`, `side-effect`, `dynamic`, or `require`. The classification describes the source syntax. Imports with both value
+  and type bindings count as runtime. Package subpaths such as `next/font/google` group under the package node `package:next`. Imports
+  through a path mapping to the same installed package share that package's node. TypeScript resolves local aliases to file nodes such as
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists. Package nodes cover resolved
   external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
@@ -136,10 +136,10 @@ computed declarations and accesses. An expression such as `[key as "count"]` sti
   produce a reference from the file node. Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Tags in directly default-exported arrows and function expressions belong to the file.
-  Named and default imports, re-exports, and namespace-qualified tags resolve to their
-  declarations. Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence
-  points to the start of each opening or self-closing tag name.
+  default belong to the bindings it supplies. Tags in directly default-exported arrows and function expressions belong to the file. Named
+  and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic tags, fragments, unresolved tags,
+  and components outside the selected project's local files are skipped. Evidence points to the start of each opening or self-closing tag
+  name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
   field initializers, and parameter property defaults belong to both the member and its class. Accesses in enum member and indexed
   object-literal property initializers belong to both the member and its enclosing enum or variable. Object binding patterns and
@@ -179,19 +179,21 @@ edge, with all source locations in its `evidence` array. An edge can point from 
 ### MDX dependencies
 
 `graph` and `impact` discover `.mdx` documents below the selected tsconfig directory, including standalone documents. Discovery skips hidden
-paths, dependency and compiler output directories, and symlinks. TypeScript's `include` and `exclude` patterns govern the TypeScript program.
+paths, dependency and compiler output directories, and symlinks. TypeScript's `include` and `exclude` patterns govern the TypeScript
+program.
 
 Metalmark parses MDX and analyzes its module declarations, JSX, and embedded expressions. It records resolvable imports, renders, calls, and
-value dependencies with locations in the original document. Markdown prose and fenced examples are ignored. If a runtime import resolves to a
-per-file declaration such as `guide.d.mdx.ts`, Metalmark also links it to the discovered document with `resolution: "mdx-declaration"`.
-Invalid documents retain their file node and produce an `MDX_PARSE_ERROR` diagnostic. Compiler diagnostics come from the original TypeScript project.
+value dependencies with locations in the original document. Markdown prose and fenced examples are ignored. If a runtime import resolves to
+a per-file declaration such as `guide.d.mdx.ts`, Metalmark also links it to the discovered document with `resolution: "mdx-declaration"`.
+Invalid documents retain their file node and produce an `MDX_PARSE_ERROR` diagnostic. Compiler diagnostics come from the original TypeScript
+project.
 
 The MDX analysis uses static bindings and does not execute content or load repository plugins. Framework-provided components, layouts, and
-routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program.
-Experiments include MDX dependencies in graph comparisons. If a transformation removes a tracked dependency originating in MDX, the report
-includes its original locations in `affectedMdxReferences`. Experiments also compare TypeScript semantic diagnostics on the projected MDX
-code and report them at their original document locations, even when the dependency edges stay the same. Coordinated transformations edit
-TypeScript sources only.
+routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program. Experiments
+include MDX dependencies in graph comparisons. If a transformation removes a tracked dependency originating in MDX, the report includes its
+original locations in `affectedMdxReferences`. Experiments also compare TypeScript semantic diagnostics on the projected MDX code and report
+them at their original document locations, even when the dependency edges stay the same. Coordinated transformations edit TypeScript sources
+only.
 
 ## Find affected symbols or files
 
@@ -213,8 +215,8 @@ between the same two symbols, each with its own evidence. For example, a JSX com
 on a single hop. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
 
 An empty impact set means the selected traversal found no dependents in the recorded graph. The Phase I report schema exposes source
-evidence, import resolution and compiler diagnostics. The whitepaper's general confidence classifications and inventory of unresolved
-sites are outside the Phase I report schema.
+evidence, import resolution and compiler diagnostics. The whitepaper's general confidence classifications and inventory of unresolved sites
+are outside the Phase I report schema.
 
 - Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
   `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path
@@ -239,29 +241,29 @@ Metalmark typechecks the edit in memory without writing to disk.
 
 The JSON report includes `configPath` and transformation details, along with `introducedDiagnostics`, `resolvedDiagnostics`, and
 `graphDelta`. Introduced diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline.
-`graphDelta` lists `addedNodeIds`, `removedNodeIds`, `addedEdges`, and `removedEdges`. Edges are identified by their `from`, `kind`,
-and `to` fields, so a change in source location alone leaves the edge intact. The command exits with status 0 when the experiment
-produces a report, including when the proposed change introduces compiler errors.
+`graphDelta` lists `addedNodeIds`, `removedNodeIds`, `addedEdges`, and `removedEdges`. Edges are identified by their `from`, `kind`, and
+`to` fields, so a change in source location alone leaves the edge intact. The command exits with status 0 when the experiment produces a
+report, including when the proposed change introduces compiler errors.
 
 Select one transformation for each `experiment` invocation.
 
-| Options | Effect |
-| --- | --- |
-| `--symbol <id> --return-type <type>` | Add or replace the return annotation of a top-level TypeScript function with a single declaration. |
-| `--symbol <id> --delete-function` | Delete a top-level TypeScript function with a single declaration. |
-| `--symbol <id> --parameters <list>` | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `--parameters ''` for an empty list. |
-| `--symbol <id> --interface-property <name> --property-type <type>` | Add a required property to a top-level interface or change the type of an existing property. An existing property's optional and readonly modifiers are preserved. |
-| `--remove-import <file>:<line>:<column>` | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory. |
-| `--symbol <id> --rename <name> [--mode <mode>]` | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases. |
-| `--symbol <id> --move-to <file> [--mode <mode>]` | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
+| Options                                                            | Effect                                                                                                                                                                 |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--symbol <id> --return-type <type>`                               | Add or replace the return annotation of a top-level TypeScript function with a single declaration.                                                                     |
+| `--symbol <id> --delete-function`                                  | Delete a top-level TypeScript function with a single declaration.                                                                                                      |
+| `--symbol <id> --parameters <list>`                                | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `--parameters ''` for an empty list.                                           |
+| `--symbol <id> --interface-property <name> --property-type <type>` | Add a required property to a top-level interface or change the type of an existing property. An existing property's optional and readonly modifiers are preserved.     |
+| `--remove-import <file>:<line>:<column>`                           | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory.                                           |
+| `--symbol <id> --rename <name> [--mode <mode>]`                    | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases.           |
+| `--symbol <id> --move-to <file> [--mode <mode>]`                   | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
 
-Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. Coordinated
-moves redirect direct named imports and re-exports, carry referenced imports to the destination, and leave the original module
-forwarding the export for namespace imports and other indirect consumers. They reject moves with private module dependencies,
-conflicting destination bindings, and module-relative constructs inside functions moved across directories. Moves also reject a reference
-to the CommonJS `__filename` global anywhere and `__dirname` when changing directories. A coordinated rename
-that would change a reference's binding exits with an error.
+Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. Coordinated moves
+redirect direct named imports and re-exports, carry referenced imports to the destination, and leave the original module forwarding the
+export for namespace imports and other indirect consumers. They reject moves with private module dependencies, conflicting destination
+bindings, and module-relative constructs inside functions moved across directories. Moves also reject a reference to the CommonJS
+`__filename` global anywhere and `__dirname` when changing directories. A coordinated rename that would change a reference's binding exits
+with an error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
-alongside the diagnostic and graph changes. Run `npm run spec:phase-ii` to check the experiments against the pinned compiler and
-dependency graphs from manually edited fixtures.
+alongside the diagnostic and graph changes. Run `npm run spec:phase-ii` to check the experiments against the pinned compiler and dependency
+graphs from manually edited fixtures.
