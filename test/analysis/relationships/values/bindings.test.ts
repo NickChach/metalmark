@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import { findDependents } from "../../../../src/graph/dependency-traversal.ts";
 import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
-import { buildTypeScriptGraph } from "../../../../src/analysis/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../../../../src/analysis/graph/typescript-graph.ts";
 import { singleFileProject } from "../../../fixtures/single-file-project.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";

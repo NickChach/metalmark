@@ -4,9 +4,9 @@ import {
   isCallExpression, isIdentifier, isImportTypeNode, isMetaProperty, isShorthandPropertyAssignment,
 } from "typescript/ast/is";
 import { SymbolFlags, type Checker, type Symbol } from "typescript/sync";
-import { walkTypeScriptNodes } from "../../analysis/syntax/typescript-ast.ts";
-import { resolveAlias } from "../../analysis/syntax/typescript-bindings.ts";
-import { copyDependencyImport, removeMovedImportBindings, type ImportedBinding } from "./typescript-move-imports.ts";
+import { walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
+import { resolveAlias } from "../../../analysis/syntax/typescript-bindings.ts";
+import { copyDependencyImport, removeMovedImportBindings, type ImportedBinding } from "./dependency-imports.ts";
 
 const symbolMeaning = SymbolFlags.Value | SymbolFlags.Type | SymbolFlags.Namespace | SymbolFlags.Alias;
 

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { DependencyEdge } from "../../../../src/graph/dependency-graph.ts";
 import { findDependents } from "../../../../src/graph/dependency-traversal.ts";
-import { buildTypeScriptGraph } from "../../../../src/analysis/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../../../../src/analysis/graph/typescript-graph.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 
 test("resolves explicit type references and follows them alongside calls", () => {

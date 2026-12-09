@@ -5,7 +5,7 @@ import { experimentCommand } from "./cli/experiment-command.ts";
 import { impactCommand } from "./cli/impact-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { resolveTypeScriptCalls } from "./analysis/relationships/calls/typescript-calls.ts";
-import { buildTypeScriptGraph } from "./analysis/typescript-graph.ts";
+import { buildTypeScriptGraph } from "./analysis/graph/typescript-graph.ts";
 import { inspectTypeScriptProject } from "./project/typescript-project.ts";
 import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
 

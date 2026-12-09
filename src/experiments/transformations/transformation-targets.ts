@@ -1,9 +1,15 @@
-import { ScriptKind, type Identifier, type Node } from "typescript/ast";
+import { dirname, resolve } from "node:path";
+import { ScriptKind, type Identifier, type Node, type SourceFile, type SyntaxKind } from "typescript/ast";
 import { isFunctionDeclaration, isInterfaceDeclaration } from "typescript/ast/is";
 import type { Program } from "typescript/sync";
 import { indexTypeScriptDeclarations } from "../../analysis/symbols/typescript-declaration-index.ts";
 import { UnknownSymbolIdError } from "../../graph/dependency-traversal.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+
+export function findProjectSource({ configPath, sourceFiles, project }: TypeScriptProjectContext, file: string) {
+  const path = resolve(dirname(configPath), file);
+  if (sourceFiles.includes(path)) return project.program.getSourceFile(path);
+}
 
 function findDeclaration<T extends Node & { name?: Identifier }>(
   context: TypeScriptProjectContext,
@@ -60,4 +66,8 @@ export function findEditedDeclaration<T extends Node>(
   if (!declaration || !matches(declaration) || declaration.end !== end) return;
   if (program.getSyntacticDiagnostics(path).some(({ pos }) => pos >= fragment.start && pos <= fragment.end)) return;
   return { source, declaration };
+}
+
+export function token(node: Node, source: SourceFile, kind: SyntaxKind) {
+  return node.getChildren(source).find(child => child.kind === kind);
 }

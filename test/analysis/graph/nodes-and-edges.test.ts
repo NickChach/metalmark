@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { DependencyEdge } from "../../../src/graph/dependency-graph.ts";
-import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 
 test("builds one typed edge per dependency and preserves call sites, recursion and isolated symbols", () => {

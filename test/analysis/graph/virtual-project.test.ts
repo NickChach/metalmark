@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createFileSystemLayer, createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
-import { buildTypeScriptGraph, collectTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
 import { withTypeScriptProject } from "../../../src/project/typescript-project.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";

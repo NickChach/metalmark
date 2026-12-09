@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { buildTypeScriptGraph } from "../../../src/analysis/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
 import { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
 import { singleFileProject } from "../../fixtures/single-file-project.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";

@@ -1,6 +1,6 @@
 import { isFunctionDeclaration } from "typescript/ast/is";
-import { runSourceTransformation } from "./typescript-source-edits.ts";
-import { findEditedDeclaration, findFunction } from "./typescript-transformation-targets.ts";
+import { runSourceTransformation } from "../engine/run-transformation.ts";
+import { findEditedDeclaration, findFunction } from "../transformation-targets.ts";
 
 export function experimentWithTypeScriptReturnType(configFile: string, symbolId: string, proposedType: string) {
   const returnType = proposedType.trim();

@@ -1,74 +1,7 @@
-import { createHash } from "node:crypto";
-import { lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
-import { createFirstLookupCheck, type BaselineChange } from "./typescript-first-lookup.ts";
-import { resolveSymlinkPath } from "./typescript-symlink-path.ts";
-
-function readAvailable<T>(read: () => T): T | undefined {
-  try {
-    return read();
-  } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code && ["ENOENT", "ENOTDIR", "EISDIR", "ELOOP", "EACCES", "EPERM"].includes(code)) return undefined;
-    throw error;
-  }
-}
-
-function diskStat(path: string) {
-  return readAvailable(() => statSync(path));
-}
-
-function directoryEntries(path: string) {
-  const entries = readAvailable(() => readdirSync(path, { withFileTypes: true }));
-  if (!entries) return;
-
-  const files: string[] = [];
-  const directories: string[] = [];
-  const symlinks: string[] = [];
-  const danglingSymlinks: string[] = [];
-  for (const entry of entries) {
-    const symlink = entry.isSymbolicLink();
-    const target = symlink ? diskStat(join(path, entry.name)) : entry;
-    if (target?.isDirectory()) directories.push(entry.name);
-    else if (target?.isFile()) files.push(entry.name);
-    else {
-      if (symlink && !target) danglingSymlinks.push(entry.name);
-      continue;
-    }
-    if (symlink) symlinks.push(entry.name);
-  }
-  return {
-    files: files.sort(), directories: directories.sort(), symlinks: symlinks.sort(), danglingSymlinks: danglingSymlinks.sort(),
-  };
-}
-
-function readBytes(path: string): Buffer | undefined {
-  if (diskStat(path)?.isFile()) return readAvailable(() => readFileSync(path));
-}
-
-function readSymlink(path: string) {
-  return readAvailable(() => {
-    const entry = lstatSync(path);
-    if (!entry.isSymbolicLink()) return;
-    try {
-      return { target: readlinkSync(path), ctimeMs: entry.ctimeMs };
-    } catch (error) {
-      // The entry can be replaced with a regular file between lstat and readlink.
-      if ((error as NodeJS.ErrnoException).code !== "EINVAL") throw error;
-    }
-  });
-}
-
-function sourceText(bytes: Buffer): string {
-  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
-  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
-  return new TextDecoder().decode(bytes);
-}
-
-function fileDigest(bytes: Buffer | undefined): string | undefined {
-  return bytes && createHash("sha256").update(bytes).digest("hex");
-}
+import { directoryEntries, diskStat, fileDigest, physicalPath, readBytes, readSymlink, sourceText } from "./disk-inputs.ts";
+import { createFirstLookupCheck, type BaselineChange } from "./first-lookup.ts";
+import { resolveSymlinkPath } from "./symlink-path.ts";
 
 /** Record host inputs, including failed lookups, across all views of a selected project. */
 export function trackTypeScriptBaseline(projectDirectory: string) {
@@ -120,7 +53,7 @@ export function trackTypeScriptBaseline(projectDirectory: string) {
   }
 
   const readFile = track(readBytes, fileDigest, checkFirstLookup);
-  const realpath = track(path => readAvailable(() => realpathSync.native(path)) ?? path, undefined, path => {
+  const realpath = track(physicalPath, undefined, path => {
     resolveLinks(path);
   });
   const fileExists = track(path => diskStat(path)?.isFile() ?? false, undefined, checkFirstLookup);

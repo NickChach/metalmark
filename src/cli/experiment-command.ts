@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util";
-import {
-  deleteTypeScriptFunction, editTypeScriptInterfaceProperty, removeTypeScriptImport, replaceTypeScriptParameters,
-} from "../experiments/transformations/typescript-local-transformations.ts";
-import { moveTypeScriptFunction } from "../experiments/transformations/typescript-move-experiment.ts";
-import { experimentWithTypeScriptReturnType } from "../experiments/transformations/typescript-return-type-experiment.ts";
-import { renameTypeScriptFunction } from "../experiments/transformations/typescript-rename-experiment.ts";
+import { deleteTypeScriptFunction, replaceTypeScriptParameters } from "../experiments/transformations/local/function-edits.ts";
+import { editTypeScriptInterfaceProperty } from "../experiments/transformations/local/interface-property.ts";
+import { removeTypeScriptImport } from "../experiments/transformations/local/remove-import.ts";
+import { experimentWithTypeScriptReturnType } from "../experiments/transformations/local/return-type.ts";
+import { moveTypeScriptFunction } from "../experiments/transformations/move/move-function.ts";
+import { renameTypeScriptFunction } from "../experiments/transformations/rename/rename-function.ts";
 import { requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const experimentCommand: ProjectCommand = {

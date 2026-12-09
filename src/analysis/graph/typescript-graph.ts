@@ -1,0 +1,46 @@
+import { dirname } from "node:path";
+import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
+import { remapMdxGraph } from "../mdx/mdx-graph.ts";
+import { collectGraphInputs, type GraphOptions } from "./graph-inputs.ts";
+
+/** Analyze a live project and return a graph detached from the compiler snapshot. */
+export function collectTypeScriptGraph(
+  context: TypeScriptProjectContext,
+  options: GraphOptions = {},
+) {
+  const documents = collectMdxDocuments(context);
+  const { projections, diagnostics } = documents;
+  const collect = (view: TypeScriptProjectContext) => collectGraphInputs(view, options);
+  const inputs = projections.length
+    ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
+    : collect(context);
+  const { nodes, relationships, parameterSignatures } = remapMdxGraph(inputs, documents, dirname(context.configPath));
+  return {
+    configPath: context.configPath,
+    ...buildDependencyGraph(nodes, relationships),
+    ...(parameterSignatures && { parameterSignatures }),
+    ...(diagnostics.length > 0 && { diagnostics }),
+  };
+}
+
+export function buildTypeScriptGraph(
+  configFile: string,
+  { includeDiagnostics = false, ...options }: GraphOptions & { includeDiagnostics?: boolean } = {},
+) {
+  return withTypeScriptProject(configFile, context => {
+    const graph = collectTypeScriptGraph(context, options);
+    const hasMdx = graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"));
+    if (!hasMdx && !context.sourceFiles.length) {
+      const noInputs = context.reportMetadata.diagnostics?.find(({ code }) => code === "TS18003");
+      if (noInputs) throw new Error(`error ${noInputs.code}: ${noInputs.message}`);
+    }
+    if (!includeDiagnostics) return graph;
+    const diagnostics = [
+      ...(context.reportMetadata.diagnostics ?? []).filter(({ code }) => code !== "TS18003" || !hasMdx),
+      ...(graph.diagnostics ?? []),
+    ];
+    return { ...graph, ...(diagnostics.length > 0 && { diagnostics }) };
+  }, undefined, undefined, true);
+}

@@ -38,7 +38,7 @@ export interface DependencyGraph<Node> {
   incoming: ReadonlyMap<string, readonly DependencyEdge[]>;
 }
 
-function dependencyKey({ from, kind, to }: Dependency): string {
+export function dependencyKey({ from, kind, to }: Dependency): string {
   return JSON.stringify([from, kind, to]);
 }
 

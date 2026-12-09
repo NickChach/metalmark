@@ -1,0 +1,58 @@
+import { dirname, resolve } from "node:path";
+import { SyntaxKind, type ImportClause, type ImportDeclaration, type ImportSpecifier, type NamespaceImport, type Node, type SourceFile } from "typescript/ast";
+import { isImportClause, isImportDeclaration, isImportSpecifier, isNamedImports, isNamespaceImport, isStringLiteral } from "typescript/ast/is";
+import { relativeSpecifier } from "./module-specifiers.ts";
+
+function dependencyModule(statement: ImportDeclaration, origin: SourceFile, destination: SourceFile) {
+  const specifier = statement.moduleSpecifier;
+  if (!isStringLiteral(specifier) || statement.attributes) {
+    throw new Error("Coordinated moves require ordinary static imports for the moved function’s dependencies.");
+  }
+  return JSON.stringify(/^\.\.?($|\/)/u.test(specifier.text)
+    ? relativeSpecifier(destination, resolve(dirname(origin.fileName), specifier.text))
+    : specifier.text);
+}
+
+export function copyDependencyImport(declaration: Node, origin: SourceFile, destination: SourceFile) {
+  const clause = isImportSpecifier(declaration) ? declaration.parent?.parent
+    : isNamespaceImport(declaration) ? declaration.parent
+    : declaration;
+  if (!clause || !isImportClause(clause) || !clause.parent || !isImportDeclaration(clause.parent)) return;
+  if (clause.phaseModifier !== undefined && clause.phaseModifier !== SyntaxKind.TypeKeyword) {
+    throw new Error("A coordinated move cannot copy a deferred import.");
+  }
+  const prefix = clause.phaseModifier === SyntaxKind.TypeKeyword ? "import type " : "import ";
+  const specifier = dependencyModule(clause.parent, origin, destination);
+  const statement = clause.parent;
+  if (isImportSpecifier(declaration)) {
+    return { statement, binding: declaration, text: `${prefix}{ ${declaration.getText(origin)} } from ${specifier};` };
+  }
+  if (isNamespaceImport(declaration)) {
+    return { statement, binding: declaration, text: `${prefix}${declaration.getText(origin)} from ${specifier};` };
+  }
+  if (clause.name) return { statement, binding: clause, text: `${prefix}${clause.name.getText(origin)} from ${specifier};` };
+}
+
+export type ImportedBinding = ImportClause | ImportSpecifier | NamespaceImport;
+
+export function removeMovedImportBindings(
+  source: SourceFile, statement: ImportDeclaration, moved: ReadonlySet<ImportedBinding>,
+) {
+  const clause = statement.importClause;
+  if (!clause) throw new Error("Expected an import with bindings.");
+  const parts: string[] = [];
+  if (clause.name && !moved.has(clause)) parts.push(clause.name.getText(source));
+  const bindings = clause.namedBindings;
+  if (bindings && isNamespaceImport(bindings) && !moved.has(bindings)) parts.push(bindings.getText(source));
+  if (bindings && isNamedImports(bindings)) {
+    const remaining = bindings.elements.filter(element => !moved.has(element));
+    if (remaining.length) parts.push(`{ ${remaining.map(element => element.getText(source)).join(", ")} }`);
+  }
+  const originalTypeOnly = clause.phaseModifier === SyntaxKind.TypeKeyword || (!clause.name && bindings
+    && isNamedImports(bindings) && bindings.elements.every(element => element.isTypeOnly));
+  const module = statement.moduleSpecifier.getText(source);
+  const prefix = clause.phaseModifier === SyntaxKind.TypeKeyword ? "import type " : "import ";
+  const replacement = parts.length ? `${prefix}${parts.join(", ")} from ${module};`
+    : originalTypeOnly ? "" : `import ${module};`;
+  return { source, start: statement.getStart(source), end: statement.end, replacement };
+}

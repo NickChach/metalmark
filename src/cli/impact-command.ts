@@ -2,7 +2,7 @@ import { parseArgs } from "node:util";
 import { dependencyKinds } from "../graph/dependency-graph.ts";
 import { findDependents, findDependentsByTarget, UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import { requireProject, type ProjectCommand } from "./project-command.ts";
-import { buildTypeScriptGraph } from "../analysis/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../analysis/graph/typescript-graph.ts";
 
 export const impactCommand: ProjectCommand = {
   description: "Find direct and transitive dependents of selected symbols, files, or packages.",
