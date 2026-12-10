@@ -100,8 +100,10 @@ Calls in an indexed object-literal property's initializer belong to the property
 initializer belongs to each binding. Calls in a binding's computed key or default belong to the bindings it supplies. The resolver visits
 computed object method names and nested class superclass expressions evaluated in those scopes. Calls inside inline arrow functions and
 function expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe static call sites
-inside callback bodies. The resolver also visits immediately invoked function expressions and arrows. Stored callbacks, nested function
-declarations, and nested class bodies remain outside the call analysis.
+inside callback bodies. The resolver also visits immediately invoked function expressions and arrows. When a function directly returns an
+object literal, calls inside its methods, accessors, and function-valued properties belong to the enclosing indexed symbol. These edges can
+represent calls that happen when a consumer uses the returned object. Other stored callbacks, nested function declarations, and nested class
+bodies remain outside the call analysis.
 
 Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through `this` and `super`.
 The resolver skips interface-only targets, ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
@@ -128,7 +130,9 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   through a path mapping to the same installed package share that package's node. TypeScript resolves local aliases to file nodes such as
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists. Package nodes cover resolved
-  external imports. Calls with computed specifiers and calls to shadowed `require` bindings are skipped.
+  external imports and explicit `node:` specifiers recognized by the Node.js runtime running Metalmark. Built-in nodes keep the full
+  specifier, such as `package:node:fs/promises`, and their evidence uses `resolution: "node-builtin"`. Calls with computed specifiers and
+  calls to shadowed `require` bindings are skipped.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value. This includes initializers,
   parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`, assignments, arguments, returns, object
   properties, JSX props, and destructuring statically named exports from a module namespace. A default in a top-level destructuring
@@ -136,10 +140,10 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   produce a reference from the file node. Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Tags in directly default-exported arrows and function expressions belong to the file. Named
-  and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic tags, fragments, unresolved tags,
-  and components outside the selected project's local files are skipped. Evidence points to the start of each opening or self-closing tag
-  name.
+  default belong to the bindings it supplies. Tags in standalone top-level expressions and directly default-exported arrows and function
+  expressions belong to the file. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
+  Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence points to the
+  start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
   field initializers, and parameter property defaults belong to both the member and its class. Accesses in enum member and indexed
   object-literal property initializers belong to both the member and its enclosing enum or variable. Object binding patterns and
@@ -160,12 +164,13 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in top-level class
   declarations. Both resolve targets in the selected project's local files. A clause such as `extends Base<Options>` produces an `EXTENDS`
   edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
-- `TESTS` links a test file to local functions, callable variables, and methods called directly or as template tags in inline Vitest `test`
-  or `it` callbacks, and to classes directly constructed there. Metalmark recognizes named and namespace imports from `vitest`, inline
-  `describe` suites, and `.only`. Evidence points to each call site. Include the test files in the selected project, for example by passing
-  a test-specific tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are outside this analysis. The direct
-  scope includes immediately invoked function expressions and arrows. The edges record static calls and can guide test selection without
-  runtime coverage data.
+- `TESTS` links a test file to local functions, callable variables, methods, and classes invoked or constructed in inline `test` or `it`
+  callbacks. Metalmark recognizes named and namespace imports from `vitest` and `node:test`, the default import from `node:test`, inline
+  `describe` suites, and `.only`. Coverage includes tagged templates and immediately invoked function expressions and arrows. For
+  `node:test`, it also includes inline callbacks passed to calls or constructors in the test body, such as a callback passed to
+  `assert.throws`. Evidence points to each call site. Include the test files in the selected project, for example by passing a test-specific
+  tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are outside this analysis. The edges record static calls
+  and can guide test selection without runtime coverage data.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries
 such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`. Type queries also link to local value

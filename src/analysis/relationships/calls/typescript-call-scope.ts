@@ -3,7 +3,8 @@ import {
   isAccessorDeclaration, isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
   isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExpressionWithTypeArguments,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isMethodDeclaration, isNewExpression,
-  isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isTaggedTemplateExpression, isTypeNode,
+  isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isReturnStatement,
+  isTaggedTemplateExpression, isTypeNode,
   isVariableDeclaration,
 } from "typescript/ast/is";
 import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
@@ -79,18 +80,38 @@ function runsInline(node: Expression, includeInlineCallbacks: boolean): boolean 
     || (includeInlineCallbacks && (parent.arguments?.some(argument => argument === expression) ?? false));
 }
 
+function isReturnedObjectMember(member: Node): boolean {
+  const object = member.parent;
+  if (!object || !isObjectLiteralExpression(object)) return false;
+  const expression = outerExpression(object);
+  const parent = expression.parent;
+  return !!parent && (
+    (isReturnStatement(parent) && parent.expression === expression)
+    || (isArrowFunction(parent) && parent.body === expression)
+  );
+}
+
 export function walkCallsInExecutionScope(
   roots: readonly Node[],
   visit: (call: Invocation) => void,
-  { includeInlineCallbacks = false } = {},
+  { includeInlineCallbacks = false, includeReturnedObjectMembers = false } = {},
 ): void {
   walkTypeScriptNodes(roots, node => {
     if (isFunctionLikeDeclaration(node)) {
-      if ((isArrowFunction(node) || isFunctionExpression(node)) && runsInline(node, includeInlineCallbacks)) {
-        return [...node.parameters, node.body];
+      if (isArrowFunction(node) || isFunctionExpression(node)) {
+        const property = outerExpression(node).parent;
+        if (runsInline(node, includeInlineCallbacks)
+          || (includeReturnedObjectMembers && property && isPropertyAssignment(property) && isReturnedObjectMember(property))) {
+          return [...node.parameters, node.body];
+        }
       }
       const name = "name" in node ? node.name : undefined;
-      return name && isComputedPropertyName(name) ? [name.expression] : [];
+      const roots = name && isComputedPropertyName(name) ? [name.expression] : [];
+      if (includeReturnedObjectMembers && (isMethodDeclaration(node) || isAccessorDeclaration(node))
+        && node.body && isReturnedObjectMember(node)) {
+        return [...roots, ...parameterCallRoots(node.parameters), node.body];
+      }
+      return roots;
     }
     if (isClassLikeDeclaration(node)) return classHeaderExpressions(node);
     if (isExpressionWithTypeArguments(node)) return [node.expression];

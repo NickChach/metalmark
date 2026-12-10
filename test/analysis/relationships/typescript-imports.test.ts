@@ -71,6 +71,10 @@ test("tracks package subpaths, local files, and import evidence through file-lev
         evidence("@vendor/ui", "runtime", 4),
       ],
     },
+    {
+      from: importer, kind: "IMPORTS", to: "package:node:fs",
+      evidence: [evidence("node:fs", "side-effect", 9, "node-builtin")],
+    },
   ]);
   expect(graph.outgoing.get("file:barrel.ts")).toEqual([{
     from: "file:barrel.ts", kind: "IMPORTS", to: importer,
@@ -80,13 +84,59 @@ test("tracks package subpaths, local files, and import evidence through file-lev
     }],
   }]);
   expect(graph.nodes.filter(({ kind }) => kind === "package"))
-    .toEqual([{ id: vendor, kind: "package", name: "@vendor/ui" }]);
+    .toEqual([
+      { id: vendor, kind: "package", name: "@vendor/ui" },
+      { id: "package:node:fs", kind: "package", name: "node:fs" },
+    ]);
   expect(findDependents(graph, [vendor]).dependents.map(({ id, distance, path }) => ({
     id, distance, kinds: path.map(({ kind }) => kind),
   }))).toEqual([
     { id: importer, distance: 1, kinds: ["IMPORTS"] },
     { id: "file:barrel.ts", distance: 2, kinds: ["IMPORTS", "IMPORTS"] },
     { id: "file:parent.ts", distance: 2, kinds: ["IMPORTS", "IMPORTS"] },
+  ]);
+});
+
+test("tracks Node built-ins across import forms without requiring Node declarations", () => {
+  using fixture = createTempDirectory("node-builtin-imports");
+  const entry = [
+    'import { readFileSync } from "node:fs";',
+    'import type { Stats } from "node:fs";',
+    'export { readFile } from "node:fs/promises";',
+    'const fileSystem = import(("node:fs/promises" as const));',
+    'const fs = require("node:fs");',
+    'import test = require("node:test");',
+    'import "node:missing-metalmark-test-module";',
+    'function shadow(require: Function) { return require("node:fs"); }',
+  ];
+  const file = "entry.cts";
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "nodenext", types: [] },
+    files: [file],
+  }, { [file]: entry.join("\n") });
+
+  const graph = buildTypeScriptGraph(configPath);
+  const importer = `file:${file}`;
+  const site = (line: number, specifier: string, kind: string) => ({
+    file, line, column: entry[line - 1].indexOf(`"${specifier}"`) + 1,
+    import: { specifier, kind, resolution: "node-builtin" },
+  });
+  expect(graph.nodes.filter(({ kind }) => kind === "package")).toEqual(
+    ["node:fs", "node:fs/promises", "node:test"].map(name => ({ id: `package:${name}`, kind: "package", name })),
+  );
+  expect(graph.edges.filter(({ kind }) => kind === "IMPORTS")).toEqual([
+    {
+      from: importer, kind: "IMPORTS", to: "package:node:fs",
+      evidence: [site(1, "node:fs", "runtime"), site(2, "node:fs", "type-only"), site(5, "node:fs", "require")],
+    },
+    {
+      from: importer, kind: "IMPORTS", to: "package:node:fs/promises",
+      evidence: [site(3, "node:fs/promises", "runtime"), site(4, "node:fs/promises", "dynamic")],
+    },
+    {
+      from: importer, kind: "IMPORTS", to: "package:node:test",
+      evidence: [site(6, "node:test", "require")],
+    },
   ]);
 });
 

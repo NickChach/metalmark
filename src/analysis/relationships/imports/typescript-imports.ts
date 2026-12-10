@@ -1,3 +1,4 @@
+import { isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
 import { ModuleKind, type ResolvedModule } from "typescript/sync";
 import type { DependencyRelationship, ImportEvidence } from "../../../graph/dependency-graph.ts";
@@ -42,21 +43,25 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
     const importer = fileNode(file);
     for (const { specifierNode, kind, lookup } of collectImportSites(source, context)) {
       const specifier = specifierNode.text;
+      const builtin = specifier.startsWith("node:") && isBuiltin(specifier);
       let resolved: ResolvedModule | undefined;
-      if (lookup === "module-specifier") {
-        resolved = program.getResolvedModuleFromModuleSpecifier(specifierNode);
-      } else {
-        // The compiler may not have cached resolutions for wrapped literals or require calls.
-        const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
-        resolved = program.getResolvedModule(source.fileName, specifier, mode)
-          ?? context.resolveModule(specifier, dirname(source.fileName), mode);
+      if (!builtin) {
+        if (lookup === "module-specifier") {
+          resolved = program.getResolvedModuleFromModuleSpecifier(specifierNode);
+        } else {
+          // The compiler may not have cached resolutions for wrapped literals or require calls.
+          const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
+          resolved = program.getResolvedModule(source.fileName, specifier, mode)
+            ?? context.resolveModule(specifier, dirname(source.fileName), mode);
+        }
       }
       let target: FileNode | PackageNode;
       let resolution: ImportEvidence["resolution"] = "typescript";
-      if (resolved?.isExternalLibraryImport) {
-        const name = resolvedPackageName(specifier, resolved);
+      if (builtin || resolved?.isExternalLibraryImport) {
+        const name = resolved ? resolvedPackageName(specifier, resolved) : specifier;
         if (!name) continue;
         target = { id: `package:${escapeIdComponent(name)}`, kind: "package", name };
+        if (builtin) resolution = "node-builtin";
       } else if (resolved?.resolvedFileName) {
         target = fileNode(relativeSourcePath(projectDirectory, resolved.resolvedFileName));
       } else if (specifier.startsWith("./") || specifier.startsWith("../")) {

@@ -43,7 +43,7 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
         for (const caller of callOwners) {
           calls.push({ from: caller.id, kind: "CALLS", ...site });
         }
-      }, { includeInlineCallbacks: true });
+      }, { includeInlineCallbacks: true, includeReturnedObjectMembers: true });
     }
   }
   return calls;

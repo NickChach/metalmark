@@ -91,3 +91,46 @@ test("traces direct calls in Vitest callbacks to test files through impact", () 
     dependents: [{ id: testFile, targetId: target, distance: 1, path: [testsTotal] }],
   });
 });
+
+test("recognizes default and namespace node:test imports without treating hooks as tests", () => {
+  using fixture = createTempDirectory("node-test-imports");
+  const testPath = "format.test.ts";
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "Node16", types: [] },
+    files: ["ambient.d.ts", testPath],
+  }, {
+    "ambient.d.ts": [
+      'declare module "node:test" {',
+      "  type Register = (name: string, callback: () => void) => void;",
+      "  const test: Register & { only: Register; skip: Register };",
+      "  export default test;",
+      "  export const describe: Register, it: typeof test;",
+      "  export function before(callback: () => void): void;",
+      "}",
+    ].join("\n"),
+    "format.ts": "export function format() { return 'formatted'; }",
+    [testPath]: [
+      'import check from "node:test";',
+      'import * as runner from "node:test";',
+      'import { format } from "./format";',
+      'check("default import", () => format());',
+      'runner.describe("format", () => {',
+      '  runner.it.only("namespace import", () => format());',
+      '  runner.it.skip("skipped test", () => format());',
+      "  runner.before(() => format());",
+      "});",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(({ kind }) => kind === "TESTS")).toEqual([{
+    from: `file:${testPath}`,
+    kind: "TESTS",
+    to: "function:format.ts#format",
+    evidence: [
+      { file: testPath, line: 4, column: 31 },
+      { file: testPath, line: 6, column: 44 },
+    ],
+  }]);
+});

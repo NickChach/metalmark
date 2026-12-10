@@ -93,6 +93,35 @@ test("visits computed method names and superclass expressions in the outer funct
   ]);
 });
 
+test("attributes calls in directly returned object members to their enclosing symbols", () => {
+  using fixture = createTempDirectory("returned-object-calls");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      "function key() { return 'total' as const; }",
+      "function price() { return 1; }",
+      "function build() {",
+      "  return ({",
+      "    [key()](amount = price()) { return amount + price(); },",
+      "    get amount() { return price(); },",
+      "    load: (function () { return price(); }),",
+      "  }) satisfies object;",
+      "}",
+      "const concise = () => ({ load: () => price() });",
+    ].join("\n"),
+  });
+
+  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  expect(diagnostics).toBeUndefined();
+  expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
+    ["function:checkout.ts#build", "function:checkout.ts#key", 5],
+    ["function:checkout.ts#build", "function:checkout.ts#price", 5],
+    ["function:checkout.ts#build", "function:checkout.ts#price", 5],
+    ["function:checkout.ts#build", "function:checkout.ts#price", 6],
+    ["function:checkout.ts#build", "function:checkout.ts#price", 7],
+    ["variable:checkout.ts#concise", "function:checkout.ts#price", 10],
+  ]);
+});
+
 test("attributes class initialization calls to the top-level class", () => {
   using fixture = createTempDirectory("calls");
   const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {

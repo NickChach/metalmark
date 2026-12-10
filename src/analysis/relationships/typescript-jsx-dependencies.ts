@@ -1,6 +1,6 @@
 import { LanguageVariant, type Identifier, type JsxTagNamePropertyAccess, type Node } from "typescript/ast";
 import {
-  isArrowFunction, isClassDeclaration, isExportAssignment, isFunctionDeclaration, isFunctionExpression,
+  isArrowFunction, isClassDeclaration, isExportAssignment, isExpressionStatement, isFunctionDeclaration, isFunctionExpression,
   isIdentifier, isJsxOpeningElement, isJsxSelfClosingElement, isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
@@ -43,9 +43,12 @@ export function collectTypeScriptRenderRelationships(
       if (kind === "function" || kind === "class" || kind === "variable") collectSites(root, owners);
     }
     for (const statement of source.statements) {
-      if (!isExportAssignment(statement) || statement.isExportEquals) continue;
-      const expression = unwrapExpression(statement.expression);
-      if (isArrowFunction(expression) || isFunctionExpression(expression)) collectSites(expression, [ownerFile]);
+      if (isExpressionStatement(statement)) {
+        collectSites(statement.expression, [ownerFile]);
+      } else if (isExportAssignment(statement) && !statement.isExportEquals) {
+        const expression = unwrapExpression(statement.expression);
+        if (isArrowFunction(expression) || isFunctionExpression(expression)) collectSites(expression, [ownerFile]);
+      }
     }
     if (!sites.length) continue;
 
