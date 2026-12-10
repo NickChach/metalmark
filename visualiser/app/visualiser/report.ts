@@ -1,0 +1,34 @@
+import type { DependencyEdge } from "../../../src/graph/dependency-graph";
+
+export interface ReportSymbol {
+	id: string;
+	name: string;
+}
+
+export interface ChangedFile {
+	path: string;
+	symbolId: string;
+	line: number;
+	diff: readonly DiffLine[];
+}
+
+export interface DiffLine {
+	kind: "context" | "addition" | "deletion";
+	line: number;
+	text: string;
+}
+
+export interface ReportDependent {
+	id: string;
+	distance: number;
+	path: readonly DependencyEdge[];
+}
+
+export interface VisualiserReport {
+	repository: string;
+	comparison: string;
+	change: ChangedFile;
+	symbols: readonly ReportSymbol[];
+	dependents: readonly ReportDependent[];
+	edges: readonly DependencyEdge[];
+}

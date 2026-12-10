@@ -1,0 +1,48 @@
+.diff {
+	padding: 19px 18px;
+	overflow-wrap: anywhere;
+}
+
+.diff h2 {
+	font-size: 17px;
+}
+
+.diff p {
+	margin-block: 4px 16px;
+	font-size: 11px;
+}
+
+.diff pre {
+	padding-block: 10px;
+	border-block: 1px solid var(--blue);
+}
+
+.diff pre,
+.diff code {
+	font: inherit;
+	font-size: 12px;
+	line-height: 1.65;
+}
+
+.diff code > span {
+	display: grid;
+	grid-template-columns: 3ch 1ch minmax(0, 1fr);
+	gap: 1ch;
+	padding-inline: 6px;
+	border-inline-start: 2px solid var(--black);
+	white-space: pre-wrap;
+}
+
+.lineNumber {
+	text-align: end;
+}
+
+.diff .deletion {
+	border-inline-start-color: var(--orange);
+	color: var(--orange);
+}
+
+.diff .addition {
+	border-inline-start-color: var(--light-blue);
+	color: var(--light-blue);
+}

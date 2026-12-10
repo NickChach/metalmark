@@ -1,0 +1,90 @@
+.inspector {
+	min-inline-size: 0;
+	background: var(--white);
+	color: var(--black);
+}
+
+.inspector h2 {
+	display: flex;
+	align-items: center;
+	min-block-size: 53px;
+	padding-inline: 17px;
+	border-block-end: 1px solid var(--blue);
+	font-size: 12px;
+}
+
+.detail {
+	padding: 17px 17px 20px;
+	overflow-wrap: anywhere;
+}
+
+.detail h3 {
+	font-size: 23px;
+	line-height: 1.2;
+	letter-spacing: -0.055em;
+}
+
+.detail p {
+	margin-block-start: 5px;
+	font-size: 11px;
+}
+
+.path {
+	display: grid;
+	margin-block-start: 19px;
+	padding-block-start: 13px;
+	border-block-start: 1px solid var(--blue);
+	list-style: none;
+}
+
+.path li {
+	position: relative;
+	display: grid;
+	padding: 10px 0 11px 16px;
+	font-size: 11px;
+}
+
+.path strong {
+	margin-block-end: 3px;
+	font-size: 12px;
+}
+
+.path li::before {
+	position: absolute;
+	inset: 0 auto 0 3px;
+	inline-size: 1px;
+	background: var(--blue);
+	content: "";
+}
+
+.path li:first-child::before {
+	inset-block-start: 17px;
+}
+
+.path li:last-child::before {
+	inset-block-end: auto;
+	block-size: 17px;
+}
+
+.path li:only-child::before {
+	display: none;
+}
+
+.path li::after {
+	position: absolute;
+	inset: 14px auto auto 0;
+	inline-size: 7px;
+	block-size: 7px;
+	background: var(--blue);
+	content: "";
+}
+
+.path .changed::after {
+	background: var(--orange);
+}
+
+@media (max-width: 600px) {
+	.inspector {
+		border-block-start: 1px solid var(--blue);
+	}
+}
