@@ -134,3 +134,49 @@ test("recognizes default and namespace node:test imports without treating hooks 
     ],
   }]);
 });
+
+test("tracks Playwright helpers through inline tests and suites", () => {
+  using fixture = createTempDirectory("playwright-tests");
+  const testPath = "desktop.e2e.ts";
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "ESNext", moduleResolution: "bundler", types: [] },
+    files: [testPath],
+  }, {
+    "node_modules/@playwright/test/package.json": '{ "name": "@playwright/test", "types": "./index.d.ts" }',
+    "node_modules/@playwright/test/index.d.ts": [
+      "type Callback = () => void | Promise<void>;",
+      "interface Suite { (title: string, run: Callback): void; only: Suite; }",
+      "interface Test extends Suite { describe: Suite; beforeEach(run: Callback): void; }",
+      "export declare const test: Test;",
+    ].join("\n"),
+    "fixture.ts": "export function readState() {}",
+    [testPath]: [
+      'import { test as check } from "@playwright/test";',
+      'import * as runner from "@playwright/test";',
+      'import { readState } from "./fixture";',
+      'check.describe.only("desktop", () => {',
+      '  check("reads state", async () => {',
+      '    const read = () => readState();',
+      '    await Promise.resolve().then(() => readState());',
+      '    read();',
+      '  });',
+      '  check.beforeEach(() => readState());',
+      '});',
+      'runner.test.only("namespace", () => readState());',
+      '{ const check = (_title: string, _run: () => void) => {}; check("shadowed", () => readState()); }',
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(({ kind }) => kind === "TESTS")).toEqual([{
+    from: `file:${testPath}`,
+    kind: "TESTS",
+    to: "function:fixture.ts#readState",
+    evidence: [
+      { file: testPath, line: 6, column: 24 },
+      { file: testPath, line: 7, column: 40 },
+      { file: testPath, line: 12, column: 37 },
+    ],
+  }]);
+});

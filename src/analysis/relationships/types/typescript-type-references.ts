@@ -5,6 +5,7 @@ import {
   isClassDeclaration, isHeritageClause, isIdentifier, isImportTypeNode, isIndexedAccessTypeNode, isQualifiedName,
   isStringLiteralLikeNode, isTypeQueryNode, isTypeReferenceNode,
 } from "typescript/ast/is";
+import { fileNode } from "../../../graph/source-identity.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import type { SourceDeclarations } from "../../symbols/typescript-declaration-index.ts";
 
@@ -35,11 +36,12 @@ function heritageTarget(expression: Expression): Pick<TypeReference, "name" | "m
   if (isIdentifier(name) || isStringLiteralLikeNode(name)) return { name, member };
 }
 
-export function collectExplicitTypeReferences({ declarations }: SourceDeclarations) {
+export function collectExplicitTypeReferences({ source, file, declarations }: SourceDeclarations) {
   const references: TypeReference[] = [];
   const indexedAccesses: { node: IndexedAccessTypeNode; fromIds: readonly string[] }[] = [];
-  function collectReferences(root: Node, fromIds: readonly string[]): void {
+  function collectReferences(root: Node, fromIds: readonly string[], fileScope = false): void {
     walkTypeScriptNodes([root], child => {
+      if (fileScope && declarations.has(child)) return [];
       if (child !== root) {
         const member = declarations.get(child)?.[0];
         if (member?.kind === "method" || member?.kind === "property") {
@@ -87,5 +89,6 @@ export function collectExplicitTypeReferences({ declarations }: SourceDeclaratio
     if (symbolKind === "enum-member" || symbolKind === "method" || symbolKind === "property") continue;
     collectReferences(node, symbols.map(({ id }) => id));
   }
+  collectReferences(source, [fileNode(file).id], true);
   return { references, indexedAccesses };
 }

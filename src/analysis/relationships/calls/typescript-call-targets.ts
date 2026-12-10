@@ -1,8 +1,9 @@
 import type { CallOrNewExpression, Expression, TaggedTemplateExpression } from "typescript/ast";
 import {
-  isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isNewExpression, isTaggedTemplateExpression,
+  isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
+  isTaggedTemplateExpression,
 } from "typescript/ast/is";
-import type { Checker } from "typescript/sync";
+import { CheckFlags, type Checker } from "typescript/sync";
 import { staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
 import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../../syntax/typescript-bindings.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
@@ -22,15 +23,26 @@ export type Invocation = CallOrNewExpression | TaggedTemplateExpression;
 export function resolveTypeScriptCall(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex) {
   const callee = isTaggedTemplateExpression(call) ? call.tag : call.expression;
   const { target, receiver } = resolveNamedBinding(unwrapExpression(callee), checker) ?? {};
-  if (!target?.valueDeclaration) return;
-  let handle = target.valueDeclaration;
-
+  if (!target) return;
   const construction = isNewExpression(call);
-  if (!construction && receiver && isMethodDeclaration.Handle(handle)) {
+  let handle = target.valueDeclaration;
+  if (!handle) {
+    // Mapped types such as Pick retain the original declaration on a synthetic member.
+    if (receiver && !construction && (target.checkFlags & CheckFlags.Mapped)) {
+      return index.resolveMember(target, "method") ?? index.resolveMember(target, "property");
+    }
+    return;
+  }
+
+  if (!construction && receiver && (isMethodDeclaration.Handle(handle) || isMethodSignatureDeclaration.Handle(handle))) {
     const member = index.resolveMember(target, "method");
     if (!member) return;
     const method = index.resolveDeclaration(handle)?.symbol;
     return method?.id === member.id ? method : undefined;
+  }
+  if (receiver && !construction) {
+    const property = index.resolveMember(target, "property");
+    if (property) return property;
   }
   if (receiver && !isNamespaceReference(receiver, checker)) return;
   if (construction && isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;

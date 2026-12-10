@@ -1,4 +1,5 @@
-import { isAccessExpression, isEnumDeclaration } from "typescript/ast/is";
+import { SyntaxKind } from "typescript/ast";
+import { isAccessExpression, isBinaryExpression, isEnumDeclaration } from "typescript/ast/is";
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
@@ -40,8 +41,12 @@ function resolveValueRelationship(
     }
   } else if (target.flags & SymbolFlags.Class) {
     const value = outerExpression(expression);
-    const access = value.parent;
-    if (!access || !isAccessExpression(access) || access.expression !== value) return;
+    const parent = value.parent;
+    if (!parent) return;
+    const staticAccess = isAccessExpression(parent) && parent.expression === value;
+    const instanceCheck = isBinaryExpression(parent) && parent.operatorToken.kind === SyntaxKind.InstanceOfKeyword
+      && parent.right === value;
+    if (!staticAccess && !instanceCheck) return;
     kinds = ["READS"];
     for (const handle of target.declarations) {
       const symbol = index.resolveDeclaration(handle)?.symbol;

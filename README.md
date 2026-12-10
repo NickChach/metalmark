@@ -52,8 +52,8 @@ npm run dev -- symbols --project ./tsconfig.json
 
 The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local source files as
 `inspect`. Anonymous default function and class declarations use the name `default`, with their location pointing to the `default` keyword.
-Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes have their own entries. For
-example, `Service#run` is an instance method and `Service.run` is static. Method names can be identifiers, private names, or string or
+Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes, interfaces, and named object
+type aliases have their own entries. For example, `Service#run` is an instance method and `Service.run` is static. Method names can be identifiers, private names, or string or
 numeric literals, including computed names such as `[-1]`. Property nodes cover named class fields and accessors, constructor parameter
 properties such as `constructor(public count: number)`, interface properties, properties of named object type aliases, and properties
 declared in an object literal assigned to a top-level variable. A getter and setter for the same key share a property node. Instance and
@@ -84,10 +84,11 @@ npm run dev -- calls --project ./tsconfig.json
 ```
 
 The JSON report has one entry per caller and resolved call, construction, or tagged template site. Each entry contains `callerId` and
-`calleeId` from the `symbols` report, the config-relative `file`, and the one-based `line` and `column` where the expression starts.
+`calleeId`, the config-relative `file`, and the one-based `line` and `column` where the expression starts. A caller ID identifies an
+indexed symbol, an Electron IPC handler, or an enclosing file such as `file:src/main.tsx`.
 TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
-The callee can be a named top-level function, a top-level variable binding, or an indexed class method in the selected project's local
+The callee can be a named top-level function, a top-level variable binding, an indexed callable property, or an indexed method in the selected project's local
 files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point to the binding. The resolver uses the
 selected signature for function overloads declared across files.
 
@@ -102,11 +103,14 @@ computed object method names and nested class superclass expressions evaluated i
 function expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe static call sites
 inside callback bodies. The resolver also visits immediately invoked function expressions and arrows. When a function directly returns an
 object literal, calls inside its methods, accessors, and function-valued properties belong to the enclosing indexed symbol. These edges can
-represent calls that happen when a consumer uses the returned object. Other stored callbacks, nested function declarations, and nested class
-bodies remain outside the call analysis.
+represent calls that happen when a consumer uses the returned object. Calls inside nested function declarations and local variables that
+directly hold functions belong to the enclosing indexed symbol. Calls outside indexed declarations belong to the file, including calls
+inside supported callbacks at startup and in test files. Stored callbacks in other object literals and nested class bodies remain outside
+the call analysis.
 
-Method calls resolve to the class declaration identified by TypeScript, including inherited methods and calls through `this` and `super`.
-The resolver skips interface-only targets, ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
+Method calls resolve to the class method or method signature identified by TypeScript, including inherited methods, calls through `this` and `super`, and
+calls through mapped types such as `Pick` when the property retains one indexed declaration.
+The resolver skips ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
 or unresolved targets. Runtime overrides are outside this analysis.
 
 ## Build the dependency graph
@@ -133,6 +137,17 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   external imports and explicit `node:` specifiers recognized by the Node.js runtime running Metalmark. Built-in nodes keep the full
   specifier, such as `package:node:fs/promises`, and their evidence uses `resolution: "node-builtin"`. Calls with computed specifiers and
   calls to shadowed `require` bindings are skipped.
+- `IPC` links Electron endpoints through literal channel nodes. An `ipcRenderer.invoke` call depends on an `ipc-channel:invoke:<name>`
+  node, which links to the matching `ipcMain.handle` or `handleOnce` registration. Each registration has its own `ipc-handler` node.
+  Dependencies inside its callback belong to that handler. Registrations through a constant wrapper that forwards the channel also
+  retain the dependencies in the shared wrapper. Renderer `send` with main-process `on` or `once` uses `ipc-channel:send:<name>`.
+  Renderer subscriptions to `WebContents.send` use `ipc-channel:event:<name>`. Event endpoints in test files use `ipc-channel:test:event:<name>`
+  so simulated publications stay separate from production events. Metalmark recognizes test directories, common test filename suffixes,
+  and imports from supported test runners. Evidence records the channel literal and endpoint role.
+- `contextBridge.exposeInMainWorld` produces an `ipc-bridge:<name>` node with edges to the exposed binding and its indexed object members.
+  Static reads of the corresponding `window` or `globalThis` property depend on that bridge. A read of an application-declared
+  `Window` property can retain a bridge node after its exposure is removed or renamed. Channel and bridge nodes can have endpoints on
+  only one side when the corresponding code is absent from the analyzed sources.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value. This includes initializers,
   parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`, assignments, arguments, returns, object
   properties, JSX props, and destructuring statically named exports from a module namespace. A default in a top-level destructuring
@@ -153,23 +168,28 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   declaration in the selected project. Reading an enum member by a static key records `READS` edges to the member and its enum. An implicit
   numeric enum member has a `READS` edge to the preceding member in its declaration, with evidence at the implicit member's name. Accessing
   a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class.
+  An `instanceof` check also records a `READS` edge to the local class it checks against.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums. A reference such as
   `Mode.Fast` points to both the member and its enum. References in annotations and type arguments, including those in nested callbacks,
   belong to the enclosing top-level symbol. References within an indexed method or property also belong to that member. A destructured
-  variable declaration attributes its explicit references to each of its bindings. This edge kind also captures local types inferred for
-  individual variable bindings, properties, and unannotated returns from indexed functions, class methods, and variables initialized with
+  variable declaration attributes its explicit references to each of its bindings. Explicit type references outside indexed declarations,
+  including global augmentations and inline test annotations, belong to the file. This edge kind also captures local types inferred
+  for individual variable bindings, properties, and unannotated returns from indexed functions, class methods, and variables initialized with
   inline functions. The analyzer follows union and intersection members, type arguments, properties of anonymous object types, and parameter
   and return types in anonymous call and construct signatures. Evidence for inferred relationships points to the declaration name. Indexed
-  access types such as `Options["retries"]` also link to the indexed property when a string or numeric key resolves to one declaration.
+  access types such as `Options["retries"]` also link to the indexed member when a string or numeric key resolves to one declaration.
+  A call to an indexed generic function or method can also depend on a member selected by a type such as `WorkerMethods[M]` in the
+  signature. Evidence points to the explicit type argument or to the call argument that selected the key.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in top-level class
   declarations. Both resolve targets in the selected project's local files. A clause such as `extends Base<Options>` produces an `EXTENDS`
   edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
 - `TESTS` links a test file to local functions, callable variables, methods, and classes invoked or constructed in inline `test` or `it`
-  callbacks. Metalmark recognizes named and namespace imports from `vitest` and `node:test`, the default import from `node:test`, inline
-  `describe` suites, and `.only`. Coverage includes tagged templates and immediately invoked function expressions and arrows. For
-  `node:test`, it also includes inline callbacks passed to calls or constructors in the test body, such as a callback passed to
+  callbacks. Metalmark recognizes named and namespace imports from `vitest`, `node:test`, and `@playwright/test`, the default import from
+  `node:test`, inline suites (`describe` or Playwright's `test.describe`), and `.only`. Coverage includes tagged templates and immediately
+  invoked function expressions and arrows. For `node:test` and Playwright, it also includes inline callbacks passed to calls or constructors in the test body, such as a callback passed to
   `assert.throws`. Evidence points to each call site. Include the test files in the selected project, for example by passing a test-specific
-  tsconfig. Global registrations, hooks, parameterized tests, and named callbacks are outside this analysis. The edges record static calls
+  tsconfig. Playwright coverage also includes local function declarations and function-valued variable initializers inside the test body.
+  Global registrations, hooks, parameterized tests, and named registration callbacks are outside this analysis. The edges record static calls
   and can guide test selection without runtime coverage data.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries

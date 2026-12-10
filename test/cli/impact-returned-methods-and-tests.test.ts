@@ -77,7 +77,10 @@ test("impact finds all 18 IPC unwrap calls in returned methods and node:test cal
   const report = runProjectCommand<ImpactReport>(fixture.path, "impact", ["--symbol", targetId]);
   expect(report.diagnostics).toBeUndefined();
   expect(report.dependents).toEqual([
-    { id: testId, distance: 1, targetId, path: [testsEdge] },
+    { id: testId, distance: 1, targetId, path: [{
+      ...testsEdge, kind: "CALLS", parallelEdges: [testsEdge],
+      evidence: [...testsEdge.evidence, { file: testPath, line: 8, column: 24 }, { file: testPath, line: 12, column: 40 }],
+    }] },
     { id: desktopId, distance: 1, targetId, path: [desktopEdge] },
     {
       id: appId, distance: 2, targetId,

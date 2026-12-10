@@ -91,19 +91,37 @@ function isReturnedObjectMember(member: Node): boolean {
   );
 }
 
+interface WalkCallOptions {
+  includeInlineCallbacks?: boolean;
+  includeReturnedObjectMembers?: boolean;
+  includeLocalFunctions?: boolean;
+  skipDeclarations?: ReadonlyMap<Node, unknown>;
+}
+
 export function walkCallsInExecutionScope(
   roots: readonly Node[],
   visit: (call: Invocation) => void,
-  { includeInlineCallbacks = false, includeReturnedObjectMembers = false } = {},
+  {
+    includeInlineCallbacks = false,
+    includeReturnedObjectMembers = false,
+    includeLocalFunctions = false,
+    skipDeclarations,
+  }: WalkCallOptions = {},
 ): void {
   walkTypeScriptNodes(roots, node => {
+    if (skipDeclarations?.has(node)) return [];
     if (isFunctionLikeDeclaration(node)) {
       if (isArrowFunction(node) || isFunctionExpression(node)) {
-        const property = outerExpression(node).parent;
+        const expression = outerExpression(node);
+        const property = expression.parent;
         if (runsInline(node, includeInlineCallbacks)
+          || (includeLocalFunctions && property && isVariableDeclaration(property) && property.initializer === expression)
           || (includeReturnedObjectMembers && property && isPropertyAssignment(property) && isReturnedObjectMember(property))) {
           return [...node.parameters, node.body];
         }
+      }
+      if (includeLocalFunctions && isFunctionDeclaration(node) && node.body) {
+        return [...parameterCallRoots(node.parameters), node.body];
       }
       const name = "name" in node ? node.name : undefined;
       const roots = name && isComputedPropertyName(name) ? [name.expression] : [];

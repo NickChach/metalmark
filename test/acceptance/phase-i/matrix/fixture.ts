@@ -92,7 +92,7 @@ export function buildPhaseIFixture({ assertedKeys = false } = {}) {
     lines.push("interface Other { count: number }");
     row(id("function", "ambiguous"), "READS", count, 'function ambiguous(x: ' + type + ' | Other) { return x.§count; }', false);
     row(id("variable", "callable"), "CALLS", card, 'const callable = () => §' + tag + '();');
-    row(id("function", "stored"), "CALLS", price, 'function stored() { const later = () => §' + fn + '(); return later; }', false);
+    row(id("function", "stored"), "CALLS", price, 'function stored() { const later = () => §' + fn + '(); return later; }');
     row(id("function", "argument"), "REFERENCES", price, 'function argument() { return [1].map(§' + fn + '); }');
     row(id("class", "Registry"), "REFERENCES", price, 'class Registry { handler = §' + fn + '; }');
     row(id("method", "Choose%23pick"), "REFERENCES", price, 'class Choose { pick() { return §' + fn + '; } }');

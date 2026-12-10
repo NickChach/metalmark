@@ -1,5 +1,5 @@
 export const dependencyKinds = [
-  "CALLS", "EXTENDS", "IMPLEMENTS", "IMPORTS", "READS", "REFERENCES", "RENDERS", "TESTS", "TYPE_DEPENDS_ON", "WRITES",
+  "CALLS", "EXTENDS", "IMPLEMENTS", "IMPORTS", "IPC", "READS", "REFERENCES", "RENDERS", "TESTS", "TYPE_DEPENDS_ON", "WRITES",
 ] as const;
 
 export type DependencyKind = typeof dependencyKinds[number];
@@ -15,6 +15,8 @@ interface DependencyEvidence {
   line: number;
   column: number;
   import?: ImportEvidence;
+  ipc?: { channel: string; role: "invoke" | "handle" | "send" | "listen" };
+  bridge?: { name: string; role: "expose" | "access" };
 }
 
 interface Dependency {

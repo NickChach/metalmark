@@ -128,6 +128,7 @@ test("resolves calls through top-level variable bindings", () => {
   const { calls } = resolveTypeScriptCalls(configPath);
   expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     [wrapped, price, 3],
+    [wrapped, price, 3],
     [checkout, price, 6],
     [checkout, wrapped, 7],
     [checkout, "variable:checkout.ts#current", 8],

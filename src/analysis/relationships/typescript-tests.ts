@@ -12,7 +12,16 @@ import { resolveTypeScriptCall } from "./calls/typescript-call-targets.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 
 type RegistrationKind = "test" | "suite";
-type TestRunner = "vitest" | "node:test";
+type TestRunner = "vitest" | "node:test" | "@playwright/test";
+
+function isTestRunner(specifier: string): specifier is TestRunner {
+  return specifier === "vitest" || specifier === "node:test" || specifier === "@playwright/test";
+}
+
+export function isTestSource(file: string, source: SourceFile, program: Program): boolean {
+  return /(?:^|\/)(?:__tests__|tests?)\/|\.(?:test|spec|e2e|integration)\.[cm]?[jt]sx?$/u.test(file)
+    || testRunnerImports(source, program).size > 0;
+}
 
 interface TestRunnerImport {
   declaration: Node;
@@ -21,8 +30,9 @@ interface TestRunnerImport {
 }
 
 function registrationKind(name: string, runner: TestRunner): RegistrationKind | undefined {
-  if (name === "test" || name === "it" || (name === "default" && runner === "node:test")) return "test";
-  if (name === "describe") return "suite";
+  if (name === "test" || (name === "it" && runner !== "@playwright/test")
+    || (name === "default" && runner === "node:test")) return "test";
+  if (name === "describe" && runner !== "@playwright/test") return "suite";
 }
 
 function testRunnerImports(source: SourceFile, program: Program): ReadonlyMap<string, TestRunnerImport> {
@@ -30,11 +40,11 @@ function testRunnerImports(source: SourceFile, program: Program): ReadonlyMap<st
   for (const statement of source.statements) {
     if (!isImportDeclaration(statement) || !isStringLiteralLikeNode(statement.moduleSpecifier)) continue;
     const runner = statement.moduleSpecifier.text;
-    if (runner !== "vitest" && runner !== "node:test") continue;
+    if (!isTestRunner(runner)) continue;
     const clause = statement.importClause;
     if (!clause || clause.phaseModifier === SyntaxKind.TypeKeyword) continue;
     // Node's built-in test runner is described by ambient module declarations.
-    if (runner === "vitest" && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.isExternalLibraryImport) continue;
+    if (runner !== "node:test" && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.isExternalLibraryImport) continue;
 
     if (runner === "node:test" && clause.name) {
       imports.set(clause.name.text, { declaration: clause, kind: "test", runner });
@@ -53,11 +63,7 @@ function testRunnerImports(source: SourceFile, program: Program): ReadonlyMap<st
   return imports;
 }
 
-function resolveRegistration(expression: Expression, imports: ReadonlyMap<string, TestRunnerImport>, checker: Checker) {
-  let callee = unwrapExpression(expression);
-  const modifier = staticMemberAccess(callee);
-  if (modifier?.key === "only") callee = unwrapExpression(modifier.receiver);
-
+function bindRegistration(callee: Expression, imports: ReadonlyMap<string, TestRunnerImport>, checker: Checker) {
   const member = staticMemberAccess(callee);
   const name = member ? unwrapExpression(member.receiver) : callee;
   if (!isIdentifier(name)) return;
@@ -71,8 +77,24 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
   }
 }
 
+function resolveRegistration(expression: Expression, imports: ReadonlyMap<string, TestRunnerImport>, checker: Checker) {
+  let callee = unwrapExpression(expression);
+  const modifier = staticMemberAccess(callee);
+  if (modifier?.key === "only") callee = unwrapExpression(modifier.receiver);
+
+  const registration = bindRegistration(callee, imports, checker);
+  if (registration) return registration;
+
+  const describe = staticMemberAccess(callee);
+  if (describe?.key !== "describe") return;
+  const owner = bindRegistration(unwrapExpression(describe.receiver), imports, checker);
+  if (owner?.runner === "@playwright/test" && owner.kind === "test") {
+    return { kind: "suite" as const, runner: owner.runner };
+  }
+}
+
 function inlineCallback(call: CallExpression) {
-  // Both runners accept an optional options object before the callback.
+  // Test registrations may have an options object before the callback.
   for (const argument of call.arguments.slice(1, 3)) {
     const callback = unwrapExpression(argument);
     if (isArrowFunction(callback) || isFunctionExpression(callback)) return callback;
@@ -111,7 +133,10 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
             to: target.id,
             evidence: { file, ...sourceLocation(source, call) },
           });
-        }, { includeInlineCallbacks: resolved.runner === "node:test" });
+        }, {
+          includeInlineCallbacks: resolved.runner !== "vitest",
+          includeLocalFunctions: resolved.runner === "@playwright/test",
+        });
       });
     }
     if (relationships.length > startingCount) nodes.push(testFile);

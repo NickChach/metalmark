@@ -1,0 +1,48 @@
+import type { Node, SourceFile } from "typescript/ast";
+import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+
+type Scope = { start: number; end: number; ids: Set<string>; owners: ReadonlySet<string>; preserveOwner: boolean };
+
+export function ipcOwnership() {
+  const files = new Map<string, { source: SourceFile; scopes: Scope[] }>();
+
+  function getFile(file: string, source: SourceFile) {
+    let entry = files.get(file);
+    if (!entry) {
+      entry = { source, scopes: [] };
+      files.set(file, entry);
+    }
+    return entry;
+  }
+
+  return {
+    add(file: string, source: SourceFile, node: Node, id: string, owners: readonly { id: string }[], preserveOwner = false) {
+      const { scopes } = getFile(file, source);
+      const start = node.getStart(source);
+      let scope = scopes.find(candidate => candidate.start === start && candidate.end === node.end);
+      if (!scope) {
+        scope = { start, end: node.end, ids: new Set(), owners: new Set(owners.map(owner => owner.id)), preserveOwner };
+        scopes.push(scope);
+      }
+      scope.ids.add(id);
+    },
+    apply(relationships: readonly DependencyRelationship[]) {
+      if (!files.size) return relationships;
+      return relationships.flatMap(relationship => {
+        if (relationship.kind === "TESTS" || relationship.kind === "IMPORTS") return [relationship];
+        const { file, line, column } = relationship.evidence;
+        const entry = files.get(file);
+        if (!entry) return [relationship];
+        const offset = entry.source.getPositionOfLineAndCharacter(line - 1, column - 1);
+        let match: Scope | undefined;
+        for (const scope of entry.scopes) {
+          if (offset >= scope.start && offset < scope.end && scope.owners.has(relationship.from)
+            && (!match || scope.start >= match.start && scope.end <= match.end)) match = scope;
+        }
+        if (!match) return [relationship];
+        const owned = Array.from(match.ids, from => ({ ...relationship, from }));
+        return match.preserveOwner ? [relationship, ...owned] : owned;
+      });
+    },
+  };
+}

@@ -4,7 +4,7 @@ import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
 
-test("respects shadowing, nested execution scopes and the local project boundary", () => {
+test("tracks local functions and file calls while respecting shadowing and the project boundary", () => {
   using fixture = createTempDirectory("calls");
   const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
     "node_modules/catalog/index.d.ts": "export declare function lookup(): void;",
@@ -32,13 +32,18 @@ test("respects shadowing, nested execution scopes and the local project boundary
       code: "TS2304", severity: "error", message: "Cannot find name 'missing'.",
       file: "checkout.ts", line: 10, column: 13,
     }],
-    calls: [{
-      callerId: "function:checkout.ts#checkout",
+    calls: [
+      ["function:checkout.ts#checkout", 5, 23],
+      ["function:checkout.ts#checkout", 6, 26],
+      ["function:checkout.ts#checkout", 11, 3],
+      ["file:checkout.ts", 14, 1],
+    ].map(([callerId, line, column]) => ({
+      callerId,
       calleeId: "function:checkout.ts#price",
       file: "checkout.ts",
-      line: 11,
-      column: 3,
-    }],
+      line,
+      column,
+    })),
   });
 });
 
@@ -147,6 +152,7 @@ test("attributes class initialization calls to the top-level class", () => {
     ["class:checkout.ts#Child", "function:checkout.ts#decorate", 6],
     ["class:checkout.ts#Child", "function:checkout.ts#chooseBase", 7],
     ["class:checkout.ts#Child", "function:checkout.ts#initialize", 9],
+    ["class:checkout.ts#Child", "function:checkout.ts#stored", 10],
   ]);
 });
 

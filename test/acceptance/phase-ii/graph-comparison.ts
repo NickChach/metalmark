@@ -142,12 +142,14 @@ test("a coordinated rename replaces the symbol ID and redirects call and test ed
       addedNodeIds: ["function:user.ts#findUser"],
       removedNodeIds: ["function:user.ts#getUser"],
       addedEdges: [
-        { from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#findUser" },
+        { from: "file:user.test.ts", kind: "CALLS", to: "function:user.ts#findUser" },
         { from: "file:user.test.ts", kind: "TESTS", to: "function:user.ts#findUser" },
+        { from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#findUser" },
       ],
       removedEdges: [
-        { from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#getUser" },
+        { from: "file:user.test.ts", kind: "CALLS", to: "function:user.ts#getUser" },
         { from: "file:user.test.ts", kind: "TESTS", to: "function:user.ts#getUser" },
+        { from: "function:app.ts#printUser", kind: "CALLS", to: "function:user.ts#getUser" },
       ],
     },
   });

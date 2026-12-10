@@ -1,7 +1,7 @@
 import { isAccessorDeclaration, SyntaxKind, type Node, type PropertyName } from "typescript/ast";
 import {
   isClassDeclaration, isConstructorDeclaration, isEnumDeclaration, isIdentifier, isInterfaceDeclaration,
-  isMethodDeclaration, isObjectLiteralExpression, isParenthesizedTypeNode, isPrivateIdentifier,
+  isMethodDeclaration, isMethodSignatureDeclaration, isObjectLiteralExpression, isParenthesizedTypeNode, isPrivateIdentifier,
   isPropertyAssignment, isPropertyDeclaration, isPropertySignatureDeclaration, isShorthandPropertyAssignment,
   isStringLiteralLikeNode, isTypeAliasDeclaration, isTypeLiteralNode, isVariableDeclaration,
 } from "typescript/ast/is";
@@ -59,8 +59,9 @@ export function* memberDeclarations(node: Node): Iterable<MemberDeclaration> {
     while (isParenthesizedTypeNode(body)) body = body.type;
     if (!isInterfaceDeclaration(body) && !isTypeLiteralNode(body)) return;
     for (const member of body.members) {
-      if (!isPropertySignatureDeclaration(member)) continue;
-      const declaration = namedMember(member, node.name.text + "#");
+      const method = isMethodSignatureDeclaration(member);
+      if (!method && !isPropertySignatureDeclaration(member)) continue;
+      const declaration = namedMember(member, node.name.text + "#", method ? "method" : "property");
       if (declaration) yield declaration;
     }
   } else if (isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer) {

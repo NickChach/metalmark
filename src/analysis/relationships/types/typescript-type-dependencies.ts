@@ -4,6 +4,7 @@ import {
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
+import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
 import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
 import { findLiteralMemberBinding } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
@@ -81,10 +82,11 @@ function addExplicitTypeRelationships(
     const evidence = { file, ...sourceLocation(source, node.indexType) };
     for (const key of keys) {
       if (!key.isStringLiteralType() && !key.isNumberLiteralType()) continue;
-      const property = index.resolveMember(checker.getPropertyOfType(objectType, String(key.value)), "property");
-      if (!property) continue;
+      const binding = checker.getPropertyOfType(objectType, String(key.value));
+      const member = index.resolveMember(binding, "property") ?? index.resolveMember(binding, "method");
+      if (!member) continue;
       for (const from of fromIds) {
-        relationships.push({ from, kind: "TYPE_DEPENDS_ON", to: property.id, evidence });
+        relationships.push({ from, kind: "TYPE_DEPENDS_ON", to: member.id, evidence });
       }
     }
   }
@@ -94,11 +96,15 @@ export function collectTypeScriptTypeRelationships(
   checker: Checker,
   index: TypeScriptDeclarationIndex,
   inferredTypes: ReadonlyMap<TopLevelSymbol, InferredSymbolType>,
-): DependencyRelationship[] {
+) {
   const relationships: DependencyRelationship[] = [];
+  const nodes: FileNode[] = [];
   for (const source of index.sourceFiles()) {
+    const file = fileNode(source.file);
+    const start = relationships.length;
     addInferredTypeRelationships(source, checker, index, inferredTypes, relationships);
     addExplicitTypeRelationships(source, checker, index, relationships);
+    if (relationships.slice(start).some(({ from }) => from === file.id)) nodes.push(file);
   }
-  return relationships;
+  return { nodes, relationships };
 }

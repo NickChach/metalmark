@@ -3,7 +3,7 @@ import { acceptance, acrossModules, unit, type Claim } from "./evidence.ts";
 const graphSource = "Build the dependency graph";
 
 const relationships = [
-  ["CALLS", "Resolve direct calls, constructions and tags at supported execution sites. Respect shadowing and stored callback boundaries.", [
+  ["CALLS", "Resolve static calls, constructions and tags in supported scopes. Respect shadowing and project boundaries.", [
     acceptance("function-construction", "New expressions reach named JavaScript functions across direct, aliased and namespace imports, excluding shadowed parameters.",
       "calls.function-construction"),
     unit("overload", "The compiler-selected signature identifies the correct declaration across files.",
@@ -12,8 +12,11 @@ const relationships = [
     unit("method", "Instance, inherited, this and super calls resolve to their declared methods.",
       "analysis/relationships/calls/method-dispatch",
       "traces class method calls to their declared targets and through their bodies"),
-    unit("scope", "Skip shadowed and external targets and nested execution scopes.", "analysis/relationships/calls/execution-owners",
-      "respects shadowing, nested execution scopes and the local project boundary"),
+    unit("interface-method", "Direct and mapped calls reach a unique interface method signature.",
+      "analysis/relationships/types/generic-call-dependencies",
+      "resolves interface method contracts through direct and mapped calls"),
+    unit("scope", "Include local function bodies and file-scope calls. Skip shadowed and external targets.", "analysis/relationships/calls/execution-owners",
+      "tracks local functions and file calls while respecting shadowing and the project boundary"),
   ]],
   ["IMPORTS", "Link static ES loads and re-exports, literal dynamic loads, CommonJS loads and import-equals to files or package identities.", [
     unit("resolution", "Group subpaths, resolve local mappings and retain literal relative fallbacks with their evidence.",
@@ -70,6 +73,9 @@ const relationships = [
     unit("queries", "Type queries and asserted named bases resolve to the original declarations.",
       "analysis/relationships/types/explicit-types",
       "tracks dependencies from type queries and asserted named bases"),
+    unit("generic-call", "A generic call reaches the indexed member selected by its arguments.",
+      "analysis/relationships/types/generic-call-dependencies",
+      "tracks indexed request types through instantiated generic calls"),
     unit("returns", "Inferred function and method returns reach the named types they expose.",
       "analysis/relationships/types/inferred-types",
       "finds local type dependencies through inferred return types"),
@@ -100,6 +106,22 @@ export const relationshipClaims: readonly Claim[] = [
     id: `graph.${kind}`, deliverable: "relationships", source: graphSource, promise,
     cases: [...acrossModules(`relationships.${kind}`, "Check exact owner, target, relationship kind and evidence in graph and impact."), ...cases],
   })),
+  {
+    id: "graph.IPC",
+    deliverable: "relationships",
+    source: graphSource,
+    promise: "Trace explicit Electron request and event channels through their endpoints.",
+    cases: [
+      unit("channels", "Literal channels connect the correct roles and retain separate nodes when an endpoint changes its channel.",
+        "analysis/relationships/electron-ipc", "traces Electron requests and events and exposes channel mismatches"),
+      unit("handler-ownership", "Each registration owns its callback dependencies and retains its wrapper dependencies.",
+        "analysis/relationships/electron-ipc", "keeps callback dependencies local to their IPC registration and preserves shared wrapper calls"),
+      unit("context-bridge", "Renderer accesses link to the matching exposed name and member.",
+        "analysis/relationships/electron-ipc", "tracks renderer globals through contextBridge even when an exposure is renamed"),
+      unit("test-events", "Test events have a separate scope from production events.",
+        "analysis/relationships/electron-ipc", "keeps test event publications out of production subscription impact"),
+    ],
+  },
   {
     id: "graph.mdx",
     deliverable: "relationships",
