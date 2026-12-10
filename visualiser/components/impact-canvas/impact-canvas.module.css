@@ -1,0 +1,14 @@
+.canvas {
+	position: relative;
+	flex: 1;
+	background-image: radial-gradient(circle, var(--blue) 0.65px, var(--black) 0.65px);
+	background-size: 17px 17px;
+}
+
+.canvas :global(.react-flow) {
+	--xy-background-color: transparent;
+}
+
+.canvas :global(.react-flow__pane) {
+	touch-action: pan-y;
+}

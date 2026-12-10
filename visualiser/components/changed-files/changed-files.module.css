@@ -17,6 +17,11 @@
 	font-weight: 400;
 }
 
+.list {
+	min-inline-size: 0;
+	list-style: none;
+}
+
 .file {
 	display: grid;
 	grid-template-columns: max-content minmax(0, 1fr);
@@ -75,8 +80,12 @@
 		border-block-end: 0;
 	}
 
+	.list,
+	.list li {
+		display: grid;
+	}
+
 	.file {
-		inline-size: auto;
 		padding-block: 7px;
 		border-block-end: 0;
 	}

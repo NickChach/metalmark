@@ -1,4 +1,4 @@
-import type { DependencyEdge } from "../../../src/graph/dependency-graph";
+import type { DependencyEdge } from "../../src/graph/dependency-graph";
 
 export interface ReportSymbol {
 	id: string;
@@ -7,8 +7,10 @@ export interface ReportSymbol {
 
 export interface ChangedFile {
 	path: string;
+	status: string;
 	symbolId: string;
 	line: number;
+	diffSummary?: string;
 	diff: readonly DiffLine[];
 }
 

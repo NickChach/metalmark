@@ -1,0 +1,9 @@
+.wire {
+	stroke: var(--blue);
+	stroke-width: 1.5;
+}
+
+.trace {
+	stroke: var(--light-blue);
+	stroke-width: 2;
+}

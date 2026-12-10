@@ -1,15 +1,3 @@
-.workspace {
-	flex: 1;
-	display: grid;
-	grid-template-columns: 174px minmax(0, 1fr) 260px;
-}
-
-.content {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 0;
-}
-
 .views {
 	display: flex;
 	gap: 18px;
@@ -42,22 +30,4 @@
 .view:focus-visible {
 	outline: 2px solid var(--light-blue);
 	outline-offset: 3px;
-}
-
-@media (max-width: 900px) {
-	.workspace {
-		grid-template-columns: 143px minmax(0, 1fr) 220px;
-	}
-}
-
-@media (max-width: 790px) {
-	.workspace {
-		grid-template-columns: minmax(0, 1fr) 227px;
-	}
-}
-
-@media (max-width: 600px) {
-	.workspace {
-		grid-template-columns: minmax(0, 1fr);
-	}
 }

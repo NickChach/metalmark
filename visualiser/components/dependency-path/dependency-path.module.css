@@ -79,7 +79,7 @@
 	content: "";
 }
 
-.path .changed::after {
+.path [data-changed="true"]::after {
 	background: var(--orange);
 }
 

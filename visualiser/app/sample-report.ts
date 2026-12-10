@@ -1,7 +1,7 @@
-import { buildDependencyGraph } from "../../../src/graph/dependency-graph";
-import type { DependencyRelationship } from "../../../src/graph/dependency-graph";
-import { findDependents } from "../../../src/graph/dependency-traversal";
-import type { VisualiserReport } from "./report";
+import { buildDependencyGraph } from "../../src/graph/dependency-graph";
+import type { DependencyRelationship } from "../../src/graph/dependency-graph";
+import { findDependents } from "../../src/graph/dependency-traversal";
+import type { VisualiserReport } from "../report-model/report";
 
 const symbols = ["quoteTotal", "cartTotal", "orderTotal", "cartPage", "checkout", "orderApi"].map((name) => ({
 	id: name,
@@ -18,8 +18,10 @@ const calls: DependencyRelationship[] = [
 
 const change: VisualiserReport["change"] = {
 	path: "src/pricing.ts",
+	status: "M",
 	symbolId: "quoteTotal",
 	line: 18,
+	diffSummary: "quoteTotal signature and implementation",
 	diff: [
 		{ kind: "context", line: 18, text: "export function quoteTotal(" },
 		{ kind: "context", line: 19, text: "  items: CartItem[]," },
