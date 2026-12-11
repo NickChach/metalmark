@@ -93,9 +93,9 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
   }
 }
 
-function inlineCallback(call: CallExpression) {
-  // Test registrations may have an options object before the callback.
-  for (const argument of call.arguments.slice(1, 3)) {
+function inlineCallback(call: CallExpression, runner: TestRunner) {
+  // Node also accepts a callback with no test name.
+  for (const argument of call.arguments.slice(runner === "node:test" ? 0 : 1, 3)) {
     const callback = unwrapExpression(argument);
     if (isArrowFunction(callback) || isFunctionExpression(callback)) return callback;
   }
@@ -117,7 +117,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
         if (!isCallExpression(registration)) return;
         const resolved = resolveRegistration(registration.expression, imports, checker);
         if (!resolved) return;
-        const callback = inlineCallback(registration);
+        const callback = inlineCallback(registration, resolved.runner);
         if (!callback) return;
         if (resolved.kind === "suite") {
           scopes.push([callback.body]);

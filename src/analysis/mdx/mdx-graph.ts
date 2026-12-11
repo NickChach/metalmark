@@ -47,7 +47,7 @@ export function remapMdxGraph(
     if (!site) return [];
     const edge = { ...relationship, from: relocateId(from), to: relocateId(to), evidence: site };
     const document = documentsByDeclaration.get(to);
-    if (!document || !site.import || site.import.kind === "type-only" || !site.import.specifier.endsWith(".mdx")) return [edge];
+    if (!document || site.import?.resolution !== "typescript" || site.import.kind === "type-only") return [edge];
     return [edge, {
       ...edge, to: document, evidence: { ...site, import: { ...site.import, resolution: "mdx-declaration" } },
     }];

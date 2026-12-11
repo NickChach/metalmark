@@ -17,6 +17,8 @@ const relationships = [
       "resolves interface method contracts through direct and mapped calls"),
     unit("scope", "Include local function bodies and file-scope calls. Skip shadowed and external targets.", "analysis/relationships/calls/execution-owners",
       "tracks local functions and file calls while respecting shadowing and the project boundary"),
+    unit("class-field-functions", "Calls inside functions assigned directly to class fields belong to the field and the class.",
+      "analysis/relationships/calls/execution-owners", "traces calls in functions assigned directly to class fields"),
   ]],
   ["IMPORTS", "Link static ES loads and re-exports, literal dynamic loads, CommonJS loads and import-equals to files or package identities.", [
     unit("resolution", "Group subpaths, resolve local mappings and retain literal relative fallbacks with their evidence.",
@@ -95,9 +97,11 @@ const relationships = [
       "traces enum members, named bases, and implemented types through aliases"),
   ]],
   ["IMPLEMENTS", "Trace direct named local types from class implements clauses, including abstract classes.", []],
-  ["TESTS", "Trace supported Vitest registrations and direct invocations inside inline test callbacks, with call-site evidence.", [
+  ["TESTS", "Trace supported test runner registrations and direct invocations inside inline test callbacks, with call-site evidence.", [
     unit("registration-boundary", "Named and namespace bindings, nested suites and .only work with supported callbacks. Excluded registrations are absent.",
       "analysis/relationships/typescript-tests", "traces direct calls in Vitest callbacks to test files through impact"),
+    unit("node-callback-only", "A callback-only node:test registration contributes test-file impact.",
+      "analysis/relationships/typescript-tests", "tracks callback-only node:test registrations through impact"),
   ]],
 ] as const;
 
@@ -118,6 +122,8 @@ export const relationshipClaims: readonly Claim[] = [
         "analysis/relationships/electron-ipc", "keeps callback dependencies local to their IPC registration and preserves shared wrapper calls"),
       unit("context-bridge", "Renderer accesses link to the matching exposed name and member.",
         "analysis/relationships/electron-ipc", "tracks renderer globals through contextBridge even when an exposure is renamed"),
+      unit("inline-context-bridge", "Each inline exposure links its renderer only to its own IPC dependencies.",
+        "analysis/relationships/electron-ipc", "keeps inline context bridge dependencies scoped to each exposure"),
       unit("test-events", "Test events have a separate scope from production events.",
         "analysis/relationships/electron-ipc", "keeps test event publications out of production subscription impact"),
     ],
@@ -128,7 +134,7 @@ export const relationshipClaims: readonly Claim[] = [
     source: "MDX dependencies",
     promise: "Discover MDX documents, retain mapped dependency evidence, report invalid documents and link runtime importers through per-file declarations.",
     cases: [
-      acceptance("cli-impact", "The built CLI exercises discovery, syntax diagnostics, mapped calls and renders, and reverse impact through a per-file declaration.",
+      acceptance("cli-impact", "The built CLI exercises discovery, syntax diagnostics, mapped calls and renders, and reverse impact through a per-file declaration for relative and aliased runtime imports.",
         "graph.mdx-impact"),
       unit("relationships", "Mapped evidence covers imports, renders, calls, function references, and property reads.",
         "analysis/graph/mdx", "analyzes MDX imports, renders, calls, and values with original source evidence"),

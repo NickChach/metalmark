@@ -9,6 +9,7 @@ import { escapeIdComponent, fileNode, type FileNode } from "../../graph/source-i
 import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
+import type { ipcOwnership } from "./electron-ipc-ownership.ts";
 
 export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
 
@@ -39,6 +40,7 @@ function isGlobalReceiver(expression: Expression, program: Program, checker: Che
 
 export function collectElectronBridge(
   program: Program, checker: Checker, index: TypeScriptDeclarationIndex, bindings: ReadonlySet<number>,
+  ownership: ReturnType<typeof ipcOwnership>,
 ) {
   const relationships: DependencyRelationship[] = [];
   const nodes = new Map<string, FileNode | BridgeNode>();
@@ -57,7 +59,8 @@ export function collectElectronBridge(
     return owner.id;
   }
 
-  for (const { source, file } of sources.values()) {
+  for (const info of sources.values()) {
+    const { source, file } = info;
     walkTypeScriptNodes([source], node => {
       if (!isCallExpression(node)) return;
       const method = staticMemberAccess(unwrapExpression(node.expression));
@@ -68,6 +71,10 @@ export function collectElectronBridge(
       if (!name || !isStringLiteralLikeNode(name) || !value) return;
       const id = bridge(name.text);
       exposed.add(name.text);
+      if (isObjectLiteralExpression(value)) {
+        ownership.add(file, source, value, id, enclosingOwners(value, info), true);
+        return;
+      }
       const evidence = { file, ...sourceLocation(source, name), bridge: { name: name.text, role: "expose" as const } };
       const handle = expressionBinding(value, checker)?.valueDeclaration;
       const owner = handle && (index.resolveVariable(handle) ?? index.resolveDeclaration(handle)?.symbol);
@@ -76,9 +83,9 @@ export function collectElectronBridge(
       if (!declaration || !isVariableDeclaration(declaration) || !declaration.initializer) return;
       const object = unwrapExpression(declaration.initializer);
       if (!isObjectLiteralExpression(object)) return;
-      const info = sources.get(object.getSourceFile().path);
+      const objectSource = sources.get(object.getSourceFile().path);
       for (const property of object.properties) {
-        for (const member of info?.declarations.get(property) ?? []) {
+        for (const member of objectSource?.declarations.get(property) ?? []) {
           relationships.push({ kind: "IPC", from: id, to: member.id, evidence });
         }
       }

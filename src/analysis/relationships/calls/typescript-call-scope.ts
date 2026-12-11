@@ -55,17 +55,18 @@ export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<No
     }
     return roots;
   }
-  if ((isPropertyDeclaration(declaration) || isPropertyAssignment(declaration)
-    || isParameterDeclaration(declaration) || isEnumMember(declaration)) && declaration.initializer) {
-    return [declaration.initializer];
-  }
-  if (isVariableDeclaration(declaration)) {
-    if (!declaration.initializer) return [declaration.name];
+  if (isVariableDeclaration(declaration) || isPropertyDeclaration(declaration)) {
+    const roots: Node[] = isVariableDeclaration(declaration) ? [declaration.name] : [];
+    if (!declaration.initializer) return roots;
     const initializer = unwrapExpression(declaration.initializer);
     if (isArrowFunction(initializer) || isFunctionExpression(initializer)) {
-      return [declaration.name, ...initializer.parameters, initializer.body];
+      return [...roots, ...initializer.parameters, initializer.body];
     }
-    return [declaration.name, declaration.initializer];
+    return [...roots, declaration.initializer];
+  }
+  if ((isPropertyAssignment(declaration) || isParameterDeclaration(declaration) || isEnumMember(declaration))
+    && declaration.initializer) {
+    return [declaration.initializer];
   }
   return [];
 }

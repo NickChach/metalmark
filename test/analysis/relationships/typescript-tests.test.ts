@@ -135,6 +135,41 @@ test("recognizes default and namespace node:test imports without treating hooks 
   }]);
 });
 
+test("tracks callback-only node:test registrations through impact", () => {
+  using fixture = createTempDirectory("node-test-callback-only");
+  const testPath = "format.test.ts";
+  const anonymousCase = "test(() => format());";
+  const configPath = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "Node16", types: [] },
+    files: ["ambient.d.ts", testPath],
+  }, {
+    "ambient.d.ts": [
+      'declare module "node:test" {',
+      "  export function test(callback: () => void): void;",
+      "  export function test(name: string, callback: () => void): void;",
+      "}",
+    ].join("\n"),
+    "format.ts": "export function format() {}\nexport function unused() {}",
+    [testPath]: [
+      'import { test } from "node:test";',
+      'import { format, unused } from "./format";',
+      anonymousCase,
+      'test("named callback", unused);',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const target = "function:format.ts#format";
+  const relationship = {
+    from: `file:${testPath}`, kind: "TESTS", to: target,
+    evidence: [{ file: testPath, line: 3, column: anonymousCase.indexOf("format()") + 1 }],
+  };
+  expect(graph.edges.filter(({ kind }) => kind === "TESTS")).toEqual([relationship]);
+  expect(findDependents(graph, [target], undefined, { edgeKinds: new Set(["TESTS"]) }).dependents).toEqual([
+    { id: `file:${testPath}`, targetId: target, distance: 1, path: [relationship] },
+  ]);
+});
+
 test("tracks Playwright helpers through inline tests and suites", () => {
   using fixture = createTempDirectory("playwright-tests");
   const testPath = "desktop.e2e.ts";

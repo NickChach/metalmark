@@ -1,5 +1,7 @@
 import { expect, test } from "vitest";
+import { buildTypeScriptGraph } from "../../../../src/analysis/graph/typescript-graph.ts";
 import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { findDependents } from "../../../../src/graph/dependency-traversal.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
@@ -154,6 +156,40 @@ test("attributes class initialization calls to the top-level class", () => {
     ["class:checkout.ts#Child", "function:checkout.ts#initialize", 9],
     ["class:checkout.ts#Child", "function:checkout.ts#stored", 10],
   ]);
+});
+
+test("traces calls in functions assigned directly to class fields", () => {
+  using fixture = createTempDirectory("callable-fields");
+  const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      "function defaultAmount() { return 1; }",
+      "function price(amount: number) { return amount; }",
+      "class Cart {",
+      "  total = (amount = defaultAmount()) => price(amount);",
+      "  static quickTotal = (function () { return price(1); });",
+      "}",
+      "export function checkout(cart: Cart) { return cart.total(); }",
+    ].join("\n"),
+  });
+  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  expect(diagnostics).toBeUndefined();
+  const cart = "class:checkout.ts#Cart";
+  const total = "property:checkout.ts#Cart%23total";
+  const quickTotal = "property:checkout.ts#Cart.quickTotal";
+  const amount = "function:checkout.ts#defaultAmount";
+  const price = "function:checkout.ts#price";
+  expect(calls.filter(({ calleeId }) => calleeId === amount || calleeId === price)
+    .map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
+    [total, amount, 4], [cart, amount, 4],
+    [total, price, 4], [cart, price, 4],
+    [quickTotal, price, 5], [cart, price, 5],
+  ]);
+  const graph = buildTypeScriptGraph(configPath);
+  const { dependents } = findDependents(graph, [price], undefined, { edgeKinds: new Set(["CALLS"]) });
+  expect(dependents.find(({ id }) => id === "function:checkout.ts#checkout")).toMatchObject({
+    distance: 2,
+    path: [{ from: "function:checkout.ts#checkout", to: total }, { from: total, to: price }],
+  });
 });
 
 test("attributes decorator factory calls on class members to the class", () => {

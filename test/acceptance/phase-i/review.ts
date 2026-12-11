@@ -49,4 +49,28 @@ export const defects: readonly ReviewItem[] = [
     detail: "The Phase I contract did not require evidence for the documented MDX graph and impact behavior.",
     evidence: "graph.mdx.cli-impact",
   },
+  {
+    id: "class-field-function-calls",
+    status: "resolved",
+    detail: "Calls inside arrows and function expressions assigned to class fields were missing from call and impact reports.",
+    evidence: "graph.CALLS.class-field-functions",
+  },
+  {
+    id: "inline-bridge-scope",
+    status: "resolved",
+    detail: "Inline Electron exposures depended on the entire preload file, linking unrelated renderers to each other's IPC handlers.",
+    evidence: "graph.IPC.inline-context-bridge",
+  },
+  {
+    id: "mdx-declaration-alias",
+    status: "resolved",
+    detail: "Runtime aliases resolved to an MDX declaration without a dependency on the document.",
+    evidence: "graph.mdx.cli-impact",
+  },
+  {
+    id: "node-callback-only",
+    status: "resolved",
+    detail: "Test selection omitted node:test registrations with an inline callback as their only argument.",
+    evidence: "graph.TESTS.node-callback-only",
+  },
 ];

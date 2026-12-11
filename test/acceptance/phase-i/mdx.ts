@@ -13,10 +13,15 @@ export function mdxCase(cli: string) {
     run() {
       using fixture = createTempDirectory("acceptance-mdx");
       const config = writeTypeScriptProject(fixture.path, {
-        compilerOptions: { module: "nodenext", jsx: "preserve", allowArbitraryExtensions: true, outDir: "build", types: [] },
-        files: ["entry.mts"],
+        compilerOptions: {
+          module: "nodenext", jsx: "preserve", allowArbitraryExtensions: true, outDir: "build", types: [],
+          paths: { "@docs/guide": ["./content/guide.d.mdx.ts"] },
+        },
+        files: ["entry.mts", "alias.mts", "types.mts"],
       }, {
         "entry.mts": 'import "./content/guide.mdx";',
+        "alias.mts": 'import Guide from "@docs/guide";\nexport { Guide };',
+        "types.mts": 'import type Guide from "@docs/guide";',
         "card.mts": "export function Card(props: object) { return null; }\nexport function title() { return 'Guide'; }",
         "content/guide.d.mdx.ts": "export default function Guide(): unknown;",
         "content/guide.mdx": [
@@ -58,6 +63,13 @@ export function mdxCase(cli: string) {
           import: { specifier: "./content/guide.mdx", kind: "side-effect", resolution: "mdx-declaration" },
         }],
       };
+      const aliasBridge = {
+        from: "file:alias.mts", kind: "IMPORTS", to: document,
+        evidence: [{
+          file: "alias.mts", line: 1, column: 19,
+          import: { specifier: "@docs/guide", kind: "runtime", resolution: "mdx-declaration" },
+        }],
+      };
       assert.deepEqual(graph.nodes.filter(node => "file" in node && node.file.endsWith(".mdx"))
         .map(({ id }) => id), ["file:content/broken.mdx", document, "file:content/standalone.mdx"]);
       assert.deepEqual(graph.edges.filter(({ from, kind }) =>
@@ -68,8 +80,8 @@ export function mdxCase(cli: string) {
         },
         render,
       ]);
-      assert.ok(graph.edges.some(({ from, kind, to }) =>
-        from === importer && kind === "IMPORTS" && to === "file:content/guide.d.mdx.ts"));
+      assert.deepEqual(graph.edges.filter(({ kind, to }) => kind === "IMPORTS" && to === "file:content/guide.d.mdx.ts")
+        .map(({ from }) => from), ["file:alias.mts", importer, "file:types.mts"]);
       assert.deepEqual(graph.diagnostics?.map(({ code, severity, file, line, column }) =>
         ({ code, severity, file, line, column })), [
         { code: "MDX_PARSE_ERROR", severity: "error", file: "content/broken.mdx", line: 3, column: 1 },
@@ -81,6 +93,7 @@ export function mdxCase(cli: string) {
       assert.deepEqual(impact.diagnostics, graph.diagnostics);
       assert.deepEqual(impact.dependents, [
         { id: document, targetId: component, distance: 1, path: [render] },
+        { id: "file:alias.mts", targetId: component, distance: 2, path: [aliasBridge, render] },
         { id: importer, targetId: component, distance: 2, path: [bridge, render] },
       ]);
     },

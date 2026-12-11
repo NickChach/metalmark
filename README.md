@@ -85,7 +85,7 @@ npm run dev -- calls --project ./tsconfig.json
 
 The JSON report has one entry per caller and resolved call, construction, or tagged template site. Each entry contains `callerId` and
 `calleeId`, the config-relative `file`, and the one-based `line` and `column` where the expression starts. A caller ID identifies an
-indexed symbol, an Electron IPC handler, or an enclosing file such as `file:src/main.tsx`.
+indexed symbol, an Electron IPC handler or bridge, or an enclosing file such as `file:src/main.tsx`.
 TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
 
 The callee can be a named top-level function, a top-level variable binding, an indexed callable property, or an indexed method in the selected project's local
@@ -94,7 +94,8 @@ selected signature for function overloads declared across files.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls in constructor bodies
 and defaults, static blocks, class member keys, decorators, and superclass expressions to the class. Calls in field initializers and
-constructor parameter property defaults belong to the class and the indexed field. Calls in accessor bodies belong to the indexed property
+constructor parameter property defaults belong to the class and the indexed field. This includes the bodies and parameter defaults of
+functions assigned directly to indexed class fields. Calls in accessor bodies belong to the indexed property
 and also to the class for class accessors. Calls in enum member initializers belong to both the member and the enum. The resolver also
 visits top-level variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
 Calls in an indexed object-literal property's initializer belong to the property and its variable. A call in a shared destructuring
@@ -145,6 +146,7 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   so simulated publications stay separate from production events. Metalmark recognizes test directories, common test filename suffixes,
   and imports from supported test runners. Evidence records the channel literal and endpoint role.
 - `contextBridge.exposeInMainWorld` produces an `ipc-bridge:<name>` node with edges to the exposed binding and its indexed object members.
+  Tracked dependencies inside an inline object are also attributed to its exposure's bridge.
   Static reads of the corresponding `window` or `globalThis` property depend on that bridge. A read of an application-declared
   `Window` property can retain a bridge node after its exposure is removed or renamed. Channel and bridge nodes can have endpoints on
   only one side when the corresponding code is absent from the analyzed sources.

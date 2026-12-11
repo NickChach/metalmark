@@ -144,6 +144,40 @@ test("tracks renderer globals through contextBridge even when an exposure is ren
     .toEqual(["ipc-bridge:pdfLookup"]);
 });
 
+test("keeps inline context bridge dependencies scoped to each exposure", () => {
+  using fixture = createTempDirectory("inline-context-bridge");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions, files: ["main.ts", "preload.ts", "renderer.ts"] }, {
+    ...electron,
+    "main.ts": [
+      'import { ipcMain } from "electron";',
+      'ipcMain.handle("search", () => 1);',
+      'ipcMain.handle("save", () => 2);',
+    ].join("\n"),
+    "preload.ts": [
+      'import { contextBridge, ipcRenderer } from "electron";',
+      'contextBridge.exposeInMainWorld("searchApi", { run: () => ipcRenderer.invoke("search") });',
+      'contextBridge.exposeInMainWorld("saveApi", ({ run() { return ipcRenderer.invoke("save"); } } as const));',
+    ].join("\n"),
+    "renderer.ts": [
+      "declare global { interface Window { searchApi: { run(): unknown }; saveApi: { run(): unknown } } }",
+      "export function search() { return window.searchApi.run(); }",
+      "export function save() { return window.saveApi.run(); }",
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+
+  for (const name of ["search", "save"]) {
+    const channel = `ipc-channel:invoke:${name}`;
+    const edges = graph.outgoing.get(`ipc-bridge:${name}Api`);
+    expect(edges?.map(({ kind, to }) => [kind, to])).toEqual([["IPC", channel]]);
+    const impact = findDependents(graph, [`ipc-handler:main.ts#invoke:${name}`], undefined, { edgeKinds: new Set(["IPC"]) });
+    expect(impact.dependents.filter(({ id }) => id.startsWith("function:renderer.ts#")).map(({ id }) => id))
+      .toEqual([`function:renderer.ts#${name}`]);
+    expect(impact.dependents).toContainEqual(expect.objectContaining({ id: "file:preload.ts" }));
+  }
+});
+
 test("keeps test event publications out of production subscription impact", () => {
   using fixture = createTempDirectory("ipc-test-events");
   const config = writeTypeScriptProject(fixture.path, {

@@ -143,7 +143,14 @@ function callbackDeclaration(expression: Expression, checker: Checker) {
 export function collectElectronIpc(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
   const relationships: DependencyRelationship[] = [];
   const nodes = new Map<string, FileNode | ChannelNode | HandlerNode | BridgeNode>();
-  const ownership = ipcOwnership();
+  const handlerOwnership = ipcOwnership();
+  const bridgeOwnership = ipcOwnership();
+  const ownership = {
+    apply(edges: readonly DependencyRelationship[]) {
+      // Copy bridge dependencies before attributing the original edges to handlers.
+      return handlerOwnership.apply(bridgeOwnership.apply(edges));
+    },
+  };
   const bindings = electronBindings(program, checker, index);
   if (!bindings.main.size && !bindings.renderer.size && !bindings.webContentsSend.size && !bindings.bridge.size) {
     return { nodes: nodes.values(), relationships, ownership };
@@ -202,13 +209,13 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
           if (declaration) {
             for (const owner of declaration) relationships.push({ kind: "IPC", from: handler, to: owner.id, evidence });
           } else {
-            ownership.add(callbackSource.file, callbackSource.source, callback, handler,
+            handlerOwnership.add(callbackSource.file, callbackSource.source, callback, handler,
               lexicalOwners(callback, callbackSource), callback !== unwrapExpression(listener));
           }
         }
         if (wrapper) {
           const wrapperSource = sources.get(wrapper.declaration.getSourceFile().path);
-          if (wrapperSource) ownership.add(wrapperSource.file, wrapperSource.source, wrapper.body, handler,
+          if (wrapperSource) handlerOwnership.add(wrapperSource.file, wrapperSource.source, wrapper.body, handler,
             lexicalOwners(wrapper.body, wrapperSource), true);
         }
         return;
@@ -218,7 +225,7 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
       }
     });
   }
-  const bridge = collectElectronBridge(program, checker, index, bindings.bridge);
+  const bridge = collectElectronBridge(program, checker, index, bindings.bridge, bridgeOwnership);
   for (const node of bridge.nodes) nodes.set(node.id, node);
   relationships.push(...bridge.relationships);
   return { nodes: nodes.values(), relationships, ownership };
