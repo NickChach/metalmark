@@ -1,6 +1,6 @@
 import type { CallExpression, Node, SignatureDeclaration } from "typescript/ast";
 import {
-  isIndexedAccessTypeNode, isSignatureDeclaration, isSpreadElement, isTypeReferenceNode,
+  isIdentifier, isIndexedAccessTypeNode, isSignatureDeclaration, isSpreadElement, isTypeReferenceNode,
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
 import { walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
@@ -13,8 +13,9 @@ interface IndexedParameter {
 }
 
 function indexedParameters(signature: SignatureDeclaration, checker: Checker): IndexedParameter[] {
-  const { typeParameters, parameters, type } = signature;
+  const { typeParameters, type } = signature;
   if (!typeParameters?.length) return [];
+  const parameters = signature.parameters.filter(({ name }) => !isIdentifier(name) || name.text !== "this");
   const bindings = checker.getSymbolAtLocation(typeParameters.map(parameter => parameter.name));
   const parameterTypes = parameters.map(parameter => parameter.type);
   const annotations = [...parameterTypes, type].filter(node => node !== undefined);

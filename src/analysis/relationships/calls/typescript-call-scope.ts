@@ -1,7 +1,7 @@
 import { SyntaxKind, type ClassLikeDeclaration, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
 import {
   isAccessorDeclaration, isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
-  isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExpressionWithTypeArguments,
+  isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExportAssignment, isExpressionWithTypeArguments,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isMethodDeclaration, isNewExpression,
   isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isReturnStatement,
   isTaggedTemplateExpression, isTypeNode,
@@ -114,10 +114,13 @@ export function walkCallsInExecutionScope(
     if (isFunctionLikeDeclaration(node)) {
       if (isArrowFunction(node) || isFunctionExpression(node)) {
         const expression = outerExpression(node);
-        const property = expression.parent;
+        const parent = expression.parent;
         if (runsInline(node, includeInlineCallbacks)
-          || (includeLocalFunctions && property && isVariableDeclaration(property) && property.initializer === expression)
-          || (includeReturnedObjectMembers && property && isPropertyAssignment(property) && isReturnedObjectMember(property))) {
+          || (includeLocalFunctions && parent && (
+            (isVariableDeclaration(parent) && parent.initializer === expression)
+            || (isExportAssignment(parent) && !parent.isExportEquals && parent.expression === expression)
+          ))
+          || (includeReturnedObjectMembers && parent && isPropertyAssignment(parent) && isReturnedObjectMember(parent))) {
           return [...node.parameters, node.body];
         }
       }

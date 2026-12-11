@@ -1,6 +1,11 @@
 import { defaultConfig } from "../project.ts";
 import { fn, symbol, userFunction, type ExperimentCase } from "./experiment-case.ts";
 
+const jsConsumer = "import { getUser } from './user';\nexport const name = getUser();";
+const allowJsConfig = JSON.stringify({
+  compilerOptions: { strict: true, module: "esnext", allowJs: true, checkJs: true, noEmit: true },
+});
+
 export const renameAndMove: readonly ExperimentCase[] = [
   {
     name: "isolated rename",
@@ -9,6 +14,41 @@ export const renameAndMove: readonly ExperimentCase[] = [
     args: [...symbol, "--rename", "findUser"],
     reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "isolated" },
     introduced: ["app.ts(1,10): TS2305"],
+  },
+  {
+    name: "coordinated rename updates local references to a named default function",
+    baseline: {
+      "user.ts": "export default function getUser(n: number): number { return n ? getUser(n - 1) : 0; }\ngetUser(1);",
+      "app.ts": "import getUser from './user';\nimport * as users from './user';\ngetUser(1); users.default(1);",
+    },
+    modified: {
+      "user.ts": "export default function findUser(n: number): number { return n ? findUser(n - 1) : 0; }\nfindUser(1);",
+    },
+    args: [...symbol, "--rename", "findUser", "--mode", "coordinated"],
+    reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "coordinated" },
+  },
+  {
+    name: "coordinated rename updates JavaScript consumers included by allowJs",
+    configText: allowJsConfig,
+    baseline: { "user.ts": fn, "app.js": jsConsumer },
+    modified: {
+      "user.ts": fn.replace("getUser", "findUser"),
+      "app.js": jsConsumer.replaceAll("getUser", "findUser"),
+    },
+    args: [...symbol, "--rename", "findUser", "--mode", "coordinated"],
+    reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "coordinated" },
+  },
+  {
+    name: "coordinated move redirects JavaScript consumers included by allowJs",
+    configText: allowJsConfig,
+    baseline: { "user.ts": fn, "app.js": jsConsumer, "destination.ts": "export {};" },
+    modified: {
+      "user.ts": "import { getUser } from './destination';\nexport { getUser };",
+      "destination.ts": "export {};\n\n" + fn + "\n",
+      "app.js": "import './user';\n" + jsConsumer.replace("./user", "./destination"),
+    },
+    args: [...symbol, "--move-to", "destination.ts", "--mode", "coordinated"],
+    reportFields: { operation: "move", symbolId: userFunction, destination: "destination.ts", mode: "coordinated" },
   },
   {
     name: "coordinated rename through aliases and a barrel",

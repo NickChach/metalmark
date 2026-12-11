@@ -4,12 +4,25 @@ import {
   isCallExpression, isIdentifier, isImportTypeNode, isMetaProperty, isShorthandPropertyAssignment,
 } from "typescript/ast/is";
 import { SymbolFlags, type Checker, type Symbol } from "typescript/sync";
-import { walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
+import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
 import { resolveAlias } from "../../../analysis/syntax/typescript-bindings.ts";
 import { copyDependencyImport, readImportBinding, removeMovedImportBindings, type ImportedBinding } from "./dependency-imports.ts";
 import { isTypeOnlyReference } from "./type-only-reference.ts";
 
 const symbolMeaning = SymbolFlags.Value | SymbolFlags.Type | SymbolFlags.Namespace | SymbolFlags.Alias;
+
+function isRequireName(node: Node) {
+  return isIdentifier(node) && node.text === "require";
+}
+
+function isModuleRelativeImport(node: Node): boolean {
+  if (isImportTypeNode(node)) return true;
+  if (!isCallExpression(node)) return false;
+  const callee = unwrapExpression(node.expression);
+  if (callee.kind === SyntaxKind.ImportKeyword || isRequireName(callee)) return true;
+  const member = staticMemberAccess(callee);
+  return member?.key === "resolve" && isRequireName(unwrapExpression(member.receiver));
+}
 
 function bindingAt(checker: Checker, node: Node) {
   const parent = node.parent;
@@ -58,11 +71,9 @@ export function collectMovedDependencies(
     if (isMetaProperty(child) && child.keywordToken === SyntaxKind.ImportKeyword) {
       throw new Error("A coordinated move cannot relocate import.meta to another module.");
     }
-    if (crossDirectory && (
-      isImportTypeNode(child)
-      || (isCallExpression(child) && (child.expression.kind === SyntaxKind.ImportKeyword
-        || (isIdentifier(child.expression) && child.expression.text === "require")))
-    )) throw new Error("A coordinated move across directories cannot relocate imports inside the function.");
+    if (crossDirectory && isModuleRelativeImport(child)) {
+      throw new Error("A coordinated move across directories cannot relocate imports inside the function.");
+    }
 
     if (!isIdentifier(child)) return;
     const binding = bindingAt(checker, child);

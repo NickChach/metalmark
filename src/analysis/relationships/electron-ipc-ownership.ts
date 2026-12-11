@@ -45,14 +45,18 @@ export function ipcOwnership() {
         const { file, line, column } = relationship.evidence;
         const entry = files.get(file);
         if (!entry) return [relationship];
+        // An event channel depends on its publisher. Other dependencies point away from their owner.
+        const owner = relationship.evidence.ipc?.role === "send"
+          && (relationship.from.startsWith("ipc-channel:event:") || relationship.from.startsWith("ipc-channel:test:event:"))
+          ? "to" : "from";
         const offset = entry.source.getPositionOfLineAndCharacter(line - 1, column - 1);
         let match: Scope | undefined;
         for (const scope of entry.scopes) {
-          if (offset >= scope.start && offset < scope.end && scope.owners.has(relationship.from)
+          if (offset >= scope.start && offset < scope.end && scope.owners.has(relationship[owner])
             && (!match || scope.start >= match.start && scope.end <= match.end)) match = scope;
         }
         if (!match) return [relationship];
-        const owned = Array.from(match.ids, from => ({ ...relationship, from }));
+        const owned = Array.from(match.ids, id => ({ ...relationship, [owner]: id }));
         return match.preserveOwner ? [relationship, ...owned] : owned;
       });
     },

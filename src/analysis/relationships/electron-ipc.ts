@@ -9,7 +9,7 @@ import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { escapeIdComponent, fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { outerExpression, sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
-import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
+import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { ipcOwnership, ipcSiteOwners } from "./electron-ipc-ownership.ts";
 import { collectElectronBridge, type BridgeNode } from "./electron-context-bridge.ts";
 import { isTestSource } from "./typescript-tests.ts";
@@ -121,8 +121,11 @@ function registrationWrapper(node: Node, bindings: ReturnType<typeof electronBin
 function callbackDeclaration(expression: Expression, checker: Checker) {
   const callback = unwrapExpression(expression);
   if (isArrowFunction(callback) || isFunctionExpression(callback)) return callback;
-  if (!isIdentifier(callback)) return;
-  const handle = resolveAlias(checker, checker.getSymbolAtLocation(callback))?.valueDeclaration;
+  const member = staticMemberAccess(callback);
+  const binding = isIdentifier(callback) ? resolveAlias(checker, checker.getSymbolAtLocation(callback))
+    : member && isNamespaceReference(member.receiver, checker) ? resolveStaticMemberBinding(checker, member)
+    : undefined;
+  const handle = binding?.valueDeclaration;
   const declaration = handle?.resolve();
   if (declaration && isFunctionDeclaration(declaration) && declaration.body) return declaration;
   if (!declaration || !isVariableDeclaration(declaration) || !declaration.initializer

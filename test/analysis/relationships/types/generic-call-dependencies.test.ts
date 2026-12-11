@@ -16,7 +16,7 @@ test("tracks indexed request types through instantiated generic calls", () => {
       "  open: { params: { path: string }; result: string };",
       "}",
       "class Worker {",
-      "  request<K extends keyof Methods>(key: K, ...args: [Methods[K]['params']]): Methods[K]['result'] { throw 0; }",
+      "  request<K extends keyof Methods>(this: Worker, key: K, ...args: [Methods[K]['params']]): Methods[K]['result'] { throw 0; }",
       "}",
       "function dispatch(worker: Pick<Worker, 'request'>) { return worker.request('index', {}); }",
       "function open(worker: Worker) { return worker.request('open', { path: 'example' }); }",

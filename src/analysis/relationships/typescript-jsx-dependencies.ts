@@ -1,12 +1,12 @@
 import { LanguageVariant, type Identifier, type JsxTagNamePropertyAccess, type Node } from "typescript/ast";
 import {
-  isArrowFunction, isClassDeclaration, isExportAssignment, isExpressionStatement, isFunctionDeclaration, isFunctionExpression,
+  isClassDeclaration, isExportAssignment, isExpressionStatement, isFunctionDeclaration,
   isIdentifier, isJsxOpeningElement, isJsxSelfClosingElement, isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
-import { sourceLocation, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { sourceLocation, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import { isNamespaceReference, resolveAlias } from "../syntax/typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
@@ -43,11 +43,8 @@ export function collectTypeScriptRenderRelationships(
       if (kind === "function" || kind === "class" || kind === "variable") collectSites(root, owners);
     }
     for (const statement of source.statements) {
-      if (isExpressionStatement(statement)) {
+      if (isExpressionStatement(statement) || (isExportAssignment(statement) && !statement.isExportEquals)) {
         collectSites(statement.expression, [ownerFile]);
-      } else if (isExportAssignment(statement) && !statement.isExportEquals) {
-        const expression = unwrapExpression(statement.expression);
-        if (isArrowFunction(expression) || isFunctionExpression(expression)) collectSites(expression, [ownerFile]);
       }
     }
     if (!sites.length) continue;

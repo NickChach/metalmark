@@ -71,6 +71,18 @@ verifyRejection("a cross-directory coordinated move contains a module-relative d
     "feature/destination.ts": "export {};",
   },
   [...symbol, "--move-to", "feature/destination.ts", "--mode", "coordinated"], /cannot relocate imports/u);
+for (const [name, expression] of [
+  ["calls a wrapped CommonJS loader", "(require)('./data')"],
+  ["resolves through the CommonJS loader", '(require)["resolve"]("./data")'],
+]) {
+  verifyRejection(`a cross-directory coordinated move ${name}`, {
+    "globals.d.ts": "declare const require: { (id: string): unknown; resolve(id: string): string };",
+    "user.ts": `export function getUser() { return ${expression}; }`,
+    "data.ts": "export const user = 'Ada';",
+    "feature/data.ts": "export const user = 'Grace';",
+    "feature/destination.ts": "export {};",
+  }, [...symbol, "--move-to", "feature/destination.ts", "--mode", "coordinated"], /cannot relocate imports/u);
+}
 verifyRejection("a cross-directory coordinated move uses the CommonJS directory global",
   {
     "globals.d.ts": "declare const __dirname: string;",

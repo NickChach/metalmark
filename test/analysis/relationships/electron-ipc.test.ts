@@ -130,6 +130,60 @@ test("keeps callback dependencies local to their IPC registration and preserves 
   expect(preloadImpact("function:main.ts#checked")).toEqual(["property:preload.ts#api.search", "property:preload.ts#api.state"]);
 });
 
+test("traces IPC impact through callbacks imported as namespace members", () => {
+  using fixture = createTempDirectory("ipc-namespace-handlers");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions }, {
+    ...electron,
+    "handlers.ts": "export function search() { return 1; }\nexport const save = () => 2;",
+    "main.ts": [
+      'import { ipcMain } from "electron";',
+      'import * as handlers from "./handlers";',
+      'ipcMain.handle("search", handlers.search);',
+      'ipcMain.handle("save", handlers[("save" as const)]);',
+    ].join("\n"),
+    "preload.ts": [
+      'import { ipcRenderer } from "electron";',
+      'export function search() { return ipcRenderer.invoke("search"); }',
+      'export function save() { return ipcRenderer.invoke("save"); }',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  for (const [channel, kind] of [["search", "function"], ["save", "variable"]]) {
+    const target = `${kind}:handlers.ts#${channel}`;
+    const impact = findDependents(graph, [target], undefined, { edgeKinds: new Set(["IPC"]) });
+    expect(impact.dependents.filter(({ id }) => id.startsWith("function:preload.ts#")))
+      .toEqual([expect.objectContaining({ id: `function:preload.ts#${channel}`, distance: 3 })]);
+  }
+});
+
+test("attributes an event publication to the IPC handler that publishes it", () => {
+  using fixture = createTempDirectory("ipc-handler-events");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions }, {
+    ...electron,
+    "main.ts": [
+      'import { ipcMain, type WebContents } from "electron";',
+      "function status() { return 1; }",
+      "function register(contents: WebContents) {",
+      '  ipcMain.handle("save", () => contents.send("saved"));',
+      '  ipcMain.handle("status", () => status());',
+      "}",
+    ].join("\n"),
+    "preload.ts": [
+      'import { ipcRenderer } from "electron";',
+      'export function listen() { ipcRenderer.on("saved", () => {}); }',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const channel = "ipc-channel:event:saved";
+  const handler = "ipc-handler:main.ts#invoke:save";
+  const listener = "function:preload.ts#listen";
+  expect(graph.outgoing.get(channel)).toEqual([expect.objectContaining({ to: handler })]);
+  expect(findDependents(graph, [handler]).dependents.map(({ id }) => id)).toContain(listener);
+  expect(findDependents(graph, ["function:main.ts#status"]).dependents.map(({ id }) => id)).not.toContain(listener);
+});
+
 test("tracks renderer globals through contextBridge even when an exposure is renamed", () => {
   using fixture = createTempDirectory("electron-context-bridge");
   const preload = [

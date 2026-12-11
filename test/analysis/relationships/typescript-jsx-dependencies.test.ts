@@ -103,6 +103,7 @@ test("attributes renders in directly default-exported arrows and function expres
     "Card.tsx": "export default function Card() { return null; }",
     "arrow.tsx": 'import Card from "./Card";\nexport default (() => <Card></Card>);',
     "expression.jsx": 'import Card from "./Card";\nexport default (function () { return <Card />; });',
+    "element.tsx": 'import Card from "./Card";\nexport default <Card />;',
     "binding.tsx": 'import Card from "./Card";\nconst Page = () => <Card />; export default Page;',
     "named.tsx": 'import Card from "./Card";\nexport default function Page() { return <Card />; }',
   });
@@ -113,6 +114,7 @@ test("attributes renders in directly default-exported arrows and function expres
   const renders = graph.edges.filter(({ kind }) => kind === "RENDERS");
   expect(renders.map(({ from, to, evidence }) => [from, to, evidence])).toEqual([
     ["file:arrow.tsx", target, [{ file: "arrow.tsx", line: 2, column: 24 }]],
+    ["file:element.tsx", target, [{ file: "element.tsx", line: 2, column: 17 }]],
     ["file:expression.jsx", target, [{ file: "expression.jsx", line: 2, column: 39 }]],
     ["function:named.tsx#Page", target, [{ file: "named.tsx", line: 2, column: 42 }]],
     ["variable:binding.tsx#Page", target, [{ file: "binding.tsx", line: 2, column: 21 }]],

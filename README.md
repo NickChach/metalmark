@@ -98,6 +98,7 @@ constructor parameter property defaults belong to the class and the indexed fiel
 functions assigned directly to indexed class fields. Calls in accessor bodies belong to the indexed property
 and also to the class for class accessors. Calls in enum member initializers belong to both the member and the enum. The resolver also
 visits top-level variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
+Calls in directly default-exported arrows and function expressions belong to the file.
 Calls in an indexed object-literal property's initializer belong to the property and its variable. A call in a shared destructuring
 initializer belongs to each binding. Calls in a binding's computed key or default belong to the bindings it supplies. The resolver visits
 computed object method names and nested class superclass expressions evaluated in those scopes. Calls inside inline arrow functions and
@@ -157,8 +158,8 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   produce a reference from the file node. Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Tags in standalone top-level expressions and directly default-exported arrows and function
-  expressions belong to the file. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
+  default belong to the bindings it supplies. Tags in standalone top-level expressions and default export expressions belong to the
+  file. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
   Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence points to the
   start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
@@ -219,8 +220,8 @@ The MDX analysis uses static bindings and does not execute content or load repos
 routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program. Experiments
 include MDX dependencies in graph comparisons. If a transformation removes a tracked dependency originating in MDX, the report includes its
 original locations in `affectedMdxReferences`. Experiments also compare TypeScript semantic diagnostics on the projected MDX code and report
-them at their original document locations, even when the dependency edges stay the same. Coordinated transformations edit TypeScript sources
-only.
+them at their original document locations, even when the dependency edges stay the same. Coordinated transformations leave MDX sources
+unchanged.
 
 ## Find affected symbols or files
 
@@ -284,12 +285,14 @@ Select one transformation for each `experiment` invocation.
 | `--symbol <id> --rename <name> [--mode <mode>]`                    | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases.           |
 | `--symbol <id> --move-to <file> [--mode <mode>]`                   | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
 
-Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. Coordinated moves
-redirect direct named imports and re-exports while retaining runtime imports of the original module for initialization. They carry
-referenced imports to the destination and leave the original module forwarding the export for namespace imports and other indirect
-consumers. They reject moves with private module dependencies, conflicting destination bindings, merged function declarations, or
-`import.meta` references. They also reject references to the CommonJS `__filename` global anywhere and module-relative imports or
-`__dirname` when changing directories. A coordinated rename that would change a reference's binding exits with an error.
+Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. The target
+declaration must be in TypeScript. Coordinated experiments can also edit JavaScript consumers included in the compiler program through
+`allowJs`. Coordinated moves redirect direct named imports and re-exports while retaining runtime imports of the original module for
+initialization. They carry referenced imports to the destination and leave the original module forwarding the export for namespace imports
+and other indirect consumers. They reject moves with private module dependencies, conflicting destination bindings, merged function declarations, or
+`import.meta` references. They also reject references to the CommonJS `__filename` global anywhere and module-relative imports,
+`require.resolve()`, or `__dirname` when changing directories. A coordinated rename that would change a reference's binding exits with
+an error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
 alongside the diagnostic and graph changes. Run `npm run spec:phase-ii` to check the experiments against the pinned compiler and dependency

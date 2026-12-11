@@ -6,6 +6,27 @@ import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
 
+test("attributes calls in directly default-exported functions to their files", () => {
+  using fixture = createTempDirectory("calls-default-expressions");
+  const config = writeTypeScriptProject(fixture.path, {
+    ...checkoutConfig, files: ["arrow.ts", "expression.ts"],
+  }, {
+    "helper.ts": "export function helper() { return 1; }",
+    "arrow.ts": 'import { helper } from "./helper";\nexport default ((value = helper()) => value + helper());',
+    "expression.ts": 'import { helper } from "./helper";\nexport default (function () { return helper(); });',
+  });
+  const target = "function:helper.ts#helper";
+  expect(resolveTypeScriptCalls(config).calls).toEqual([
+    { callerId: "file:arrow.ts", calleeId: target, file: "arrow.ts", line: 2, column: 26 },
+    { callerId: "file:arrow.ts", calleeId: target, file: "arrow.ts", line: 2, column: 47 },
+    { callerId: "file:expression.ts", calleeId: target, file: "expression.ts", line: 2, column: 38 },
+  ]);
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(findDependents(graph, [target]).dependents.map(({ id }) => id))
+    .toEqual(["file:arrow.ts", "file:expression.ts"]);
+});
+
 test("tracks local functions and file calls while respecting shadowing and the project boundary", () => {
   using fixture = createTempDirectory("calls");
   const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {

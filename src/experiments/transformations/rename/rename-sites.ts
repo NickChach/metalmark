@@ -110,14 +110,14 @@ export interface RenameSite {
 export function renameSites(source: SourceFile, checker: Checker, declaration: Node, oldName: string, newName: string) {
   const renamedSymbols = new Map<number, boolean>();
   function changesName(binding: Symbol | undefined): boolean {
-    if (!binding || binding.name !== oldName) return false;
+    if (!binding) return false;
     const cached = renamedSymbols.get(binding.id);
     if (cached !== undefined) return cached;
     renamedSymbols.set(binding.id, false);
     const changes = binding.declarations.some(handle => {
       const node = handle.resolve();
       if (node === declaration) return true;
-      return !!node && (isImportSpecifier(node) || isExportSpecifier(node))
+      return binding.name === oldName && !!node && (isImportSpecifier(node) || isExportSpecifier(node))
         && !node.propertyName && changesName(moduleInput(checker, node));
     });
     renamedSymbols.set(binding.id, changes);
