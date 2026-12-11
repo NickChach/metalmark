@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Space_Mono } from "next/font/google";
+import { M_PLUS_U } from "next/font/google";
 import "./globals.css";
 
-const spaceMono = Space_Mono({
-	weight: ["400", "700"],
+const mPlusU = M_PLUS_U({
+	weight: ["300", "400", "700"],
 	subsets: ["latin"],
 });
 
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
 	return (
-		<html lang="en" data-scroll-behavior="smooth" className={spaceMono.className}>
+		<html lang="en" data-scroll-behavior="smooth" className={mPlusU.className}>
 			<body>{children}</body>
 		</html>
 	);

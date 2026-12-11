@@ -1,7 +1,7 @@
 .workspace {
 	flex: 1;
 	display: grid;
-	grid-template-columns: 174px minmax(0, 1fr) 260px;
+	grid-template-columns: 10.875rem minmax(0, 1fr) 16.25rem;
 }
 
 .content {
@@ -10,19 +10,19 @@
 	min-inline-size: 0;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 56.25rem) {
 	.workspace {
-		grid-template-columns: 143px minmax(0, 1fr) 220px;
+		grid-template-columns: 8.9375rem minmax(0, 1fr) 13.75rem;
 	}
 }
 
-@media (max-width: 790px) {
+@media (max-width: 49.375rem) {
 	.workspace {
-		grid-template-columns: minmax(0, 1fr) 227px;
+		grid-template-columns: minmax(0, 1fr) 14.1875rem;
 	}
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5rem) {
 	.workspace {
 		grid-template-columns: minmax(0, 1fr);
 	}

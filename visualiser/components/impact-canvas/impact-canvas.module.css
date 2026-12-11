@@ -1,8 +1,8 @@
 .canvas {
 	position: relative;
 	flex: 1;
-	background-image: radial-gradient(circle, var(--blue) 0.65px, var(--black) 0.65px);
-	background-size: 17px 17px;
+	background-image: radial-gradient(circle, var(--blue) 0.040625rem, var(--black) 0.040625rem);
+	background-size: 1.0625rem 1.0625rem;
 }
 
 .canvas :global(.react-flow) {

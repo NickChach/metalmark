@@ -1,19 +1,19 @@
 .views {
 	display: flex;
-	gap: 18px;
-	min-block-size: 53px;
-	padding-inline: 15px;
-	border-block-end: 1px solid var(--blue);
+	gap: 1.125rem;
+	min-block-size: 3.3125rem;
+	padding-inline: 0.9375rem;
+	border-block-end: 0.0625rem solid var(--blue);
 }
 
 .view {
-	padding-inline: 4px;
+	padding-inline: 0.25rem;
 	border: 0;
-	border-block-end: 2px solid var(--black);
+	border-block-end: 0.125rem solid var(--black);
 	background: var(--black);
 	color: var(--white);
 	font: inherit;
-	font-size: 12px;
+	font-size: 0.75rem;
 	cursor: pointer;
 }
 
@@ -28,6 +28,6 @@
 }
 
 .view:focus-visible {
-	outline: 2px solid var(--light-blue);
-	outline-offset: 3px;
+	outline: 0.125rem solid var(--light-blue);
+	outline-offset: 0.1875rem;
 }

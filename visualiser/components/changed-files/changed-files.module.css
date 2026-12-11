@@ -1,15 +1,15 @@
 .changes {
-	border-inline-end: 1px solid var(--blue);
+	border-inline-end: 0.0625rem solid var(--blue);
 }
 
 .changes h2 {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	min-block-size: 53px;
-	padding-inline: 15px;
-	border-block-end: 1px solid var(--blue);
-	font-size: 12px;
+	min-block-size: 3.3125rem;
+	padding-inline: 0.9375rem;
+	border-block-end: 0.0625rem solid var(--blue);
+	font-size: 0.75rem;
 }
 
 .count {
@@ -27,11 +27,11 @@
 	grid-template-columns: max-content minmax(0, 1fr);
 	align-items: center;
 	inline-size: 100%;
-	gap: 2px 8px;
-	padding: 12px 12px 12px 13px;
+	gap: 0.125rem 0.5rem;
+	padding: 0.75rem 0.75rem 0.75rem 0.8125rem;
 	border: 0;
-	border-inline-start: 2px solid var(--orange);
-	border-block-end: 1px solid var(--blue);
+	border-inline-start: 0.125rem solid var(--orange);
+	border-block-end: 0.0625rem solid var(--blue);
 	background: var(--black);
 	color: var(--white);
 	font: inherit;
@@ -42,13 +42,13 @@
 
 .file:hover,
 .file[aria-pressed="true"] {
-	border-inline-start-width: 4px;
-	padding-inline-start: 11px;
+	border-inline-start-width: 0.25rem;
+	padding-inline-start: 0.6875rem;
 }
 
 .file:focus-visible {
-	outline: 2px solid var(--light-blue);
-	outline-offset: -3px;
+	outline: 0.125rem solid var(--light-blue);
+	outline-offset: -0.1875rem;
 }
 
 .status {
@@ -58,25 +58,25 @@
 }
 
 .symbol {
-	font-size: 11px;
+	font-size: 0.6875rem;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 56.25rem) {
 	.file {
-		font-size: 11px;
+		font-size: 0.6875rem;
 	}
 }
 
-@media (max-width: 790px) {
+@media (max-width: 49.375rem) {
 	.changes {
 		grid-column: 1 / -1;
 		display: flex;
 		border-inline-end: 0;
-		border-block-end: 1px solid var(--blue);
+		border-block-end: 0.0625rem solid var(--blue);
 	}
 
 	.changes h2 {
-		gap: 10px;
+		gap: 0.625rem;
 		border-block-end: 0;
 	}
 
@@ -86,13 +86,13 @@
 	}
 
 	.file {
-		padding-block: 7px;
+		padding-block: 0.4375rem;
 		border-block-end: 0;
 	}
 }
 
-@media (max-width: 600px) {
+@media (max-width: 37.5rem) {
 	.changes h2 {
-		padding-inline: 11px;
+		padding-inline: 0.6875rem;
 	}
 }
