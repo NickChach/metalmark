@@ -9,7 +9,7 @@ import { DependencyArrow } from "../dependency-arrow/DependencyArrow";
 import type { DependencyWire } from "../dependency-arrow/DependencyArrow";
 import { SymbolButton } from "../symbol-button/SymbolButton";
 import type { SymbolNode } from "../symbol-button/SymbolButton";
-import { layoutImpactSymbols } from "../../report-model/impact-graph-layout";
+import { layoutImpactSymbols, minimumCanvasWidth } from "../../report-model/impact-graph-layout";
 import type { ImpactRows } from "../../report-model/impact-graph-layout";
 import { edgesForHop } from "../../report-model/report";
 import styles from "./impact-canvas.module.css";
@@ -28,8 +28,15 @@ const nodeTypes = { symbol: SymbolButton };
 const edgeTypes = { dependency: DependencyArrow };
 
 export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible, onSelect }: ImpactCanvasProps) {
+	const minWidth = minimumCanvasWidth(rows);
+	const viewport = useRef<HTMLDivElement>(null);
 	const canvas = useRef<HTMLDivElement>(null);
 	const [size, setSize] = useState<{ width: number; height: number }>();
+
+	useEffect(() => {
+		const element = viewport.current;
+		if (visible && element) element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
+	}, [visible, minWidth]);
 
 	useEffect(() => {
 		const element = canvas.current;
@@ -75,34 +82,36 @@ export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible
 		);
 
 	return (
-		<div
-			className={styles.canvas}
-			style={{ minHeight }}
-			ref={canvas}
-			role="group"
-			aria-label="Call graph. Select a symbol to inspect its dependency path."
-		>
-			{visible && graphNodes && (
-				<ReactFlow
-					nodes={graphNodes}
-					edges={graphEdges}
-					nodeTypes={nodeTypes}
-					edgeTypes={edgeTypes}
-					nodesDraggable={false}
-					nodesConnectable={false}
-					nodesFocusable={false}
-					edgesFocusable={false}
-					elementsSelectable={false}
-					disableKeyboardA11y
-					panOnDrag={false}
-					panActivationKeyCode={null}
-					zoomOnScroll={false}
-					zoomOnDoubleClick={false}
-					zoomOnPinch={false}
-					preventScrolling={false}
-					proOptions={{ hideAttribution: true }}
-				/>
-			)}
+		<div className={styles.viewport} style={{ minHeight }} ref={viewport}>
+			<div
+				className={styles.canvas}
+				style={{ minWidth }}
+				ref={canvas}
+				role="group"
+				aria-label="Call graph. Select a symbol to inspect its dependency path."
+			>
+				{visible && graphNodes && (
+					<ReactFlow
+						nodes={graphNodes}
+						edges={graphEdges}
+						nodeTypes={nodeTypes}
+						edgeTypes={edgeTypes}
+						nodesDraggable={false}
+						nodesConnectable={false}
+						nodesFocusable={false}
+						edgesFocusable={false}
+						elementsSelectable={false}
+						disableKeyboardA11y
+						panOnDrag={false}
+						panActivationKeyCode={null}
+						zoomOnScroll={false}
+						zoomOnDoubleClick={false}
+						zoomOnPinch={false}
+						preventScrolling={false}
+						proOptions={{ hideAttribution: true }}
+					/>
+				)}
+			</div>
 		</div>
 	);
 }

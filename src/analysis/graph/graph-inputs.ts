@@ -45,7 +45,7 @@ export function collectGraphInputs(
     ...tests.relationships, ...ipc.relationships,
   ]);
   return {
-    symbols, moduleNodes, relationships,
+    symbols, moduleNodes, relationships, relocateHandler: ipc.relocateHandler,
     parameterSignatures: includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined,
   };
 }

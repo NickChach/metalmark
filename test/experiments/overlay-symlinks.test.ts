@@ -160,3 +160,19 @@ test.each(["file", "directory"])("removing an intermediate %s symlink breaks onl
   ]);
   expect(result.nodes).toContainEqual(expect.objectContaining({ id: "variable:lib/value.ts#value", inferredType: "9" }));
 });
+
+test("editing MDX through a symlink discovers only the physical document", () => {
+  using fixture = createTempDirectory("mdx-symlink");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: experimentCompilerOptions, files: ["entry.ts"] }, {
+    "entry.ts": "export function read() {}",
+    "doc.mdx": "# Intro",
+  });
+  symlinkSync("doc.mdx", join(fixture.path, "alias.mdx"), "file");
+  const session = createTypeScriptExperimentSession(config);
+  const edit = "import { read } from './entry'\n\n{read()}";
+  const result = session.analyzeExperiment({ files: new Map([["alias.mdx", edit]]) });
+  expect(result.nodes.map(node => node.id)).toEqual(["file:doc.mdx", "file:entry.ts", "function:entry.ts#read"]);
+  expect(result.edges.filter(edge => edge.kind === "CALLS").map(edge => edge.from)).toEqual(["file:doc.mdx"]);
+  expect(result).toEqual(session.analyzeExperiment({ files: new Map([["doc.mdx", edit]]) }));
+  expect(session.analyzeExperiment({})).toEqual(session.baseline);
+}, 15_000);

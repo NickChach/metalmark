@@ -47,11 +47,17 @@ describe("local dashboard", () => {
     return page;
   }
 
+  async function openRepository(t) {
+    const page = await open(t, "/");
+    await page.getByText("freight", { exact: true }).waitFor();
+    return page;
+  }
+
   function graph(page) { return page.getByRole("region", { name: /^Impact of / }); }
   function inspector(page) { return page.getByRole("complementary", { name: "Dependency path" }); }
   function symbol(page, name) { return graph(page).getByRole("button", { name }); }
 
-  test("dashboard / serves a local report with a selectable graph and a diff view", async t => {
+  test("dashboard / homepage shows a graph and opens the diff view", async t => {
     const page = await open(t, "/");
     await page.getByRole("heading", { name: "Metalmark", exact: true }).waitFor();
     await graph(page).getByRole("button").first().waitFor();
@@ -76,6 +82,24 @@ describe("local dashboard", () => {
     const arrows = await region.locator("svg path[id]").evaluateAll(paths =>
       paths.filter(path => path.getTotalLength() > 0).map(path => path.id).sort());
     assert.deepEqual(arrows, expected);
+  });
+
+  test("graph / wide rows scroll inside the graph and both ends remain selectable", async t => {
+    const page = await open(t, "/acceptance/wide");
+    await page.setViewportSize({ width: 390, height: 844 });
+    const root = symbol(page, "cost Changed");
+    await root.waitFor();
+    const region = graph(page);
+    const bounds = await region.boundingBox();
+    assert.ok(bounds.width <= 390);
+    for (const name of ["caller0", "caller11"]) {
+      const button = symbol(page, name + " Direct");
+      await button.click();
+      await inspector(page).getByRole("heading", { name, exact: true }).waitFor();
+      const box = await button.boundingBox();
+      assert.ok(box.width >= 120 && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   });
 
   test("paths / selecting a graph node shows its ordered hops and every evidence location", async t => {
@@ -118,7 +142,7 @@ describe("local dashboard", () => {
   });
 
   test("cycles / exposes a call cycle in the selected impact view", async t => {
-    const page = await open(t, "/");
+    const page = await openRepository(t);
     await page.getByRole("button", { name: /freightFee.*fee\.ts/u }).click();
     const cycles = page.getByRole("region", { name: /cycles|circular dependencies/iu });
     await cycles.waitFor();
@@ -130,8 +154,7 @@ describe("local dashboard", () => {
   });
 
   test("dashboard / opens the configured local repository and reports both changed files", async t => {
-    const page = await open(t, "/");
-    await page.getByText("freight", { exact: true }).waitFor();
+    const page = await openRepository(t);
     const files = page.getByRole("complementary", { name: /Changed files/u });
     assert.equal(await files.getByRole("button").count(), 2);
     await files.getByRole("button", { name: /freightFee.*fee\.ts/u }).click();

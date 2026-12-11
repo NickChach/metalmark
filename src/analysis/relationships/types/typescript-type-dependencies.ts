@@ -3,6 +3,7 @@ import {
   isArrowFunction, isFunctionDeclaration, isFunctionExpression, isGetAccessorDeclaration, isMethodDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
+import { indexedBinding, literalKeys } from "../../syntax/typescript-indexed-access.ts";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
 import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
@@ -77,13 +78,10 @@ function addExplicitTypeRelationships(
 
   for (const { node, fromIds } of indexedAccesses) {
     const indexType = checker.getTypeFromTypeNode(node.indexType);
-    const keys = indexType.isUnionType() ? indexType.getTypes() : [indexType];
     const objectType = checker.getTypeFromTypeNode(node.objectType);
     const evidence = { file, ...sourceLocation(source, node.indexType) };
-    for (const key of keys) {
-      if (!key.isStringLiteralType() && !key.isNumberLiteralType()) continue;
-      const binding = checker.getPropertyOfType(objectType, String(key.value));
-      const member = index.resolveMember(binding, "property") ?? index.resolveMember(binding, "method");
+    for (const key of literalKeys(indexType)) {
+      const member = index.resolveIndexedMember(indexedBinding(checker, objectType, key));
       if (!member) continue;
       for (const from of fromIds) {
         relationships.push({ from, kind: "TYPE_DEPENDS_ON", to: member.id, evidence });

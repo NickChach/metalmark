@@ -15,7 +15,7 @@ export function ipcSiteOwners(node: Node, { file, declarations }: SourceDeclarat
 
 type Scope = { start: number; end: number; ids: Set<string>; owners: ReadonlySet<string>; preserveOwner: boolean };
 
-export function ipcOwnership() {
+export function ipcOwnership(isEventChannel: (id: string) => boolean) {
   const files = new Map<string, { source: SourceFile; scopes: Scope[] }>();
 
   function getFile(file: string, source: SourceFile) {
@@ -46,9 +46,7 @@ export function ipcOwnership() {
         const entry = files.get(file);
         if (!entry) return [relationship];
         // An event channel depends on its publisher. Other dependencies point away from their owner.
-        const owner = relationship.evidence.ipc?.role === "send"
-          && (relationship.from.startsWith("ipc-channel:event:") || relationship.from.startsWith("ipc-channel:test:event:"))
-          ? "to" : "from";
+        const owner = relationship.evidence.ipc?.role === "send" && isEventChannel(relationship.from) ? "to" : "from";
         const offset = entry.source.getPositionOfLineAndCharacter(line - 1, column - 1);
         let match: Scope | undefined;
         for (const scope of entry.scopes) {

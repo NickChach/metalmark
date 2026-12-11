@@ -25,6 +25,9 @@ export function prepareDashboard(dir) {
   const route = join(app, "app", "acceptance");
   mkdirSync(route);
   writeFileSync(join(route, "page.tsx"), 'export { default } from "../../../test/acceptance/phase-iii/workspace-fixture";\n');
+  mkdirSync(join(route, "wide"));
+  writeFileSync(join(route, "wide", "page.tsx"),
+    'export { WideFixture as default } from "../../../../test/acceptance/phase-iii/workspace-fixture";\n');
   return app;
 }
 

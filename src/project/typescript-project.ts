@@ -5,6 +5,7 @@ import {
   type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
+import { projectFiles } from "./project-files.ts";
 import { projectReportMetadata, type ProjectReportMetadata } from "./typescript-project-diagnostics.ts";
 
 interface ProjectInspection extends ProjectReportMetadata {
@@ -19,8 +20,7 @@ export interface TypeScriptProjectContext {
   project: Project;
   sourceFiles: readonly string[];
   readonly reportMetadata: ProjectReportMetadata;
-  readonly fileSystem?: CreateSnapshotParams["fileSystem"];
-  readonly hostFileSystem?: FileSystemCallbacks;
+  readonly files: ReturnType<typeof projectFiles>;
   resolveModule(specifier: string, containingDirectory: string, mode: ResolutionMode): ResolvedModule | undefined;
   withAdditionalSources<T>(files: RequestFileEntries, query: TypeScriptProjectQuery<T>): T;
 }
@@ -38,7 +38,7 @@ export function withTypeScriptProject<T>(
   query: TypeScriptProjectQuery<T>,
   fileSystem?: CreateSnapshotParams["fileSystem"],
   hostFileSystem?: FileSystemCallbacks,
-  allowNoInputs = false,
+  { allowNoInputs = false, hostIncludesLayer = false } = {},
 ): T {
   const configPath = resolve(configFile);
 
@@ -84,7 +84,9 @@ export function withTypeScriptProject<T>(
     using resources = new DisposableStack();
     let resolver: ModuleResolver | undefined;
     return collect({
-      configPath, project: selected, sourceFiles, fileSystem, hostFileSystem,
+      configPath, project: selected, sourceFiles,
+      // Experiment hosts already resolve edits through aliases. Reapplying raw paths would reintroduce symlinks.
+      files: projectFiles(dirname(configPath), hostFileSystem, hostIncludesLayer ? undefined : fileSystem),
       get reportMetadata() {
         return projectReportMetadata(configPath, selected, sourceFiles, [...configDiagnostics, ...programDiagnostics]);
       },

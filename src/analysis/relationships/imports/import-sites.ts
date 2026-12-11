@@ -1,11 +1,12 @@
-import { SyntaxKind, type ExportDeclaration, type Identifier, type ImportDeclaration, type SourceFile, type StringLiteralLikeNode } from "typescript/ast";
+import { SyntaxKind, type ExportDeclaration, type Node, type ImportDeclaration, type SourceFile, type StringLiteralLikeNode } from "typescript/ast";
 import {
-  isCallExpression, isExportDeclaration, isExternalModuleReference, isIdentifier, isImportDeclaration,
+  isCallExpression, isExportDeclaration, isExternalModuleReference, isImportDeclaration,
   isImportEqualsDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
 import type { ImportEvidence } from "../../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import { requireBinding } from "../../syntax/require-binding.ts";
 import { unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 
 interface ImportSite {
@@ -30,15 +31,12 @@ function importKind(statement: ImportDeclaration | ExportDeclaration): ImportEvi
     ? "type-only" : "runtime";
 }
 
-function isCommonJsRequire(name: Identifier, source: SourceFile, checker: Checker, program: Program): boolean {
+function isCommonJsRequire(name: Node, source: SourceFile, checker: Checker, program: Program): boolean {
+  const binding = requireBinding(checker, name);
+  if (!binding) return false;
   const format = program.getSourceFileMetadata(source.fileName)?.impliedNodeFormat;
   if (format === ModuleKind.ESNext || /\.m[jt]s$/iu.test(source.fileName)) return false;
-
-  const declarations = checker.getSymbolAtLocation(name)?.declarations;
-  if (declarations?.length) {
-    return declarations.every(handle => /(?:^|[/\\])@types[/\\]node[/\\]/u.test(handle.path));
-  }
-  return format === ModuleKind.CommonJS || /\.c[jt]s$/iu.test(source.fileName);
+  return binding === "node" || (binding === "unresolved" && (format === ModuleKind.CommonJS || /\.c[jt]s$/iu.test(source.fileName)));
 }
 
 export function collectImportSites(source: SourceFile, { project: { checker, program } }: TypeScriptProjectContext) {
@@ -73,8 +71,7 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
         specifierNode, kind: "dynamic",
         lookup: specifierNode === argument ? "module-specifier" : "wrapped-dynamic-import",
       });
-    } else if (node.arguments.length === 1 && isIdentifier(callee) && callee.text === "require"
-      && isCommonJsRequire(callee, source, checker, program)) {
+    } else if (node.arguments.length === 1 && isCommonJsRequire(callee, source, checker, program)) {
       sites.push({ specifierNode, kind: "require", lookup: "require-call" });
     }
   });

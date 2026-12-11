@@ -5,10 +5,11 @@ import {
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { escapeIdComponent, fileNode, type FileNode } from "../../graph/source-identity.ts";
+import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
+import { bridgeId } from "./electron-identity.ts";
 import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
 
 export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
@@ -41,7 +42,7 @@ export function collectElectronBridge(
   const exposed = new Set<string>();
 
   function bridge(name: string) {
-    const id = `ipc-bridge:${escapeIdComponent(name)}`;
+    const id = bridgeId(name);
     nodes.set(id, { id, kind: "ipc-bridge", name });
     return id;
   }

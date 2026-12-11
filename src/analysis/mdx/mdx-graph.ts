@@ -1,10 +1,10 @@
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { escapeIdComponent, fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
+import { fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
 import type { collectGraphInputs } from "../graph/graph-inputs.ts";
 import type { collectMdxDocuments, MdxProjection } from "./mdx-documents.ts";
 
 export function remapMdxGraph(
-  { symbols, moduleNodes, relationships, parameterSignatures }: ReturnType<typeof collectGraphInputs>,
+  { symbols, moduleNodes, relationships, parameterSignatures, relocateHandler }: ReturnType<typeof collectGraphInputs>,
   { projections, nodes }: ReturnType<typeof collectMdxDocuments>,
   directory: string,
 ) {
@@ -34,7 +34,7 @@ export function remapMdxGraph(
     if (projection && node.kind === "file") relocated = fileNode(projection.file);
     if (projection && node.kind === "ipc-handler") {
       const site = relocateSite(projection, node);
-      if (site) relocated = { ...site, id: `ipc-handler:${escapeIdComponent(projection.file)}${node.id.slice(node.id.indexOf("#"))}` };
+      if (site) relocated = { ...site, id: relocateHandler(node.id, projection.file) };
     }
     if (relocated !== node) relocatedIds.set(node.id, relocated.id);
     graphFiles.set(relocated.id, relocated);

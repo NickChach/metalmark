@@ -46,7 +46,7 @@ export function buildTypeScriptGraph(
     if (!includeDiagnostics) return graph;
     const diagnostics = mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics);
     return { ...graph, ...(diagnostics.length > 0 && { diagnostics }) };
-  }, undefined, undefined, true);
+  }, undefined, undefined, { allowNoInputs: true });
 }
 
 export function mergeGraphDiagnostics(

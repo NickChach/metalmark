@@ -39,8 +39,8 @@ const relationships = [
       "analysis/graph/function-references",
       "traces passing, storing and returning a function through its imported name"),
     unit("namespace-binding", "A static namespace destructuring binding reaches the export.",
-      "analysis/relationships/values/bindings",
-      "reads a namespace export when assigning it to a local binding"),
+      "cli/impact-calls",
+      "impact traces destructured functions, static class receivers, and enum initializers"),
   ]],
   ["RENDERS", "Trace local JSX component declarations from the enclosing symbol, with source evidence at the tag.", [
     unit("tsx", "Resolve the local component in the supported import forms and skip intrinsic and out-of-scope tags.",

@@ -35,3 +35,13 @@ const report: VisualiserReport = {
 export default function Fixture() {
   return <VisualiserWorkspace report={report} />;
 }
+
+export function WideFixture() {
+  const edges = Array.from({ length: 12 }, (_, i) => ({ ...independentCall, from: "caller" + i }));
+  return <VisualiserWorkspace report={{
+    ...report,
+    symbols: ["cost", ...edges.map(edge => edge.from)].map(id => ({ id, name: id })),
+    edges,
+    dependents: edges.map(edge => ({ id: edge.from, distance: 1, path: [edge] })),
+  }} />;
+}

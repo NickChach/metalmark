@@ -282,3 +282,47 @@ test("keeps test event publications out of production subscription impact", () =
   expect(ipcImpact("function:simulation.e2e.ts#simulate"))
     .toEqual(["ipc-channel:test:event:progress", "function:simulation.e2e.ts#observe"]);
 });
+
+test("isolates event publications in a Vitest setup file without treating hooks as tests", () => {
+  using fixture = createTempDirectory("ipc-setup");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions }, {
+    ...electron,
+    "node_modules/vitest/package.json": '{"name":"vitest","types":"./index.d.ts"}',
+    "node_modules/vitest/index.d.ts": "export declare function beforeEach(run: () => void): void;",
+    "setup.ts": [
+      'import { beforeEach } from "vitest";',
+      'import type { WebContents } from "electron";',
+      "declare const contents: WebContents;",
+      'function simulate() { contents.send("progress"); }',
+      "beforeEach(() => simulate());",
+    ].join("\n"),
+    "preload.ts": [
+      'import { ipcRenderer } from "electron";',
+      'export function listen() { ipcRenderer.on("progress", () => {}); }',
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(edge => edge.kind === "TESTS")).toEqual([]);
+  const impact = findDependents(graph, ["function:setup.ts#simulate"], undefined, { edgeKinds: new Set(["IPC"]) });
+  expect(impact.dependents.map(({ id }) => id)).toEqual(["ipc-channel:test:event:progress"]);
+});
+
+test("relocates repeated MDX handlers with escaped file and channel names", () => {
+  using fixture = createTempDirectory("ipc-mdx");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions, files: ["entry.ts"] }, {
+    ...electron,
+    "entry.ts": "export {};",
+    "doc#1.mdx": [
+      'import { ipcMain } from "electron"',
+      "",
+      'export const handlers = [ipcMain.handle("a#%", () => 1), ipcMain.handle("a#%", () => 2)]',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config);
+  const first = "ipc-handler:doc%231.mdx#invoke:a%23%25";
+  const ids = [first, first + "#2"];
+  expect(graph.nodes.filter(node => node.kind === "ipc-handler").map(node => node.id)).toEqual(ids);
+  expect(graph.edges.filter(edge => edge.from === "ipc-channel:invoke:a%23%25").map(edge => edge.to)).toEqual(ids);
+});

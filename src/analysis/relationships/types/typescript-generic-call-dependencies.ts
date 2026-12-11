@@ -3,6 +3,7 @@ import {
   isIdentifier, isIndexedAccessTypeNode, isSignatureDeclaration, isSpreadElement, isTypeReferenceNode,
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
+import { indexedBinding, literalKeys } from "../../syntax/typescript-indexed-access.ts";
 import { walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 
@@ -57,17 +58,13 @@ export function genericCallDependencies(checker: Checker, index: TypeScriptDecla
       const binding = parameters[parameter];
       const type = explicit ? checker.getTypeFromTypeNode(explicit) : binding && checker.getTypeOfSymbol(binding);
       if (!type) continue;
-      const keys = type.isUnionType() ? type.getTypes() : [type];
       // On an invalid call the compiler can fall back to the full constraint.
       // Only report keys that the supplied argument can actually select.
       const actual = explicit ? undefined : checker.getTypeAtLocation(argument);
-      const actualKeys = actual && new Set((actual.isUnionType() ? actual.getTypes() : [actual])
-        .flatMap(key => key.isStringLiteralType() || key.isNumberLiteralType() ? [key.value] : []));
-      for (const key of keys) {
-        if (!key.isStringLiteralType() && !key.isNumberLiteralType()) continue;
-        if (actualKeys && !actualKeys.has(key.value)) continue;
-        const member = checker.getPropertyOfType(object, String(key.value));
-        const target = index.resolveMember(member, "property") ?? index.resolveMember(member, "method");
+      const actualKeys = actual && new Set(literalKeys(actual));
+      for (const key of literalKeys(type)) {
+        if (actualKeys && !actualKeys.has(key)) continue;
+        const target = index.resolveIndexedMember(indexedBinding(checker, object, key));
         if (!target || emitted.get(site)?.has(target.id)) continue;
         const targets = emitted.get(site) ?? new Set<string>();
         targets.add(target.id);

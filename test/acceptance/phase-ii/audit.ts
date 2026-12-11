@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { basename, join } from "node:path";
-import { run } from "node:test";
+import { join } from "node:path";
+import { nodeCases } from "../node-cases.ts";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { contract } from "./contract.ts";
@@ -42,14 +42,9 @@ const built = runStage("build", "run", "build");
 const observed: AcceptanceResult[] = [];
 if (built) {
   const files = [...new Set(contract.map(({ suite }) => join(directory, suite)))];
-  for await (const event of run({ cwd: root, files, isolation: "none" })) {
-    if (event.type !== "test:pass" && event.type !== "test:fail") continue;
-    const { file, name, skip, todo, details } = event.data;
-    if (event.type === "test:pass" && details.type === "suite") continue;
-    const status = skip ? "skipped" : todo ? "todo" : event.type === "test:pass" ? "passed" : "failed";
-    const error = event.type === "test:fail" ? String(event.data.details.error.cause ?? event.data.details.error) : undefined;
-    observed.push({ suite: basename(file ?? ""), name, status, error });
-    if (!json) console.log(`${status} ${name}`);
+  for await (const result of nodeCases(files, message => failures.push(message))) {
+    observed.push(result);
+    if (!json) console.log(`${result.status} ${result.name}`);
   }
 }
 const evidence = verifyEvidence(observed);

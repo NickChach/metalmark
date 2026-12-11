@@ -1,8 +1,8 @@
 import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
   isArrayLiteralExpression, isBinaryExpression, isBindingElement, isComputedPropertyName, isElementAccessExpression,
-  isExportDeclaration, isExportSpecifier, isIdentifier, isImportDeclaration, isImportSpecifier, isIndexedAccessTypeNode,
-  isLiteralTypeNode, isObjectBindingPattern, isObjectLiteralExpression, isParenthesizedTypeNode,
+  isExportDeclaration, isExportSpecifier, isIdentifier, isImportDeclaration, isImportSpecifier,
+  isObjectBindingPattern, isObjectLiteralExpression,
   isShorthandPropertyAssignment, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import type { Checker, Symbol } from "typescript/sync";
@@ -11,6 +11,7 @@ import { readAssignmentProperties } from "../../../analysis/relationships/values
 import {
   outerExpression, staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes,
 } from "../../../analysis/syntax/typescript-ast.ts";
+import { indexedBinding, indexedObject } from "../../../analysis/syntax/typescript-indexed-access.ts";
 import { findLiteralMemberBinding, resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
 
 function memberSite(node: Node) {
@@ -37,14 +38,6 @@ export function assignmentProperties(source: SourceFile) {
   return properties;
 }
 
-function indexedObject(node: Node) {
-  if (!node.parent || !isLiteralTypeNode(node.parent) || node.parent.literal !== node) return;
-  let index: Node = node.parent;
-  while (index.parent && isParenthesizedTypeNode(index.parent)) index = index.parent;
-  const access = index.parent;
-  if (access && isIndexedAccessTypeNode(access) && access.indexType === index) return access.objectType;
-}
-
 export function renameBinding(
   checker: Checker, node: Node, assignments: ReturnType<typeof assignmentProperties>, declaration: Node,
 ) {
@@ -68,7 +61,7 @@ export function renameBinding(
   }
   const indexed = isStringLiteralLikeNode(node) && indexedObject(node);
   if (indexed) {
-    return { binding: checker.getPropertyOfType(checker.getTypeFromTypeNode(indexed), node.text) };
+    return { binding: indexedBinding(checker, checker.getTypeFromTypeNode(indexed), node.text) };
   }
   const outer = outerExpression(node);
   if (outer.parent && isElementAccessExpression(outer.parent) && outer.parent.argumentExpression === outer) {

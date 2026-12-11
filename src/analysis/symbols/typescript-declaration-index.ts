@@ -32,6 +32,7 @@ export interface TypeScriptDeclarationIndex {
   sourceFiles(): Iterable<SourceDeclarations>;
   resolveDeclaration(handle: NodeHandle): { symbol: TopLevelSymbol; enumOwner?: TopLevelSymbol } | undefined;
   resolveVariable(handle: NodeHandle): TopLevelSymbol | undefined;
+  resolveIndexedMember(binding: Symbol | undefined): TopLevelSymbol | undefined;
   resolveMember(binding: Symbol | undefined, kind: "method" | "property"): TopLevelSymbol | undefined;
 }
 
@@ -123,6 +124,9 @@ function createDeclarationIndex(
       if (!bindings) return;
       const node = handle.resolve();
       return node && bindings.get(node);
+    },
+    resolveIndexedMember(binding) {
+      return index.resolveMember(binding, "property") ?? index.resolveMember(binding, "method");
     },
     resolveMember(binding, kind) {
       if (!binding?.declarations.length) return;

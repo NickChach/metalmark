@@ -18,9 +18,26 @@ function isTestRunner(specifier: string): specifier is TestRunner {
   return specifier === "vitest" || specifier === "node:test" || specifier === "@playwright/test";
 }
 
+function* runnerImports(source: SourceFile, program: Program) {
+  for (const statement of source.statements) {
+    if (!isImportDeclaration(statement) || !isStringLiteralLikeNode(statement.moduleSpecifier)) continue;
+    const runner = statement.moduleSpecifier.text;
+    if (!isTestRunner(runner)) continue;
+    const clause = statement.importClause;
+    if (clause?.phaseModifier === SyntaxKind.TypeKeyword) continue;
+    const named = clause?.namedBindings;
+    if (!clause?.name && named && isNamedImports(named) && named.elements.length
+      && named.elements.every(binding => binding.isTypeOnly)) continue;
+    // Node's built-in test runner is described by ambient module declarations.
+    if (runner !== "node:test" && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.isExternalLibraryImport) continue;
+
+    yield { runner, clause };
+  }
+}
+
 export function isTestSource(file: string, source: SourceFile, program: Program): boolean {
   return /(?:^|\/)(?:__tests__|tests?)\/|\.(?:test|spec|e2e|integration)\.[cm]?[jt]sx?$/u.test(file)
-    || testRunnerImports(source, program).size > 0;
+    || !runnerImports(source, program).next().done;
 }
 
 interface TestRunnerImport {
@@ -35,17 +52,10 @@ function registrationKind(name: string, runner: TestRunner): RegistrationKind | 
   if (name === "describe" && runner !== "@playwright/test") return "suite";
 }
 
-function testRunnerImports(source: SourceFile, program: Program): ReadonlyMap<string, TestRunnerImport> {
+function registrationImports(source: SourceFile, program: Program): ReadonlyMap<string, TestRunnerImport> {
   const imports = new Map<string, TestRunnerImport>();
-  for (const statement of source.statements) {
-    if (!isImportDeclaration(statement) || !isStringLiteralLikeNode(statement.moduleSpecifier)) continue;
-    const runner = statement.moduleSpecifier.text;
-    if (!isTestRunner(runner)) continue;
-    const clause = statement.importClause;
-    if (!clause || clause.phaseModifier === SyntaxKind.TypeKeyword) continue;
-    // Node's built-in test runner is described by ambient module declarations.
-    if (runner !== "node:test" && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.isExternalLibraryImport) continue;
-
+  for (const { runner, clause } of runnerImports(source, program)) {
+    if (!clause) continue;
     if (runner === "node:test" && clause.name) {
       imports.set(clause.name.text, { declaration: clause, kind: "test", runner });
     }
@@ -106,7 +116,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
   const relationships: DependencyRelationship[] = [];
 
   for (const { source, file } of index.sourceFiles()) {
-    const imports = testRunnerImports(source, program);
+    const imports = registrationImports(source, program);
     if (!imports.size) continue;
 
     const testFile = fileNode(file);

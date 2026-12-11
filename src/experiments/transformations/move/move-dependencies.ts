@@ -5,23 +5,21 @@ import {
 } from "typescript/ast/is";
 import { SymbolFlags, type Checker, type Symbol } from "typescript/sync";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
+import { requireBinding } from "../../../analysis/syntax/require-binding.ts";
 import { resolveAlias } from "../../../analysis/syntax/typescript-bindings.ts";
 import { copyDependencyImport, readImportBinding, removeMovedImportBindings, type ImportedBinding } from "./dependency-imports.ts";
 import { isTypeOnlyReference } from "./type-only-reference.ts";
 
 const symbolMeaning = SymbolFlags.Value | SymbolFlags.Type | SymbolFlags.Namespace | SymbolFlags.Alias;
 
-function isRequireName(node: Node) {
-  return isIdentifier(node) && node.text === "require";
-}
-
-function isModuleRelativeImport(node: Node): boolean {
+function isModuleRelativeImport(checker: Checker, node: Node): boolean {
   if (isImportTypeNode(node)) return true;
   if (!isCallExpression(node)) return false;
   const callee = unwrapExpression(node.expression);
-  if (callee.kind === SyntaxKind.ImportKeyword || isRequireName(callee)) return true;
+  if (callee.kind === SyntaxKind.ImportKeyword) return true;
   const member = staticMemberAccess(callee);
-  return member?.key === "resolve" && isRequireName(unwrapExpression(member.receiver));
+  const binding = requireBinding(checker, member?.key === "resolve" ? unwrapExpression(member.receiver) : callee);
+  return binding !== undefined && binding !== "local";
 }
 
 function bindingAt(checker: Checker, node: Node) {
@@ -53,17 +51,16 @@ export function findDestinationBinding(checker: Checker, destination: SourceFile
   return used ? global : undefined;
 }
 
-export function collectMovedDependencies(
-  checker: Checker, source: SourceFile, destination: SourceFile, node: FunctionDeclaration, toOrigin: string,
-  verbatimModuleSyntax: boolean | undefined,
-) {
+interface LexicalDependency {
+  name: string;
+  binding: Symbol;
+  declaration: Node;
+}
+
+function discoverDependencies(checker: Checker, source: SourceFile, destination: SourceFile, node: FunctionDeclaration) {
   const start = node.getStart(source);
-  const localImports = new Set<string>();
   const references = new Map<number, string>();
-  const module = checker.getSymbolAtLocation(source);
-  const lexical = new Set<number>();
-  const unusedAfterMove = new Map<ImportDeclaration, Set<ImportedBinding>>();
-  const upgraded = new Map<ImportDeclaration, Map<ImportedBinding, string>>();
+  const lexical = new Map<number, LexicalDependency>();
   const crossDirectory = dirname(source.fileName) !== dirname(destination.fileName);
   const insideFunction = (reference: Node) => reference.pos >= node.pos && reference.end <= node.end;
 
@@ -71,7 +68,7 @@ export function collectMovedDependencies(
     if (isMetaProperty(child) && child.keywordToken === SyntaxKind.ImportKeyword) {
       throw new Error("A coordinated move cannot relocate import.meta to another module.");
     }
-    if (crossDirectory && isModuleRelativeImport(child)) {
+    if (crossDirectory && isModuleRelativeImport(checker, child)) {
       throw new Error("A coordinated move across directories cannot relocate imports inside the function.");
     }
 
@@ -88,30 +85,43 @@ export function collectMovedDependencies(
     if (!binding?.declarations.length) return;
     const declaration = binding.declarations[0].resolve();
     if (!declaration) return;
-    if (declaration.getSourceFile() === source && declaration.pos >= node.pos && declaration.end <= node.end) return;
+    if (declaration.getSourceFile() === source && insideFunction(declaration)) return;
 
     references.set(child.getStart(source) - start, declarationKeys(checker, binding));
     if (declaration.getSourceFile() !== source) return;
     if (checker.resolveName(child.text, symbolMeaning, child)?.id !== binding.id) return;
-    if (lexical.has(binding.id)) return;
-    lexical.add(binding.id);
+    if (!lexical.has(binding.id)) lexical.set(binding.id, { name: child.text, binding, declaration });
+  });
+  return { references, dependencies: lexical.values(), insideFunction };
+}
 
+function reconcileImports(
+  checker: Checker, source: SourceFile, destination: SourceFile, toOrigin: string,
+  dependencies: Iterable<LexicalDependency>, insideFunction: (reference: Node) => boolean,
+) {
+  const module = checker.getSymbolAtLocation(source);
+  const localImports = new Set<string>();
+  const unusedAfterMove = new Map<ImportDeclaration, Set<ImportedBinding>>();
+  const upgraded = new Map<ImportDeclaration, Map<ImportedBinding, string>>();
+  for (const { name, binding, declaration } of dependencies) {
     const dependency = copyDependencyImport(declaration, source, destination);
     const target = resolveAlias(checker, binding);
     const exported = !dependency && module && checker.getExportsOfModule(module)
       .find(candidate => resolveAlias(checker, candidate)?.id === target?.id);
     if (!dependency && !exported) {
-      throw new Error(`The moved function depends on "${child.text}", which is private to the original module.`);
+      throw new Error(`The moved function depends on "${name}", which is private to the original module.`);
     }
 
     const typeOnly = dependency?.typeOnly ?? !(binding.flags & SymbolFlags.Value);
-    const exportName = exported && (exported.name === child.text ? child.text : `${JSON.stringify(exported.name)} as ${child.text}`);
+    const exportName = exported && (exported.name === name ? name : `${JSON.stringify(exported.name)} as ${name}`);
     const importText = dependency?.text ?? `import ${typeOnly ? "type " : ""}{ ${exportName} } from ${toOrigin};`;
-    const sourceReferences = () => checker.getReferencesToSymbolInFile(source.fileName, binding).map(handle => handle.resolve());
-    const collision = findDestinationBinding(checker, destination, child.text);
+    let references: (Node | undefined)[] | undefined;
+    const sourceReferences = () => references ??= checker.getReferencesToSymbolInFile(source.fileName, binding)
+      .map(handle => handle.resolve());
+    const collision = findDestinationBinding(checker, destination, name);
     if (collision) {
       if (declarationKeys(checker, collision) !== declarationKeys(checker, binding)) {
-        throw new Error(`The destination already binds "${child.text}" to a different declaration.`);
+        throw new Error(`The destination already binds "${name}" to a different declaration.`);
       }
       const declaration = collision.declarations[0]?.resolve();
       const upgrade = declaration && readImportBinding(declaration);
@@ -137,8 +147,15 @@ export function collectMovedDependencies(
         unusedAfterMove.set(statement, bindings);
       }
     }
-  });
-  const edits = [
+  }
+  return { imports: [...localImports], unusedAfterMove, upgraded };
+}
+
+function importEdits(
+  checker: Checker, source: SourceFile, destination: SourceFile, verbatimModuleSyntax: boolean | undefined,
+  { unusedAfterMove, upgraded }: ReturnType<typeof reconcileImports>, insideFunction: (reference: Node) => boolean,
+) {
+  return [
     ...[...unusedAfterMove].map(([statement, moved]) =>
       removeMovedImportBindings(source, statement, moved, checker, verbatimModuleSyntax, reference => !insideFunction(reference))),
     ...[...upgraded].map(([statement, bindings]) => {
@@ -146,7 +163,16 @@ export function collectMovedDependencies(
       return { ...edit, replacement: [edit.replacement, ...bindings.values()].filter(Boolean).join("\n") };
     }),
   ];
-  return { imports: [...localImports], references, edits };
+}
+
+export function collectMovedDependencies(
+  checker: Checker, source: SourceFile, destination: SourceFile, node: FunctionDeclaration, toOrigin: string,
+  verbatimModuleSyntax: boolean | undefined,
+) {
+  const { references, dependencies, insideFunction } = discoverDependencies(checker, source, destination, node);
+  const plan = reconcileImports(checker, source, destination, toOrigin, dependencies, insideFunction);
+  const edits = importEdits(checker, source, destination, verbatimModuleSyntax, plan, insideFunction);
+  return { imports: plan.imports, references, edits };
 }
 
 export function verifyMovedReferences(

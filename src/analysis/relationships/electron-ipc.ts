@@ -6,15 +6,15 @@ import {
 } from "typescript/ast/is";
 import type { Checker, Program, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { escapeIdComponent, fileNode, type FileNode } from "../../graph/source-identity.ts";
+import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { outerExpression, sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
+import { channelId, handlerIdentities, type ChannelDirection } from "./electron-identity.ts";
 import { ipcOwnership, ipcSiteOwners } from "./electron-ipc-ownership.ts";
 import { collectElectronBridge, type BridgeNode } from "./electron-context-bridge.ts";
 import { isTestSource } from "./typescript-tests.ts";
 
-type ChannelDirection = "invoke" | "send" | "event";
 type Endpoint = { direction: ChannelDirection; role: "invoke" | "handle" | "send" | "listen"; consumes: boolean };
 type ChannelNode = { id: string; kind: "ipc-channel"; name: string; direction: ChannelDirection; scope?: "test" };
 type HandlerNode = { id: string; kind: "ipc-handler"; name: string; file: string; line: number; column: number };
@@ -138,8 +138,13 @@ function callbackDeclaration(expression: Expression, checker: Checker) {
 export function collectElectronIpc(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
   const relationships: DependencyRelationship[] = [];
   const nodes = new Map<string, FileNode | ChannelNode | HandlerNode | BridgeNode>();
-  const handlerOwnership = ipcOwnership();
-  const bridgeOwnership = ipcOwnership();
+  const handlers = handlerIdentities();
+  function isEventChannel(id: string) {
+    const node = nodes.get(id);
+    return node?.kind === "ipc-channel" && node.direction === "event";
+  }
+  const handlerOwnership = ipcOwnership(isEventChannel);
+  const bridgeOwnership = ipcOwnership(isEventChannel);
   const ownership = {
     apply(edges: readonly DependencyRelationship[]) {
       // Copy bridge dependencies before attributing the original edges to handlers.
@@ -148,10 +153,9 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
   };
   const bindings = electronBindings(program, checker, index);
   if (!bindings.main.size && !bindings.renderer.size && !bindings.webContentsSend.size && !bindings.bridge.size) {
-    return { nodes: nodes.values(), relationships, ownership };
+    return { nodes: nodes.values(), relationships, ownership, relocateHandler: handlers.relocate };
   }
   const sources = new Map(Array.from(index.sourceFiles(), source => [source.source.path, source]));
-  const handlerCounts = new Map<string, number>();
   const wrappers = new Map<number, NonNullable<ReturnType<typeof registrationWrapper>>>();
   for (const { source } of index.sourceFiles()) {
     walkTypeScriptNodes([source], node => {
@@ -179,16 +183,13 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
 
       const { direction, role, consumes } = endpoint;
       const testEvent = test && direction === "event";
-      const id = `ipc-channel:${testEvent ? "test:" : ""}${direction}:${escapeIdComponent(channel.text)}`;
+      const id = channelId(direction, channel.text, testEvent);
       nodes.set(id, { id, kind: "ipc-channel", name: channel.text, direction, ...(testEvent && { scope: "test" }) });
       const owners = ipcSiteOwners(node, info);
       if (owners.some(owner => owner.id === ownerFile.id)) nodes.set(ownerFile.id, ownerFile);
       const evidence = { file, ...sourceLocation(source, channel), ipc: { channel: channel.text, role } };
       if (!consumes && role !== "send") {
-        const prefix = `ipc-handler:${escapeIdComponent(file)}#${direction}:${escapeIdComponent(channel.text)}`;
-        const count = (handlerCounts.get(prefix) ?? 0) + 1;
-        handlerCounts.set(prefix, count);
-        const handler = count === 1 ? prefix : `${prefix}#${count}`;
+        const handler = handlers.register(file, direction, channel.text);
         nodes.set(handler, { id: handler, kind: "ipc-handler", name: channel.text, file, ...sourceLocation(source, channel) });
         relationships.push({ kind: "IPC", from: id, to: handler, evidence });
         for (const owner of owners) relationships.push({ kind: "IPC", from: owner.id, to: handler, evidence });
@@ -223,5 +224,5 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
   const bridge = collectElectronBridge(program, checker, index, bindings.bridge, bridgeOwnership);
   for (const node of bridge.nodes) nodes.set(node.id, node);
   relationships.push(...bridge.relationships);
-  return { nodes: nodes.values(), relationships, ownership };
+  return { nodes: nodes.values(), relationships, ownership, relocateHandler: handlers.relocate };
 }
