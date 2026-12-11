@@ -14,6 +14,7 @@
 		"build": "tsc -p tsconfig.json",
 		"audit:phase-i": "node test/acceptance/phase-i/audit.ts",
 		"audit:phase-ii": "node test/acceptance/phase-ii/audit.ts",
+		"audit:phase-iii": "npm run typecheck:test && npm run build && node test/acceptance/phase-iii/audit.ts",
 		"audit:phase-ii-transformations": "npm run build && node --test --test-isolation=none test/acceptance/phase-ii/transformation-diagnostics.ts test/acceptance/phase-ii/transformation-rejections.ts test/acceptance/phase-ii/mdx-diagnostics.ts",
 		"signoff:phase-ii": "node test/acceptance/phase-ii/audit.ts --sign-off",
 		"spec:phase-ii": "npm run audit:phase-ii && vitest run --maxWorkers=2 test/experiments test/cli",
@@ -30,6 +31,7 @@
 	},
 	"devDependencies": {
 		"@types/node": "26.6.11",
+		"playwright-core": "1.58.0",
 		"vite": "8.4.2",
 		"vitest": "5.1.2"
 	}

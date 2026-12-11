@@ -97,3 +97,26 @@ Graph nodes use the existing IDs. A coordinated rename removes the old ID and ad
 
 For a focused run, use `npm run audit:phase-ii-transformations` for transformations and diagnostics or `npm run spec:phase-ii-graph`
 for graph comparison. After building, run `node --test --test-isolation=none test/acceptance/phase-ii/overlay.ts` for the experiment API.
+
+## Phase III acceptance
+
+Run `npm run audit:phase-iii` from the repository root. It typechecks the TypeScript tests, builds the CLI and runs the four acceptance suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. Unimplemented features have executable assertions and produce a failing exit. The browser cases use the installed visualiser dependencies and the root project's pinned `playwright-core`. On a fresh machine, run `npm exec -- playwright-core install chromium` from the root after installing the locked dependencies.
+
+| Phase III deliverable | Acceptance evidence |
+| --- | --- |
+| Local web dashboard | Open the actual homepage over loopback. A temporary repository has two changed files. Select each change and check that the graph, evidence and diff describe that selection. [Browser cases](phase-iii/dashboard.mjs) |
+| Interactive graph visualisation | Render a hand-authored report with four symbols and four directed edges, including two distinct relationships between one pair. Select different nodes, inspect the highlighted path, switch views and return to the changed declaration. [Browser cases](phase-iii/dashboard.mjs) |
+| Dependency path inspection | Check the ordered hops, relationship kinds and source locations. Two calls on different lines and a parallel reference must all appear. Changing selection must remove the previous evidence. A separate built-CLI fixture checks source columns and accepts either shortest route through a diamond. [Browser cases](phase-iii/dashboard.mjs), [CLI cases](phase-iii/impact.ts) |
+| Git diff integration | Compare HEAD with the working tree and index, a commit with its parent, two divergent branch tips, and a proposed patch with its baseline. Check symbol additions, edits and deletions, same-named exports, signature-only changes, a clean tree, line shifts, and paths lost or gained across snapshots. Compare HEAD, branch, index and working-tree state before and after each query. [Git cases](phase-iii/git-diff.ts) |
+| Direct and transitive impact reporting | Check exact IDs and minimum distances through three hops, a shortcut, shared callers, repeated calls, an unreachable symbol and an isolated target. Check displayed counts and distance labels in the browser. [CLI cases](phase-iii/impact.ts), [browser cases](phase-iii/dashboard.mjs) |
+| Circular dependency detection | Compare exact strongly connected components and their relationship kinds for overlapping loops, a self-call, mutually importing files, a component with both calls and references, outside callers, and a diamond with a same-depth edge. Remove a return edge and check the new result. In the live dashboard, inspect the members and relationship kind of a call cycle. [Cycle cases](phase-iii/cycles.ts), [browser cases](phase-iii/dashboard.mjs) |
+
+The browser suite starts Next on an ephemeral loopback port using a disposable copy of the visualiser. Its component cases mount a [known report](phase-iii/workspace-fixture.tsx) at a test route. The repository cases use the normal homepage and a real Git checkout. Only the Google Fonts response is substituted for offline rendering.
+
+### Interfaces for planned features
+
+The [roadmap](../../whitepaper.md#phase-iii--interactive-analysis) defines the behaviors. The fixtures use the following proposed interfaces so those behaviors can be tested before implementation. If the product exposes another interface, adapt the invocation and report mapping while keeping the fixture expectations.
+
+- The local dashboard receives the fixture's absolute tsconfig path through `METALMARK_PROJECT`. Its initial comparison is HEAD to the working tree.
+- The built CLI receives `diff --project tsconfig.json --base <revision> --head <revision|INDEX|WORKTREE>` or `--patch <path>` in place of `--head`. The assertions read `changes[]` with declaration `id`, `status` (added, modified or deleted), and per-declaration `dependents[]` with `id` and minimum `distance`. Branch comparisons in this suite use the two named endpoints. A replaced declaration can be represented as a deletion and an addition.
+- The built CLI receives `cycles --project tsconfig.json`. The assertions compare `cycles[]` with the member IDs and internal relationship kinds of each cyclic component. Component and member order are immaterial.

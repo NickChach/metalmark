@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { after, before, describe, test } from "node:test";
+import { chromium } from "playwright-core";
+import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { commitBaseline, project } from "./project.ts";
+import { prepareDashboard, serveDashboard } from "./browser-support.mjs";
+
+describe("local dashboard", () => {
+  let temp, server, browser;
+  before(async () => {
+    temp = createTempDirectory("phase-iii-browser");
+    const repository = join(temp.path, "freight");
+    mkdirSync(repository);
+    const fee = "export function freightFee() { return 12; }\n";
+    const route = [
+      'import { freightFee } from "./fee";', 'import { manifest } from "./view";',
+      "export function dispatch(loop = false): number { return loop ? manifest() : freightFee(); }",
+    ].join("\n");
+    project(repository, {
+      "fee.ts": fee,
+      "route.ts": route,
+      "view.ts": 'import { dispatch } from "./route";\nexport function manifest() { return dispatch(); }',
+      "zone.ts": "export function zone() { return 3; }",
+    });
+    commitBaseline(repository);
+    writeFileSync(join(repository, "fee.ts"), fee.replace("12", "17"));
+    writeFileSync(join(repository, "zone.ts"), "export function zone() { return 8; }");
+    server = await serveDashboard(prepareDashboard(temp.path), join(repository, "tsconfig.json"));
+    browser = await chromium.launch();
+  });
+  after(async () => {
+    try {
+      await browser?.close();
+    } finally {
+      try { await server?.close(); } finally { temp?.[Symbol.dispose](); }
+    }
+  });
+
+  async function open(t, route) {
+    const page = await browser.newPage();
+    t.after(() => page.close());
+    page.setDefaultTimeout(5000);
+    const response = await page.goto(server.url + route, { timeout: 90_000 });
+    assert.equal(response.status(), 200, (await page.locator("body").innerText()).slice(0, 1000));
+    return page;
+  }
+
+  function graph(page) { return page.getByRole("region", { name: /^Impact of / }); }
+  function inspector(page) { return page.getByRole("complementary", { name: "Dependency path" }); }
+  function symbol(page, name) { return graph(page).getByRole("button", { name }); }
+
+  test("dashboard / serves a local report with a selectable graph and a diff view", async t => {
+    const page = await open(t, "/");
+    await page.getByRole("heading", { name: "Metalmark", exact: true }).waitFor();
+    await graph(page).getByRole("button").first().waitFor();
+    await page.getByRole("button", { name: "Git diff", exact: true }).click();
+    assert.ok(await page.getByLabel(/^Git diff for /u).isVisible());
+  });
+
+  test("graph / renders the symbols, typed edges and distance groups", async t => {
+    const page = await open(t, "/acceptance");
+    const region = graph(page);
+    await symbol(page, "cost Changed").waitFor();
+    assert.deepEqual((await region.getByRole("button").allTextContents()).sort(), [
+      "chargeDirect", "computeDirect", "costChanged", "renderTransitive",
+    ]);
+    assert.ok(await region.getByText("2 direct dependents / 1 transitive dependent").isVisible());
+    // Each rendered arrow has the product's edge identity, including parallel relationships.
+    const expected = [
+      ["charge", "CALLS", "cost"], ["compute", "CALLS", "cost"],
+      ["compute", "REFERENCES", "cost"], ["render", "CALLS", "compute"],
+    ].map(edge => JSON.stringify(edge)).sort();
+    await region.locator("svg path[id]").first().waitFor({ state: "attached" });
+    const arrows = await region.locator("svg path[id]").evaluateAll(paths =>
+      paths.filter(path => path.getTotalLength() > 0).map(path => path.id).sort());
+    assert.deepEqual(arrows, expected);
+  });
+
+  test("paths / selecting a graph node shows its ordered hops and every evidence location", async t => {
+    const page = await open(t, "/acceptance");
+    await symbol(page, "render Transitive").click();
+    const details = inspector(page);
+    await details.getByRole("heading", { name: "render" }).waitFor();
+    assert.ok(await details.getByText("Transitive dependent / 2 hops").isVisible());
+    for (const name of ["render Transitive", "compute Direct", "cost Changed"]) {
+      assert.equal(await symbol(page, name).getAttribute("data-in-path"), "true");
+    }
+    assert.equal(await symbol(page, "charge Direct").getAttribute("data-in-path"), "false");
+    const steps = await details.getByRole("listitem").allInnerTexts();
+    assert.deepEqual(steps.map(step => step.split(/\s*\n\s*/u)), [
+      ["render", "Calls compute at", "view.ts:12"],
+      ["compute", "Calls cost at", "compute.ts:5", "compute.ts:7", "References cost at", "compute.ts:9"],
+      ["cost", "Changed declaration", "cost.ts:3"],
+    ]);
+    await symbol(page, "charge Direct").click();
+    await details.getByRole("heading", { name: "charge" }).waitFor();
+    assert.ok(await details.getByText("Direct dependent / 1 hop").isVisible());
+    assert.equal(await details.getByRole("listitem").count(), 2);
+    assert.ok(await details.getByText("charge.ts:2").isVisible());
+    assert.equal(await details.getByText("compute.ts:5").count(), 0);
+  });
+
+  test("graph / switching to the diff and refocusing the changed symbol resets the path", async t => {
+    const page = await open(t, "/acceptance");
+    await symbol(page, "render Transitive").click();
+    await page.getByRole("button", { name: "Git diff", exact: true }).click();
+    const diff = page.getByLabel("Git diff for cost");
+    await diff.waitFor();
+    assert.match(await diff.innerText(), /3\s*-\s*return 10;[\s\S]*3\s*\+\s*return 15;/u);
+    assert.equal(await graph(page).count(), 0);
+    await page.getByRole("button", { name: "Focus changed symbol cost in cost.ts" }).click();
+    await inspector(page).getByText("Changed symbol", { exact: true }).waitFor();
+    assert.equal(await symbol(page, "cost Changed").getAttribute("aria-pressed"), "true");
+    assert.equal(await inspector(page).getByRole("listitem").count(), 1);
+    assert.equal(await diff.isVisible(), false);
+  });
+
+  test("cycles / exposes a call cycle in the selected impact view", async t => {
+    const page = await open(t, "/");
+    await page.getByRole("button", { name: /freightFee.*fee\.ts/u }).click();
+    const cycles = page.getByRole("region", { name: /cycles|circular dependencies/iu });
+    await cycles.waitFor();
+    const text = await cycles.innerText();
+    assert.match(text, /\bdispatch\b/u);
+    assert.match(text, /\bmanifest\b/u);
+    assert.match(text, /\bcalls?\b/iu);
+    assert.doesNotMatch(text, /\bfreightFee\b/u);
+  });
+
+  test("dashboard / opens the configured local repository and reports both changed files", async t => {
+    const page = await open(t, "/");
+    await page.getByText("freight", { exact: true }).waitFor();
+    const files = page.getByRole("complementary", { name: /Changed files/u });
+    assert.equal(await files.getByRole("button").count(), 2);
+    await files.getByRole("button", { name: /freightFee.*fee\.ts/u }).click();
+    await symbol(page, "manifest Transitive").click();
+    const details = inspector(page);
+    assert.ok(await details.getByText("route.ts:3", { exact: true }).isVisible());
+    assert.ok(await details.getByText("view.ts:2", { exact: true }).isVisible());
+    await page.getByRole("button", { name: "Git diff", exact: true }).click();
+    const diff = page.getByLabel("Git diff for freightFee");
+    assert.match(await diff.innerText(), /-\s*export function freightFee\(\) \{ return 12; \}/u);
+    assert.match(await diff.innerText(), /\+\s*export function freightFee\(\) \{ return 17; \}/u);
+    await files.getByRole("button", { name: /zone.*zone\.ts/u }).click();
+    await graph(page).getByRole("heading", { name: "Impact of zone" }).waitFor();
+    assert.equal(await symbol(page, "manifest Transitive").count(), 0);
+    assert.ok(await graph(page).getByText("0 direct dependents / 0 transitive dependents").isVisible());
+  });
+});
