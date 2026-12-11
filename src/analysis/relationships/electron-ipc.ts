@@ -7,10 +7,10 @@ import {
 import type { Checker, Program, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { escapeIdComponent, fileNode, type FileNode } from "../../graph/source-identity.ts";
-import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
+import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { outerExpression, sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
-import { ipcOwnership } from "./electron-ipc-ownership.ts";
+import { ipcOwnership, ipcSiteOwners } from "./electron-ipc-ownership.ts";
 import { collectElectronBridge, type BridgeNode } from "./electron-context-bridge.ts";
 import { isTestSource } from "./typescript-tests.ts";
 
@@ -118,14 +118,6 @@ function registrationWrapper(node: Node, bindings: ReturnType<typeof electronBin
   return { id: wrapper.id, parameter, endpoint, declaration: node, body, callback };
 }
 
-function lexicalOwners(node: Node, { file, declarations }: SourceDeclarations) {
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    const owners = declarations.get(parent);
-    if (owners) return owners;
-  }
-  return [fileNode(file)];
-}
-
 function callbackDeclaration(expression: Expression, checker: Checker) {
   const callback = unwrapExpression(expression);
   if (isArrowFunction(callback) || isFunctionExpression(callback)) return callback;
@@ -186,7 +178,7 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
       const testEvent = test && direction === "event";
       const id = `ipc-channel:${testEvent ? "test:" : ""}${direction}:${escapeIdComponent(channel.text)}`;
       nodes.set(id, { id, kind: "ipc-channel", name: channel.text, direction, ...(testEvent && { scope: "test" }) });
-      const owners = lexicalOwners(node, info);
+      const owners = ipcSiteOwners(node, info);
       if (owners.some(owner => owner.id === ownerFile.id)) nodes.set(ownerFile.id, ownerFile);
       const evidence = { file, ...sourceLocation(source, channel), ipc: { channel: channel.text, role } };
       if (!consumes && role !== "send") {
@@ -210,13 +202,13 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
             for (const owner of declaration) relationships.push({ kind: "IPC", from: handler, to: owner.id, evidence });
           } else {
             handlerOwnership.add(callbackSource.file, callbackSource.source, callback, handler,
-              lexicalOwners(callback, callbackSource), callback !== unwrapExpression(listener));
+              ipcSiteOwners(callback, callbackSource), callback !== unwrapExpression(listener));
           }
         }
         if (wrapper) {
           const wrapperSource = sources.get(wrapper.declaration.getSourceFile().path);
           if (wrapperSource) handlerOwnership.add(wrapperSource.file, wrapperSource.source, wrapper.body, handler,
-            lexicalOwners(wrapper.body, wrapperSource), true);
+            ipcSiteOwners(wrapper.body, wrapperSource), true);
         }
         return;
       }

@@ -1,4 +1,4 @@
-import type { Expression, Node } from "typescript/ast";
+import type { Expression } from "typescript/ast";
 import {
   isAccessExpression, isCallExpression, isIdentifier, isInterfaceDeclaration, isObjectLiteralExpression, isStringLiteralLikeNode,
   isVariableDeclaration,
@@ -6,10 +6,10 @@ import {
 import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { escapeIdComponent, fileNode, type FileNode } from "../../graph/source-identity.ts";
-import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
+import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
-import type { ipcOwnership } from "./electron-ipc-ownership.ts";
+import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
 
 export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
 
@@ -18,14 +18,6 @@ function expressionBinding(expression: Expression, checker: Checker) {
   if (isIdentifier(value)) return resolveAlias(checker, checker.getSymbolAtLocation(value));
   const member = staticMemberAccess(value);
   return member && resolveStaticMemberBinding(checker, member);
-}
-
-function enclosingOwners(node: Node, info: SourceDeclarations) {
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    const owners = info.declarations.get(parent);
-    if (owners) return owners;
-  }
-  return [fileNode(info.file)];
 }
 
 function isGlobalReceiver(expression: Expression, program: Program, checker: Checker) {
@@ -72,7 +64,7 @@ export function collectElectronBridge(
       const id = bridge(name.text);
       exposed.add(name.text);
       if (isObjectLiteralExpression(value)) {
-        ownership.add(file, source, value, id, enclosingOwners(value, info), true);
+        ownership.add(file, source, value, id, ipcSiteOwners(value, info), true);
         return;
       }
       const evidence = { file, ...sourceLocation(source, name), bridge: { name: name.text, role: "expose" as const } };
@@ -110,7 +102,7 @@ export function collectElectronBridge(
       const evidence = {
         file, ...sourceLocation(source, member.name), bridge: { name: member.key, role: "access" as const },
       };
-      for (const owner of enclosingOwners(node, info)) {
+      for (const owner of ipcSiteOwners(node, info)) {
         if (owner.kind === "file") nodes.set(owner.id, owner);
         relationships.push({ kind: "IPC", from: owner.id, to: id, evidence });
       }

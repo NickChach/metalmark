@@ -1,5 +1,17 @@
 import type { Node, SourceFile } from "typescript/ast";
+import { isVariableDeclaration } from "typescript/ast/is";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import { fileNode } from "../../graph/source-identity.ts";
+import type { SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
+import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
+
+export function ipcSiteOwners(node: Node, { file, declarations }: SourceDeclarations) {
+  for (let parent = node.parent; parent; parent = parent.parent) {
+    const owners = declarations.get(parent);
+    if (owners) return owners.length > 1 && isVariableDeclaration(parent) ? bindingSiteOwners(node, parent, owners) : owners;
+  }
+  return [fileNode(file)];
+}
 
 type Scope = { start: number; end: number; ids: Set<string>; owners: ReadonlySet<string>; preserveOwner: boolean };
 

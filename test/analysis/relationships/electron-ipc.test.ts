@@ -19,6 +19,28 @@ const electron = {
 };
 const compilerOptions = { strict: true, target: "ES2022", module: "Node16", types: [] };
 
+test("attributes IPC and bridge accesses in defaults to the binding they initialize", () => {
+  using fixture = createTempDirectory("ipc-binding-owners");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions, files: ["app.ts"] }, {
+    ...electron,
+    "app.ts": [
+      'import { contextBridge, ipcRenderer } from "electron";',
+      'contextBridge.exposeInMainWorld("api", {});',
+      "declare global { interface Window { api: number } }",
+      "declare const value: { a?: unknown; b?: unknown };",
+      'export const { a = ipcRenderer.invoke("search"), b } = value;',
+      "export const { a: c = window.api, b: d } = value;",
+    ].join("\n"),
+  });
+
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(edge => edge.kind === "IPC").map(({ from, to }) => [from, to])).toEqual([
+    ["variable:app.ts#a", "ipc-channel:invoke:search"],
+    ["variable:app.ts#c", "ipc-bridge:api"],
+  ]);
+});
+
 test("traces Electron requests and events and exposes channel mismatches", () => {
   using fixture = createTempDirectory("electron-ipc");
   const preload = [

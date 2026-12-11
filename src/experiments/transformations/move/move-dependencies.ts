@@ -42,6 +42,7 @@ export function findDestinationBinding(checker: Checker, destination: SourceFile
 
 export function collectMovedDependencies(
   checker: Checker, source: SourceFile, destination: SourceFile, node: FunctionDeclaration, toOrigin: string,
+  verbatimModuleSyntax: boolean | undefined,
 ) {
   const start = node.getStart(source);
   const localImports = new Set<string>();
@@ -51,6 +52,7 @@ export function collectMovedDependencies(
   const unusedAfterMove = new Map<ImportDeclaration, Set<ImportedBinding>>();
   const upgraded = new Map<ImportDeclaration, Map<ImportedBinding, string>>();
   const crossDirectory = dirname(source.fileName) !== dirname(destination.fileName);
+  const insideFunction = (reference: Node) => reference.pos >= node.pos && reference.end <= node.end;
 
   walkTypeScriptNodes([node], child => {
     if (isMetaProperty(child) && child.keywordToken === SyntaxKind.ImportKeyword) {
@@ -95,7 +97,6 @@ export function collectMovedDependencies(
     const exportName = exported && (exported.name === child.text ? child.text : `${JSON.stringify(exported.name)} as ${child.text}`);
     const importText = dependency?.text ?? `import ${typeOnly ? "type " : ""}{ ${exportName} } from ${toOrigin};`;
     const sourceReferences = () => checker.getReferencesToSymbolInFile(source.fileName, binding).map(handle => handle.resolve());
-    const insideFunction = (reference: Node) => reference.pos >= node.pos && reference.end <= node.end;
     const collision = findDestinationBinding(checker, destination, child.text);
     if (collision) {
       if (declarationKeys(checker, collision) !== declarationKeys(checker, binding)) {
@@ -127,9 +128,10 @@ export function collectMovedDependencies(
     }
   });
   const edits = [
-    ...[...unusedAfterMove].map(([statement, moved]) => removeMovedImportBindings(source, statement, moved)),
+    ...[...unusedAfterMove].map(([statement, moved]) =>
+      removeMovedImportBindings(source, statement, moved, checker, verbatimModuleSyntax, reference => !insideFunction(reference))),
     ...[...upgraded].map(([statement, bindings]) => {
-      const edit = removeMovedImportBindings(destination, statement, new Set(bindings.keys()));
+      const edit = removeMovedImportBindings(destination, statement, new Set(bindings.keys()), checker, verbatimModuleSyntax);
       return { ...edit, replacement: [edit.replacement, ...bindings.values()].filter(Boolean).join("\n") };
     }),
   ];

@@ -72,3 +72,32 @@ test("experiment rejects overloaded functions declared across files", () => {
   expect(result.stderr).toContain("requires a function with a single declaration.");
   expect(result.stdout).toBe("");
 });
+
+test.each([
+  { verbatimModuleSyntax: false, expression: "input.value", preservesImport: false },
+  { verbatimModuleSyntax: false, expression: "new Model().value", preservesImport: true },
+  { verbatimModuleSyntax: true, expression: "input.value", preservesImport: true },
+])("coordinated move preserves module evaluation only when the original import is emitted ($verbatimModuleSyntax, $expression)",
+  ({ verbatimModuleSyntax, expression, preservesImport }) => {
+    using fixture = createTempDirectory("cli-move-import-evaluation");
+    writeTypeScriptProject(fixture.path, {
+      compilerOptions: { module: "ESNext", moduleResolution: "Bundler", verbatimModuleSyntax, types: [] },
+      files: ["origin.ts", "destination.ts"],
+    }, {
+      "origin.ts": `import { Model } from "./model";\nexport function read(input: Model) { return ${expression}; }`,
+      "destination.ts": "export {};",
+      "model.ts": 'console.log("initialized"); export class Model { value = 1; }',
+    });
+
+    const report = runProjectCommand<{
+      introducedDiagnostics: unknown[];
+      graphDelta: { removedEdges: { from: string; to: string; kind: string }[] };
+    }>(fixture.path, "experiment", [
+      "--symbol", "function:origin.ts#read", "--move-to", "destination.ts", "--mode", "coordinated",
+    ]);
+    expect(report.introducedDiagnostics).toEqual([]);
+    const previousImport = { from: "file:origin.ts", to: "file:model.ts", kind: "IMPORTS" };
+    expect(report.graphDelta.removedEdges.some(edge =>
+      edge.from === previousImport.from && edge.to === previousImport.to && edge.kind === previousImport.kind
+    )).toBe(!preservesImport);
+  });

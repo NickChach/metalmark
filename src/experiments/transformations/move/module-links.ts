@@ -1,11 +1,11 @@
-import { SyntaxKind, type Expression, type ImportSpecifier, type Node, type SourceFile } from "typescript/ast";
+import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
-  isExportDeclaration, isImportDeclaration, isImportSpecifier, isNamedExports, isNamedImports, isStringLiteral,
+  isExportDeclaration, isImportDeclaration, isNamedExports, isNamedImports, isStringLiteral,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
 import { resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
 import { moduleSpecifierForMove } from "./module-specifiers.ts";
-import { isTypeOnlyReference } from "./type-only-reference.ts";
+import { evaluatesModule } from "./module-evaluation.ts";
 
 function* namedModuleLinks(source: SourceFile, name: string) {
   for (const statement of source.statements) {
@@ -22,14 +22,6 @@ function* namedModuleLinks(source: SourceFile, name: string) {
 
 function moduleDeclarations(checker: Checker, module: Expression) {
   return resolveAlias(checker, checker.getSymbolAtLocation(module))?.declarations ?? [];
-}
-
-function importsValue(checker: Checker, source: SourceFile, element: ImportSpecifier) {
-  const binding = checker.getSymbolAtLocation(element.name);
-  return binding && checker.getReferencesToSymbolInFile(source.fileName, binding).some(handle => {
-    const reference = handle.resolve();
-    return reference && reference.parent !== element && !isTypeOnlyReference(reference);
-  });
 }
 
 export function rewiredNamedLinks(
@@ -49,9 +41,7 @@ export function rewiredNamedLinks(
     const specifier = moduleSpecifierForMove(program, source, destination, module.text);
     const start = statement.getStart(source);
     // Keep the origin in evaluation order even if the remaining imports are erased.
-    const preserveOrigin = !(isExportDeclaration(statement) ? statement.isTypeOnly : clause?.phaseModifier === SyntaxKind.TypeKeyword)
-      && (program.getCompilerOptions().verbatimModuleSyntax || moved.some(element =>
-        !element.isTypeOnly && (!isImportSpecifier(element) || importsValue(checker, source, element))));
+    const preserveOrigin = evaluatesModule(checker, source, statement, moved, program.getCompilerOptions().verbatimModuleSyntax);
     const sideEffect = preserveOrigin ? `import ${module.getText(source)};\n` : "";
     if (!remaining.length && !clause?.name) {
       const rewrite = source.text.slice(start, module.getStart(source)) + specifier + source.text.slice(module.end, statement.end);

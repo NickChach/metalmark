@@ -69,8 +69,19 @@ function indexSourceDeclarations(source: SourceFile, path: string, directory: st
   };
 }
 
-/** The AST nodes in this index belong to the project's live compiler snapshot. */
-export function indexTypeScriptDeclarations(
+const indexes = new WeakMap<TypeScriptProjectContext, TypeScriptDeclarationIndex>();
+
+/** Reuse the index for callers in the same live compiler view. */
+export function indexTypeScriptDeclarations(context: TypeScriptProjectContext): TypeScriptDeclarationIndex {
+  let index = indexes.get(context);
+  if (!index) {
+    index = createDeclarationIndex(context);
+    indexes.set(context, index);
+  }
+  return index;
+}
+
+function createDeclarationIndex(
   { configPath, project, sourceFiles }: TypeScriptProjectContext,
 ): TypeScriptDeclarationIndex {
   const directory = dirname(configPath);

@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import type { TransformationMode } from "../experiments/transformations/engine/run-transformation.ts";
 import { deleteTypeScriptFunction, replaceTypeScriptParameters } from "../experiments/transformations/local/function-edits.ts";
 import { editTypeScriptInterfaceProperty } from "../experiments/transformations/local/interface-property.ts";
 import { removeTypeScriptImport } from "../experiments/transformations/local/remove-import.ts";
@@ -7,59 +8,95 @@ import { moveTypeScriptFunction } from "../experiments/transformations/move/move
 import { renameTypeScriptFunction } from "../experiments/transformations/rename/rename-function.ts";
 import { requireProject, type ProjectCommand } from "./project-command.ts";
 
+const transformationFlags = {
+  "return-type": { type: "string", usage: " <type>" },
+  "delete-function": { type: "boolean", usage: "" },
+  parameters: { type: "string", usage: " <list>" },
+  "interface-property": { type: "string", usage: " <name> --property-type <type>" },
+  "remove-import": { type: "string", usage: " <file>:<line>:<column>" },
+  rename: { type: "string", usage: " <name> [--mode <isolated|coordinated>]" },
+  "move-to": { type: "string", usage: " <file> [--mode <isolated|coordinated>]" },
+} as const;
+
+const transformationNames = Object.keys(transformationFlags) as (keyof typeof transformationFlags)[];
+
+type ExperimentOperation =
+  | { kind: "remove-import"; location: string }
+  | ({ symbol: string } & (
+    | { kind: "return-type" | "parameters"; text: string }
+    | { kind: "delete-function" }
+    | { kind: "interface-property"; property: string; propertyType: string }
+    | { kind: "rename" | "move-to"; target: string; mode: TransformationMode }
+  ));
+
+function parseExperiment(command: string, args: string[]): { configFile: string; operation: ExperimentOperation } {
+  const { values } = parseArgs({
+    args,
+    options: {
+      project: { type: "string" },
+      symbol: { type: "string" },
+      "property-type": { type: "string" },
+      mode: { type: "string" },
+      ...transformationFlags,
+    },
+  });
+  const configFile = requireProject(command, values.project);
+  const selected = transformationNames.filter(name => values[name] !== undefined);
+  if (selected.length !== 1) {
+    throw new Error("Select exactly one experiment transformation. See metalmark --help.");
+  }
+
+  const [kind] = selected;
+  const { symbol, mode } = values;
+  const propertyType = values["property-type"];
+  if (propertyType !== undefined && kind !== "interface-property") {
+    throw new Error("--property-type requires --interface-property <name>.");
+  }
+  if (mode !== undefined && ((kind !== "rename" && kind !== "move-to") || (mode !== "isolated" && mode !== "coordinated"))) {
+    throw new Error("--mode accepts isolated or coordinated with --rename or --move-to.");
+  }
+  if (kind === "remove-import") {
+    if (symbol !== undefined) throw new Error("--remove-import selects its target by location.");
+    return { configFile, operation: { kind, location: values[kind]! } };
+  }
+  if (!symbol) throw new Error("The experiment command requires --symbol <id> for this transformation.");
+
+  // The selected flag has a defined value, including an empty parameter list.
+  switch (kind) {
+    case "delete-function":
+      return { configFile, operation: { kind, symbol } };
+    case "return-type":
+    case "parameters":
+      return { configFile, operation: { kind, symbol, text: values[kind]! } };
+    case "interface-property":
+      if (propertyType === undefined) throw new Error("--interface-property requires --property-type <type>.");
+      return { configFile, operation: { kind, symbol, property: values[kind]!, propertyType } };
+    case "rename":
+    case "move-to":
+      return { configFile, operation: { kind, symbol, target: values[kind]!, mode: mode ?? "isolated" } };
+  }
+}
+
 export const experimentCommand: ProjectCommand = {
   description: "Compare compiler diagnostics and dependency graphs after a hypothetical source transformation.",
-  extraUsage: " [--symbol <id>] (--return-type <type> | --delete-function | --parameters <list> |"
-    + " --interface-property <name> --property-type <type> | --remove-import <file>:<line>:<column>"
-    + " | --rename <name> [--mode <isolated|coordinated>] | --move-to <file> [--mode <isolated|coordinated>])",
+  extraUsage: " [--symbol <id>] (" + transformationNames.map(name => "--" + name + transformationFlags[name].usage).join(" | ") + ")",
   run(command, args) {
-    const { values } = parseArgs({
-      args,
-      options: {
-        project: { type: "string" },
-        symbol: { type: "string" },
-        "return-type": { type: "string" },
-        "delete-function": { type: "boolean" },
-        parameters: { type: "string" },
-        "interface-property": { type: "string" },
-        "property-type": { type: "string" },
-        "remove-import": { type: "string" },
-        rename: { type: "string" },
-        mode: { type: "string" },
-        "move-to": { type: "string" },
-      },
-    });
-    const configFile = requireProject(command, values.project);
-    const { symbol, parameters, rename, mode } = values;
-    const returnType = values["return-type"];
-    const deleteFunction = values["delete-function"];
-    const property = values["interface-property"];
-    const propertyType = values["property-type"];
-    const removeImport = values["remove-import"];
-    const moveTo = values["move-to"];
-    const operations = [returnType, deleteFunction, parameters, property, removeImport, rename, moveTo];
-    if (operations.filter(value => value !== undefined).length !== 1) {
-      throw new Error("Select exactly one experiment transformation. See metalmark --help.");
+    const { configFile, operation } = parseExperiment(command, args);
+    switch (operation.kind) {
+      case "remove-import":
+        return { report: removeTypeScriptImport(configFile, operation.location) };
+      case "delete-function":
+        return { report: deleteTypeScriptFunction(configFile, operation.symbol) };
+      case "return-type":
+        return { report: experimentWithTypeScriptReturnType(configFile, operation.symbol, operation.text) };
+      case "parameters":
+        return { report: replaceTypeScriptParameters(configFile, operation.symbol, operation.text) };
+      case "interface-property":
+        return { report: editTypeScriptInterfaceProperty(configFile, operation.symbol, operation.property, operation.propertyType) };
+      case "rename":
+        return { report: renameTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode) };
+      case "move-to":
+        return { report: moveTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode) };
     }
-    if (propertyType !== undefined && property === undefined) {
-      throw new Error("--property-type requires --interface-property <name>.");
-    }
-    if (mode !== undefined && ((rename === undefined && moveTo === undefined) || (mode !== "isolated" && mode !== "coordinated"))) {
-      throw new Error("--mode accepts isolated or coordinated with --rename or --move-to.");
-    }
-    if (removeImport !== undefined) {
-      if (symbol !== undefined) throw new Error("--remove-import selects its target by location.");
-      return { report: removeTypeScriptImport(configFile, removeImport) };
-    }
-    if (!symbol) throw new Error("The experiment command requires --symbol <id> for this transformation.");
-    if (moveTo !== undefined) return { report: moveTypeScriptFunction(configFile, symbol, moveTo, mode ?? "isolated") };
-    if (rename !== undefined) return { report: renameTypeScriptFunction(configFile, symbol, rename, mode ?? "isolated") };
-    if (deleteFunction) return { report: deleteTypeScriptFunction(configFile, symbol) };
-    if (parameters !== undefined) return { report: replaceTypeScriptParameters(configFile, symbol, parameters) };
-    if (property !== undefined) {
-      if (propertyType === undefined) throw new Error("--interface-property requires --property-type <type>.");
-      return { report: editTypeScriptInterfaceProperty(configFile, symbol, property, propertyType) };
-    }
-    return { report: experimentWithTypeScriptReturnType(configFile, symbol, returnType ?? "") };
   },
 };

@@ -4,8 +4,10 @@ import styles from "./dependency-path.module.css";
 export interface DependencyPathStep {
 	symbolId: string;
 	symbolName: string;
-	description: string;
-	locations: readonly { file: string; line: number; column?: number }[];
+	evidence: readonly {
+		description: string;
+		locations: readonly { file: string; line: number; column?: number }[];
+	}[];
 	changed?: boolean;
 }
 
@@ -28,12 +30,16 @@ export function DependencyPath({ symbolName, distance, steps }: DependencyPathPr
 				<p>{distance === 0 ? "Changed symbol" : dependent}</p>
 
 				<ol className={styles.path} role="list">
-					{steps.map(({ symbolId, symbolName, description, locations, changed }) => (
+					{steps.map(({ symbolId, symbolName, evidence, changed }) => (
 						<li key={symbolId} data-changed={changed}>
 							<strong>{symbolName}</strong>
-							<span>{description}</span>
-							{locations.map(({ file, line, column }) => (
-								<span key={`${file}:${line}:${column}`}>{file}:{line}</span>
+							{evidence.map(({ description, locations }) => (
+								<div className={styles.evidence} key={description}>
+									<span>{description}</span>
+									{locations.map(({ file, line, column }, index) => (
+										<span key={`${file}:${line}:${column}:${index}`}>{file}:{line}</span>
+									))}
+								</div>
 							))}
 						</li>
 					))}

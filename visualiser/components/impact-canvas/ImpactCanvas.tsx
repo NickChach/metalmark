@@ -4,19 +4,21 @@ import { ReactFlow } from "@xyflow/react";
 import { useEffect, useRef, useState } from "react";
 import { dependencyKey } from "../../../src/graph/dependency-graph";
 import type { DependencyEdge } from "../../../src/graph/dependency-graph";
+import type { ImpactPathEdge } from "../../../src/graph/dependency-reachability";
 import { DependencyArrow } from "../dependency-arrow/DependencyArrow";
 import type { DependencyWire } from "../dependency-arrow/DependencyArrow";
 import { SymbolButton } from "../symbol-button/SymbolButton";
 import type { SymbolNode } from "../symbol-button/SymbolButton";
 import { layoutImpactSymbols } from "../../report-model/impact-graph-layout";
 import type { ImpactRows } from "../../report-model/impact-graph-layout";
+import { edgesForHop } from "../../report-model/report";
 import styles from "./impact-canvas.module.css";
 
 interface ImpactCanvasProps {
 	rows: ImpactRows;
 	edges: readonly DependencyEdge[];
 	selectedId: string;
-	path: readonly DependencyEdge[];
+	path: readonly ImpactPathEdge[];
 	minHeight: number;
 	visible: boolean;
 	onSelect: (id: string) => void;
@@ -42,7 +44,7 @@ export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible
 	}, []);
 
 	const traceNodes = new Set([selectedId, ...path.map(({ to }) => to)]);
-	const traceEdges = new Set(path.map(dependencyKey));
+	const traceEdges = new Set(path.flatMap(edgesForHop).map(dependencyKey));
 	const graphEdges = edges.map((edge): DependencyWire => {
 		const id = dependencyKey(edge);
 		const inPath = traceEdges.has(id);

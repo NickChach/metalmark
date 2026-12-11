@@ -1,16 +1,31 @@
 "use client";
 
 import { useId, useState } from "react";
+import type { DependencyKind } from "../../../src/graph/dependency-graph";
 import { ChangedFiles } from "../changed-files/ChangedFiles";
 import { DependencyPath } from "../dependency-path/DependencyPath";
 import type { DependencyPathStep } from "../dependency-path/DependencyPath";
 import { GitDiff } from "../git-diff/GitDiff";
 import { ImpactGraph } from "../impact-graph/ImpactGraph";
 import { ReportViewSwitcher } from "../report-view-switcher/ReportViewSwitcher";
-import type { VisualiserReport } from "../../report-model/report";
+import { edgesForHop, type VisualiserReport } from "../../report-model/report";
 import styles from "./visualiser-workspace.module.css";
 
 type ReportView = "impact-graph" | "git-diff";
+
+const relationshipLabels: Record<DependencyKind, string> = {
+	CALLS: "Calls",
+	EXTENDS: "Extends",
+	IMPLEMENTS: "Implements",
+	IMPORTS: "Imports",
+	IPC: "Communicates with",
+	READS: "Reads",
+	REFERENCES: "References",
+	RENDERS: "Renders",
+	TESTS: "Tests",
+	TYPE_DEPENDS_ON: "Uses the type of",
+	WRITES: "Writes to",
+};
 
 interface VisualiserWorkspaceProps {
 	report: VisualiserReport;
@@ -34,17 +49,18 @@ export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorks
 	const affectedSymbols = dependents.map(({ id, distance }) => ({ id, name: symbolName(id), distance }));
 	const file = { path: change.path, status: change.status, symbolId: change.symbolId, symbolName: changedName };
 
-	const steps: DependencyPathStep[] = (selected?.path ?? []).map(({ from, to, kind, evidence }) => ({
-		symbolId: from,
-		symbolName: symbolName(from),
-		description: `${kind === "CALLS" ? "Calls" : "Depends on"} ${symbolName(to)} at`,
-		locations: evidence,
+	const steps: DependencyPathStep[] = (selected?.path ?? []).map(hop => ({
+		symbolId: hop.from,
+		symbolName: symbolName(hop.from),
+		evidence: edgesForHop(hop).map(({ to, kind, evidence }) => ({
+			description: `${relationshipLabels[kind]} ${symbolName(to)} at`,
+			locations: evidence,
+		})),
 	}));
 	steps.push({
 		symbolId: change.symbolId,
 		symbolName: changedName,
-		description: "Changed declaration",
-		locations: [{ file: change.path, line: change.line }],
+		evidence: [{ description: "Changed declaration", locations: [{ file: change.path, line: change.line }] }],
 		changed: true,
 	});
 

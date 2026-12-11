@@ -49,6 +49,14 @@
 	font-size: 12px;
 }
 
+.evidence {
+	display: grid;
+}
+
+.evidence + .evidence {
+	margin-block-start: 4px;
+}
+
 .path li::before {
 	position: absolute;
 	inset: 0 auto 0 3px;

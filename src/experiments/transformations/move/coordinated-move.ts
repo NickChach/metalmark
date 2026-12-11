@@ -23,7 +23,9 @@ export function planCoordinatedMove(
   }
   const toOrigin = moduleSpecifierForMove(program, destination, source);
   const toDestination = moduleSpecifierForMove(program, source, destination);
-  const dependencies = collectMovedDependencies(checker, source, destination, node, toOrigin);
+  const dependencies = collectMovedDependencies(
+    checker, source, destination, node, toOrigin, program.getCompilerOptions().verbatimModuleSyntax,
+  );
   const edits = [...dependencies.edits];
   const forwarding = `import { ${name} } from ${toDestination};\nexport { ${name} };`;
   const redirected = new Map<string, string[]>();

@@ -1,6 +1,8 @@
 import { dirname, resolve } from "node:path";
 import { SyntaxKind, type ImportClause, type ImportDeclaration, type ImportSpecifier, type NamespaceImport, type Node, type SourceFile } from "typescript/ast";
 import { isImportClause, isImportDeclaration, isImportSpecifier, isNamedImports, isNamespaceImport, isStringLiteral } from "typescript/ast/is";
+import type { Checker } from "typescript/sync";
+import { evaluatesModule } from "./module-evaluation.ts";
 import { relativeSpecifier } from "./module-specifiers.ts";
 
 function dependencyModule(statement: ImportDeclaration, origin: SourceFile, destination: SourceFile) {
@@ -46,22 +48,31 @@ export type ImportedBinding = ImportClause | ImportSpecifier | NamespaceImport;
 
 export function removeMovedImportBindings(
   source: SourceFile, statement: ImportDeclaration, moved: ReadonlySet<ImportedBinding>,
+  checker: Checker, verbatimModuleSyntax: boolean | undefined, keepsReference?: (reference: Node) => boolean,
 ) {
   const clause = statement.importClause;
   if (!clause) throw new Error("Expected an import with bindings.");
   const parts: string[] = [];
-  if (clause.name && !moved.has(clause)) parts.push(clause.name.getText(source));
+  const kept: ImportedBinding[] = [];
+  if (clause.name && !moved.has(clause)) {
+    parts.push(clause.name.getText(source));
+    kept.push(clause);
+  }
   const bindings = clause.namedBindings;
-  if (bindings && isNamespaceImport(bindings) && !moved.has(bindings)) parts.push(bindings.getText(source));
+  if (bindings && isNamespaceImport(bindings) && !moved.has(bindings)) {
+    parts.push(bindings.getText(source));
+    kept.push(bindings);
+  }
   if (bindings && isNamedImports(bindings)) {
     const remaining = bindings.elements.filter(element => !moved.has(element));
     if (remaining.length) parts.push(`{ ${remaining.map(element => element.getText(source)).join(", ")} }`);
+    kept.push(...remaining);
   }
-  const originalTypeOnly = clause.phaseModifier === SyntaxKind.TypeKeyword || (!clause.name && bindings
-    && isNamedImports(bindings) && bindings.elements.every(element => element.isTypeOnly));
   const module = statement.moduleSpecifier.getText(source);
   const prefix = clause.phaseModifier === SyntaxKind.TypeKeyword ? "import type " : "import ";
-  const replacement = parts.length ? `${prefix}${parts.join(", ")} from ${module};`
-    : originalTypeOnly ? "" : `import ${module};`;
+  const keptImport = parts.length ? `${prefix}${parts.join(", ")} from ${module};` : "";
+  const stillEvaluates = kept.length > 0 && evaluatesModule(checker, source, statement, kept, verbatimModuleSyntax, keepsReference);
+  const preserveEvaluation = !stillEvaluates && evaluatesModule(checker, source, statement, [...moved, ...kept], verbatimModuleSyntax);
+  const replacement = preserveEvaluation ? [`import ${module};`, keptImport].filter(Boolean).join("\n") : keptImport;
   return { source, start: statement.getStart(source), end: statement.end, replacement };
 }

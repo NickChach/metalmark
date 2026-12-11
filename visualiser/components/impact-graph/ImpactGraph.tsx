@@ -1,4 +1,5 @@
 import type { DependencyEdge } from "../../../src/graph/dependency-graph";
+import type { ImpactPathEdge } from "../../../src/graph/dependency-reachability";
 import { ImpactCanvas } from "../impact-canvas/ImpactCanvas";
 import { minimumCanvasHeight } from "../../report-model/impact-graph-layout";
 import type { ImpactSymbol } from "../../report-model/impact-graph-layout";
@@ -10,7 +11,7 @@ interface ImpactGraphProps {
 	dependents: readonly ImpactSymbol[];
 	edges: readonly DependencyEdge[];
 	selectedId: string;
-	path?: readonly DependencyEdge[];
+	path?: readonly ImpactPathEdge[];
 	hidden: boolean;
 	onSelect: (id: string) => void;
 }
