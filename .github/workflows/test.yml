@@ -1,0 +1,30 @@
+name: Metalmark tests
+
+on:
+    push:
+        branches: [main]
+
+permissions:
+    contents: read
+
+jobs:
+    test:
+        name: ${{matrix.phase}}
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - phase: Phase I + full Vitest suite
+                      script: audit:phase-i
+                    - phase: Phase II acceptance
+                      script: audit:phase-ii
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+            - run: npm ci
+            - run: npm run ${{matrix.script}}
