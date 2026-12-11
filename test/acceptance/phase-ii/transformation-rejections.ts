@@ -85,3 +85,16 @@ verifyRejection("a same-directory coordinated move uses the CommonJS filename gl
     "destination.ts": "export {};",
   },
   coordinatedMove, /CommonJS global "__filename"/u);
+verifyRejection("a same-directory coordinated move uses file-specific import metadata",
+  {
+    "user.ts": "export function getUser() { return import.meta.url; }",
+    "destination.ts": "export {};",
+  },
+  coordinatedMove, /cannot relocate import\.meta/u);
+verifyRejection("a coordinated move would split merged function and namespace declarations",
+  {
+    "user.ts": fn + "\nexport namespace getUser { export const tag = 'id'; }",
+    "destination.ts": "export {};",
+    "app.ts": "import { getUser } from './user';\nexport const tag = getUser.tag;",
+  },
+  coordinatedMove, /function without merged declarations/u);

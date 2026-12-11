@@ -1,6 +1,7 @@
 import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
 import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
 import { remapMdxGraph } from "../mdx/mdx-graph.ts";
@@ -43,10 +44,17 @@ export function buildTypeScriptGraph(
       if (noInputs) throw new Error(`error ${noInputs.code}: ${noInputs.message}`);
     }
     if (!includeDiagnostics) return graph;
-    const diagnostics = [
-      ...(context.reportMetadata.diagnostics ?? []).filter(({ code }) => code !== "TS18003" || !hasMdx),
-      ...(graph.diagnostics ?? []),
-    ];
+    const diagnostics = mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics);
     return { ...graph, ...(diagnostics.length > 0 && { diagnostics }) };
   }, undefined, undefined, true);
+}
+
+export function mergeGraphDiagnostics(
+  graph: ReturnType<typeof collectTypeScriptGraph>, projectDiagnostics: readonly ProjectDiagnostic[] = [],
+) {
+  const hasMdx = graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"));
+  return [
+    ...projectDiagnostics.filter(({ code }) => code !== "TS18003" || !hasMdx),
+    ...(graph.diagnostics ?? []),
+  ];
 }

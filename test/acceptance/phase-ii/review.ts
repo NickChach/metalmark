@@ -7,6 +7,42 @@ interface ReviewItem {
 
 export const defects: readonly ReviewItem[] = [
   {
+    id: "coordinated-move-origin-initialization",
+    status: "resolved",
+    detail: "Rewriting a runtime link could bypass initialization in the original module.",
+    evidence: [["graph-comparison.ts", "graph comparison for coordinated move keeps origin initialization for runtime imports and re-exports"]],
+  },
+  {
+    id: "coordinated-move-import-metadata",
+    status: "resolved",
+    detail: "A same-directory move could change the file identified by import.meta.",
+    evidence: [["transformation-rejections.ts", "a same-directory coordinated move uses file-specific import metadata"]],
+  },
+  {
+    id: "coordinated-rename-assignment-and-indexed-keys",
+    status: "resolved",
+    detail: "Coordinated rename missed namespace keys in destructuring assignments and indexed types.",
+    evidence: [["transformation-diagnostics.ts", "coordinated rename preserves assignment targets and updates indexed namespace types"]],
+  },
+  {
+    id: "coordinated-move-type-only-destination-binding",
+    status: "resolved",
+    detail: "Coordinated move could reuse a type-only alias for a dependency needed at runtime.",
+    evidence: [["transformation-diagnostics.ts", "coordinated move upgrades an existing type-only import for a runtime use"]],
+  },
+  {
+    id: "coordinated-move-merged-declarations",
+    status: "resolved",
+    detail: "Coordinated move could separate a function from a merged namespace.",
+    evidence: [["transformation-rejections.ts", "a coordinated move would split merged function and namespace declarations"]],
+  },
+  {
+    id: "experiment-mdx-only-snapshots",
+    status: "resolved",
+    detail: "Experiment sessions did not handle the compiler's no-input diagnostic when MDX remained.",
+    evidence: [["overlay.ts", "MDX-only baselines and overlays retain the document without a no-input error"]],
+  },
+  {
     id: "coordinated-rename-static-members",
     status: "resolved",
     detail: "Coordinated rename missed namespace destructuring and wrapped literal references.",

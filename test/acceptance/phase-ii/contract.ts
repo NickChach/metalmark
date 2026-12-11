@@ -15,8 +15,11 @@ const transformationCases = [
   "coordinated rename through aliases and a barrel",
   "coordinated rename with several edits before an existing diagnostic",
   "coordinated rename preserves a destructured local and updates wrapped namespace keys",
+  "coordinated rename preserves assignment targets and updates indexed namespace types",
   "isolated move between modules",
   "coordinated move across directories with an imported type and a barrel",
+  "coordinated move keeps origin initialization for runtime imports and re-exports",
+  "coordinated move upgrades an existing type-only import for a runtime use",
   "coordinated move to an explicit .mts destination",
   "coordinated move to an explicit .cts destination",
 ] as const;
@@ -28,6 +31,7 @@ export const contract = [
     cases: [
       "a virtual directory target resolves a dangling link and contributes roots only within that experiment",
       "removing the only file matched by the glob returns an empty virtual graph",
+      "MDX-only baselines and overlays retain the document without a no-input error",
       "replacing a directory preserves virtual MDX the same way as physical MDX",
       "a disk change to an inherited config invalidates the session even with restored mtime",
     ],
@@ -56,6 +60,8 @@ export const contract = [
       "a cross-directory coordinated move contains a module-relative dynamic import",
       "a cross-directory coordinated move uses the CommonJS directory global",
       "a same-directory coordinated move uses the CommonJS filename global",
+      "a same-directory coordinated move uses file-specific import metadata",
+      "a coordinated move would split merged function and namespace declarations",
     ],
   },
   {

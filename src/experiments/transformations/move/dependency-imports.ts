@@ -13,24 +13,33 @@ function dependencyModule(statement: ImportDeclaration, origin: SourceFile, dest
     : specifier.text);
 }
 
-export function copyDependencyImport(declaration: Node, origin: SourceFile, destination: SourceFile) {
+export function readImportBinding(declaration: Node) {
   const clause = isImportSpecifier(declaration) ? declaration.parent?.parent
     : isNamespaceImport(declaration) ? declaration.parent
     : declaration;
-  if (!clause || !isImportClause(clause) || !clause.parent || !isImportDeclaration(clause.parent)) return;
+  if (clause && isImportClause(clause) && clause.parent && isImportDeclaration(clause.parent)) {
+    const binding = isImportSpecifier(declaration) || isNamespaceImport(declaration) ? declaration : clause;
+    const typeOnly = clause.phaseModifier === SyntaxKind.TypeKeyword || (isImportSpecifier(binding) && binding.isTypeOnly);
+    return { clause, statement: clause.parent, binding, typeOnly };
+  }
+}
+
+export function copyDependencyImport(declaration: Node, origin: SourceFile, destination: SourceFile) {
+  const imported = readImportBinding(declaration);
+  if (!imported) return;
+  const { clause, statement, binding } = imported;
   if (clause.phaseModifier !== undefined && clause.phaseModifier !== SyntaxKind.TypeKeyword) {
     throw new Error("A coordinated move cannot copy a deferred import.");
   }
   const prefix = clause.phaseModifier === SyntaxKind.TypeKeyword ? "import type " : "import ";
-  const specifier = dependencyModule(clause.parent, origin, destination);
-  const statement = clause.parent;
-  if (isImportSpecifier(declaration)) {
-    return { statement, binding: declaration, text: `${prefix}{ ${declaration.getText(origin)} } from ${specifier};` };
+  const specifier = dependencyModule(statement, origin, destination);
+  if (isImportSpecifier(binding)) {
+    return { ...imported, text: `${prefix}{ ${binding.getText(origin)} } from ${specifier};` };
   }
-  if (isNamespaceImport(declaration)) {
-    return { statement, binding: declaration, text: `${prefix}${declaration.getText(origin)} from ${specifier};` };
+  if (isNamespaceImport(binding)) {
+    return { ...imported, text: `${prefix}${binding.getText(origin)} from ${specifier};` };
   }
-  if (clause.name) return { statement, binding: clause, text: `${prefix}${clause.name.getText(origin)} from ${specifier};` };
+  if (clause.name) return { ...imported, text: `${prefix}${clause.name.getText(origin)} from ${specifier};` };
 }
 
 export type ImportedBinding = ImportClause | ImportSpecifier | NamespaceImport;

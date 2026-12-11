@@ -6,7 +6,8 @@ import {
 import { SymbolFlags, type Checker, type Symbol } from "typescript/sync";
 import { walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
 import { resolveAlias } from "../../../analysis/syntax/typescript-bindings.ts";
-import { copyDependencyImport, removeMovedImportBindings, type ImportedBinding } from "./dependency-imports.ts";
+import { copyDependencyImport, readImportBinding, removeMovedImportBindings, type ImportedBinding } from "./dependency-imports.ts";
+import { isTypeOnlyReference } from "./type-only-reference.ts";
 
 const symbolMeaning = SymbolFlags.Value | SymbolFlags.Type | SymbolFlags.Namespace | SymbolFlags.Alias;
 
@@ -48,17 +49,22 @@ export function collectMovedDependencies(
   const module = checker.getSymbolAtLocation(source);
   const lexical = new Set<number>();
   const unusedAfterMove = new Map<ImportDeclaration, Set<ImportedBinding>>();
+  const upgraded = new Map<ImportDeclaration, Map<ImportedBinding, string>>();
+  const crossDirectory = dirname(source.fileName) !== dirname(destination.fileName);
 
   walkTypeScriptNodes([node], child => {
-    if (dirname(source.fileName) !== dirname(destination.fileName) && (
-      isImportTypeNode(child) || isMetaProperty(child)
+    if (isMetaProperty(child) && child.keywordToken === SyntaxKind.ImportKeyword) {
+      throw new Error("A coordinated move cannot relocate import.meta to another module.");
+    }
+    if (crossDirectory && (
+      isImportTypeNode(child)
       || (isCallExpression(child) && (child.expression.kind === SyntaxKind.ImportKeyword
         || (isIdentifier(child.expression) && child.expression.text === "require")))
-    )) throw new Error("A coordinated move across directories cannot relocate imports or module metadata inside the function.");
+    )) throw new Error("A coordinated move across directories cannot relocate imports inside the function.");
 
     if (!isIdentifier(child)) return;
     const binding = bindingAt(checker, child);
-    if ((child.text === "__filename" || (child.text === "__dirname" && dirname(source.fileName) !== dirname(destination.fileName)))
+    if ((child.text === "__filename" || (child.text === "__dirname" && crossDirectory))
       && checker.resolveName(child.text, symbolMeaning, child)?.id === binding?.id
       && binding?.declarations.some(handle => {
         const declaration = handle.resolve();
@@ -85,35 +91,49 @@ export function collectMovedDependencies(
       throw new Error(`The moved function depends on "${child.text}", which is private to the original module.`);
     }
 
+    const typeOnly = dependency?.typeOnly ?? !(binding.flags & SymbolFlags.Value);
+    const exportName = exported && (exported.name === child.text ? child.text : `${JSON.stringify(exported.name)} as ${child.text}`);
+    const importText = dependency?.text ?? `import ${typeOnly ? "type " : ""}{ ${exportName} } from ${toOrigin};`;
+    const sourceReferences = () => checker.getReferencesToSymbolInFile(source.fileName, binding).map(handle => handle.resolve());
+    const insideFunction = (reference: Node) => reference.pos >= node.pos && reference.end <= node.end;
     const collision = findDestinationBinding(checker, destination, child.text);
     if (collision) {
       if (declarationKeys(checker, collision) !== declarationKeys(checker, binding)) {
         throw new Error(`The destination already binds "${child.text}" to a different declaration.`);
       }
+      const declaration = collision.declarations[0]?.resolve();
+      const upgrade = declaration && readImportBinding(declaration);
+      if (upgrade?.typeOnly && !typeOnly && sourceReferences().some(reference =>
+        reference && insideFunction(reference) && !isTypeOnlyReference(reference)
+      )) {
+        // Use the origin's value import. A destination type alias can come through a type-only barrel.
+        const bindings = upgraded.get(upgrade.statement) ?? new Map<ImportedBinding, string>();
+        bindings.set(upgrade.binding, importText);
+        upgraded.set(upgrade.statement, bindings);
+      }
+    } else {
+      localImports.add(importText);
     }
 
     if (dependency) {
-      if (!collision) localImports.add(dependency.text);
       const { statement } = dependency;
-      const usedElsewhere = checker.getReferencesToSymbolInFile(source.fileName, binding).some(handle => {
-        const reference = handle.resolve();
-        return !reference || ![node, statement].some(owner => reference.pos >= owner.pos && reference.end <= owner.end);
-      });
+      const usedElsewhere = sourceReferences().some(reference => !reference || (!insideFunction(reference)
+        && (reference.pos < statement.pos || reference.end > statement.end)));
       if (!usedElsewhere) {
         const bindings = unusedAfterMove.get(statement) ?? new Set<ImportedBinding>();
         bindings.add(dependency.binding);
         unusedAfterMove.set(statement, bindings);
       }
-      return;
-    }
-    if (exported && !collision) {
-      const exportName = exported.name === child.text ? child.text : `${JSON.stringify(exported.name)} as ${child.text}`;
-      const typeOnly = !(binding.flags & SymbolFlags.Value) ? "type " : "";
-      localImports.add(`import ${typeOnly}{ ${exportName} } from ${toOrigin};`);
     }
   });
-  const removals = [...unusedAfterMove].map(([statement, moved]) => removeMovedImportBindings(source, statement, moved));
-  return { imports: [...localImports], references, removals };
+  const edits = [
+    ...[...unusedAfterMove].map(([statement, moved]) => removeMovedImportBindings(source, statement, moved)),
+    ...[...upgraded].map(([statement, bindings]) => {
+      const edit = removeMovedImportBindings(destination, statement, new Set(bindings.keys()));
+      return { ...edit, replacement: [edit.replacement, ...bindings.values()].filter(Boolean).join("\n") };
+    }),
+  ];
+  return { imports: [...localImports], references, edits };
 }
 
 export function verifyMovedReferences(

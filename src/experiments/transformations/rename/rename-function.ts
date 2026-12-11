@@ -5,7 +5,7 @@ import { resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindi
 import { runSourceTransformation, type TransformationMode } from "../engine/run-transformation.ts";
 import type { SourceEdit } from "../engine/source-edits.ts";
 import { findFunction } from "../transformation-targets.ts";
-import { renameBinding, renameSites, type RenameSite } from "./rename-sites.ts";
+import { assignmentProperties, renameBinding, renameSites, type RenameSite } from "./rename-sites.ts";
 
 export function renameTypeScriptFunction(
   configFile: string, symbolId: string, newName: string, mode: TransformationMode,
@@ -63,6 +63,7 @@ export function renameTypeScriptFunction(
           const updated = program.getSourceFile(path);
           if (!updated) throw new Error(`The edited project could not load ${path}.`);
           const mapOffset = offsetsForFile(path);
+          const assignments = assignmentProperties(updated);
           const remaining = new Map(sites.map(({ offset, referenceOffset = 0, resolvesToTarget }) =>
             [mapOffset(offset) + referenceOffset, resolvesToTarget]));
           walkTypeScriptNodes(updated.statements, candidate => {
@@ -71,7 +72,7 @@ export function renameTypeScriptFunction(
             const shouldResolve = remaining.get(offset);
             if (shouldResolve === undefined) return;
 
-            const { binding } = renameBinding(checker, candidate);
+            const { binding } = renameBinding(checker, candidate, assignments, renamed);
             if (shouldResolve !== resolvesToDeclaration(checker, binding, renamed)
               || (shouldResolve && binding?.declarations.filter(handle => handle.resolve()).length !== 1)) {
               throw new Error(`Renaming to "${newName}" changes or conflicts with a binding in ${path}.`);

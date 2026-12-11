@@ -1,8 +1,11 @@
-import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/ast";
-import { isExportDeclaration, isImportDeclaration, isNamedExports, isNamedImports, isStringLiteral } from "typescript/ast/is";
+import { SyntaxKind, type Expression, type ImportSpecifier, type Node, type SourceFile } from "typescript/ast";
+import {
+  isExportDeclaration, isImportDeclaration, isImportSpecifier, isNamedExports, isNamedImports, isStringLiteral,
+} from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
 import { resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
 import { moduleSpecifierForMove } from "./module-specifiers.ts";
+import { isTypeOnlyReference } from "./type-only-reference.ts";
 
 function* namedModuleLinks(source: SourceFile, name: string) {
   for (const statement of source.statements) {
@@ -21,6 +24,14 @@ function moduleDeclarations(checker: Checker, module: Expression) {
   return resolveAlias(checker, checker.getSymbolAtLocation(module))?.declarations ?? [];
 }
 
+function importsValue(checker: Checker, source: SourceFile, element: ImportSpecifier) {
+  const binding = checker.getSymbolAtLocation(element.name);
+  return binding && checker.getReferencesToSymbolInFile(source.fileName, binding).some(handle => {
+    const reference = handle.resolve();
+    return reference && reference.parent !== element && !isTypeOnlyReference(reference);
+  });
+}
+
 export function rewiredNamedLinks(
   program: Program, checker: Checker, source: SourceFile, origin: SourceFile, destination: SourceFile, name: string,
 ) {
@@ -37,8 +48,14 @@ export function rewiredNamedLinks(
     const remaining = bindings.elements.filter(element => !moved.includes(element));
     const specifier = moduleSpecifierForMove(program, source, destination, module.text);
     const start = statement.getStart(source);
+    // Keep the origin in evaluation order even if the remaining imports are erased.
+    const preserveOrigin = !(isExportDeclaration(statement) ? statement.isTypeOnly : clause?.phaseModifier === SyntaxKind.TypeKeyword)
+      && (program.getCompilerOptions().verbatimModuleSyntax || moved.some(element =>
+        !element.isTypeOnly && (!isImportSpecifier(element) || importsValue(checker, source, element))));
+    const sideEffect = preserveOrigin ? `import ${module.getText(source)};\n` : "";
     if (!remaining.length && !clause?.name) {
-      rewrites.push({ edit: { source, start: module.getStart(source), end: module.end, replacement: specifier },
+      const rewrite = source.text.slice(start, module.getStart(source)) + specifier + source.text.slice(module.end, statement.end);
+      rewrites.push({ edit: { source, start, end: statement.end, replacement: sideEffect + rewrite },
         links: describeLinks(statement, moved) });
       continue;
     }
@@ -49,7 +66,7 @@ export function rewiredNamedLinks(
       ? statement.isTypeOnly ? "export type " : "export "
       : clause?.phaseModifier === SyntaxKind.TypeKeyword ? "import type " : "import ";
     const newBindings = moved.map(element => element.getText(source)).join(", ");
-    const replacement = `${original}${otherBindings}${from}\n${prefix}{ ${newBindings} } from ${specifier};`;
+    const replacement = `${sideEffect}${original}${otherBindings}${from}\n${prefix}{ ${newBindings} } from ${specifier};`;
     rewrites.push({ edit: { source, start, end: statement.end, replacement }, links: describeLinks(statement, moved) });
   }
   return rewrites;

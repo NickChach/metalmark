@@ -10,6 +10,10 @@ export function planCoordinatedMove(
   context: TypeScriptProjectContext, source: SourceFile, destination: SourceFile, node: FunctionDeclaration, name: string,
 ) {
   const { checker, program } = context.project;
+  const binding = node.name && checker.getSymbolAtLocation(node.name);
+  if (binding?.declarations.some(handle => handle.resolve() !== node)) {
+    throw new Error("A coordinated move requires a function without merged declarations.");
+  }
   const originPath = source.fileName;
   const destinationPath = destination.fileName;
   const destinationModule = checker.getSymbolAtLocation(destination);
@@ -17,12 +21,10 @@ export function planCoordinatedMove(
     || (destinationModule && checker.getMemberInModuleExports(destinationModule, name))) {
     throw new Error(`The destination already declares, imports, or exports "${name}".`);
   }
-
-
   const toOrigin = moduleSpecifierForMove(program, destination, source);
   const toDestination = moduleSpecifierForMove(program, source, destination);
   const dependencies = collectMovedDependencies(checker, source, destination, node, toOrigin);
-  const edits = [...dependencies.removals];
+  const edits = [...dependencies.edits];
   const forwarding = `import { ${name} } from ${toDestination};\nexport { ${name} };`;
   const redirected = new Map<string, string[]>();
   for (const path of context.sourceFiles) {

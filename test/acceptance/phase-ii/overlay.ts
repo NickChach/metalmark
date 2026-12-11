@@ -104,6 +104,23 @@ test("removing the only file matched by the glob returns an empty virtual graph"
   assert.deepEqual(snapshotFixture(fixture.path), disk);
 });
 
+test("MDX-only baselines and overlays retain the document without a no-input error", () => {
+  using fixture = createTempDirectory("overlay-mdx-only");
+  writeFixtureFiles(fixture.path, { "tsconfig.json": config, "guide.mdx": "# Guide\n" });
+  const configPath = join(fixture.path, "tsconfig.json");
+  const mdxOnly = createTypeScriptExperimentSession(configPath);
+  assert.deepEqual(mdxOnly.baseline.nodes.map(({ id }) => id), ["file:guide.mdx"]);
+  assert.equal(mdxOnly.baseline.diagnostics, undefined);
+  assert.deepEqual(mdxOnly.analyzeExperiment({}), mdxOnly.baseline);
+
+  writeFixtureFiles(fixture.path, { "src/entry.ts": "export {};" });
+  const disk = snapshotFixture(fixture.path);
+  const mixed = createTypeScriptExperimentSession(configPath);
+  assert.deepEqual(mixed.baseline.rootFiles, ["src/entry.ts"]);
+  assert.deepEqual(mixed.analyzeExperiment({ removedPaths: new Set(["src/entry.ts"]) }), mdxOnly.baseline);
+  assert.deepEqual(snapshotFixture(fixture.path), disk);
+});
+
 test("replacing a directory preserves virtual MDX the same way as physical MDX", () => {
   using fixture = createTempDirectory("overlay-mdx");
   using physical = createTempDirectory("overlay-mdx-physical");

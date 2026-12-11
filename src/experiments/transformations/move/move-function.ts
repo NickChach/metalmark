@@ -51,10 +51,11 @@ export function moveTypeScriptFunction(
     );
     if (!coordinated) return { edits };
 
-    const declarationStart = insertion + prefix.length + node.getStart(source) - start;
     return {
       edits,
-      validate(context) {
+      validate(context, offsetsForFile) {
+        const insertionStart = offsetsForFile(destination.fileName)(insertion);
+        const declarationStart = insertionStart + prefix.length + node.getStart(source) - start;
         coordinated.validate(context, declarationStart);
       },
     };

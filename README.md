@@ -285,11 +285,11 @@ Select one transformation for each `experiment` invocation.
 | `--symbol <id> --move-to <file> [--mode <mode>]`                   | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
 
 Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. Coordinated moves
-redirect direct named imports and re-exports, carry referenced imports to the destination, and leave the original module forwarding the
-export for namespace imports and other indirect consumers. They reject moves with private module dependencies, conflicting destination
-bindings, and module-relative constructs inside functions moved across directories. Moves also reject a reference to the CommonJS
-`__filename` global anywhere and `__dirname` when changing directories. A coordinated rename that would change a reference's binding exits
-with an error.
+redirect direct named imports and re-exports while retaining runtime imports of the original module for initialization. They carry
+referenced imports to the destination and leave the original module forwarding the export for namespace imports and other indirect
+consumers. They reject moves with private module dependencies, conflicting destination bindings, merged function declarations, or
+`import.meta` references. They also reject references to the CommonJS `__filename` global anywhere and module-relative imports or
+`__dirname` when changing directories. A coordinated rename that would change a reference's binding exits with an error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
 alongside the diagnostic and graph changes. Run `npm run spec:phase-ii` to check the experiments against the pinned compiler and dependency
