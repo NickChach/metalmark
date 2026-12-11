@@ -18,9 +18,20 @@
 }
 
 .mark {
+	position: relative;
+	isolation: isolate;
 	inline-size: 2.5rem;
 	block-size: 2rem;
-	background: var(--light-blue);
+	z-index: 1;
+}
+
+.mark::before,
+.mark::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	inline-size: 2.5rem;
+	block-size: 2rem;
 	clip-path: polygon(
 		0 3%,
 		25% 7%,
@@ -37,6 +48,18 @@
 		32% 63%,
 		10% 53%
 	);
+}
+
+.mark::before {
+	z-index: 0;
+	background: var(--orange);
+	translate: 0.15rem 0.15rem;
+	filter: blur(1rem);
+}
+
+.mark::after {
+	z-index: 1;
+	background: var(--light-blue);
 }
 
 .context {
