@@ -2,6 +2,8 @@
 
 import { UnknownSymbolIdError } from "./graph/dependency-traversal.ts";
 import { callsCommand } from "./cli/calls-command.ts";
+import { cyclesCommand } from "./cli/cycles-command.ts";
+import { diffCommand } from "./cli/diff-command.ts";
 import { experimentCommand } from "./cli/experiment-command.ts";
 import { impactCommand } from "./cli/impact-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
@@ -25,6 +27,8 @@ const commands = new Map<string, ProjectCommand>([
     },
   )],
   ["impact", impactCommand],
+  ["cycles", cyclesCommand],
+  ["diff", diffCommand],
   ["experiment", experimentCommand],
 ]);
 

@@ -4,7 +4,7 @@ import type { collectGraphInputs } from "../graph/graph-inputs.ts";
 import type { collectMdxDocuments, MdxProjection } from "./mdx-documents.ts";
 
 export function remapMdxGraph(
-  { symbols, moduleNodes, relationships, parameterSignatures, relocateHandler }: ReturnType<typeof collectGraphInputs>,
+  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, relocateHandler }: ReturnType<typeof collectGraphInputs>,
   { projections, nodes }: ReturnType<typeof collectMdxDocuments>,
   directory: string,
 ) {
@@ -59,7 +59,17 @@ export function remapMdxGraph(
     return site ? [{ ...site, ...(site.ownerIds && { ownerIds: site.ownerIds.map(relocateId) }) }] : [];
   });
 
-  return { nodes: [...graphSymbols, ...graphFiles.values()], relationships: graphRelationships, parameterSignatures: signatures };
+  const texts = declarationTexts && new Map([...declarationTexts].flatMap(([id, text]) => {
+    const relocated = relocateId(id);
+    // The projected MDX body contributes file relationships, but has no corresponding declaration.
+    return relocated.startsWith("file:") ? [] : [[relocated, text] as const];
+  }));
+  return {
+    nodes: [...graphSymbols, ...graphFiles.values()],
+    relationships: graphRelationships,
+    parameterSignatures: signatures,
+    declarationTexts: texts,
+  };
 }
 
 function relocateSite<T extends { file: string; line: number; column: number }>(projection: MdxProjection, site: T) {

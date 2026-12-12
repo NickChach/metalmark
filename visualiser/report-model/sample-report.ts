@@ -1,7 +1,7 @@
 import { buildDependencyGraph } from "../../src/graph/dependency-graph";
 import type { DependencyRelationship } from "../../src/graph/dependency-graph";
 import { findDependents } from "../../src/graph/dependency-traversal";
-import type { VisualiserReport } from "../report-model/report";
+import type { VisualiserReport } from "./report";
 
 const symbols = ["quoteTotal", "cartTotal", "orderTotal", "cartPage", "checkout", "orderApi"].map((name) => ({
 	id: name,
@@ -44,4 +44,5 @@ export const sampleReport: VisualiserReport = {
 	symbols,
 	dependents,
 	edges: graph.edges,
+	cycles: [],
 };

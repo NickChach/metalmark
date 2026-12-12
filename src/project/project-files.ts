@@ -4,11 +4,11 @@ import type { RootedDirectoryPath, RootedFilePath } from "typescript/ast";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
 import type { CreateSnapshotParams } from "typescript/sync";
 
-function readOptional<T>(read: () => T): T | undefined {
+export function readOptional<T>(read: () => T): T | undefined {
   try {
     return read();
   } catch (error) {
-    if (["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes((error as NodeJS.ErrnoException).code ?? "")) return undefined;
+    if (["ENOENT", "ENOTDIR", "EACCES", "EPERM", "ELOOP"].includes((error as NodeJS.ErrnoException).code ?? "")) return undefined;
     throw error;
   }
 }

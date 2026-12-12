@@ -16,10 +16,11 @@ interface ChangedFilesProps {
 
 export function ChangedFiles({ files, selectedId, onSelect }: ChangedFilesProps) {
 	const titleId = useId();
+	const fileCount = new Set(files.map(({ path }) => path)).size;
 
 	return (
 		<aside className={styles.changes} aria-labelledby={titleId}>
-			<h2 id={titleId}>Changed files <span className={styles.count}>{files.length}</span></h2>
+			<h2 id={titleId}>Changed files <span className={styles.count}>{fileCount}</span></h2>
 			<ul className={styles.list} role="list">
 				{files.map(({ path, status, symbolId, symbolName }) => (
 					<li key={symbolId}>

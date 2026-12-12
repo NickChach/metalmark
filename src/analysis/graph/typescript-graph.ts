@@ -23,11 +23,12 @@ export function collectTypeScriptGraph(
   const inputs = projections.length
     ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
     : collect(context);
-  const { nodes, relationships, parameterSignatures } = remapMdxGraph(inputs, documents, dirname(context.configPath));
+  const { nodes, relationships, parameterSignatures, declarationTexts } = remapMdxGraph(inputs, documents, dirname(context.configPath));
   return {
     configPath: context.configPath,
     ...buildDependencyGraph(nodes, relationships),
     ...(parameterSignatures && { parameterSignatures }),
+    ...(declarationTexts && { declarationTexts }),
     ...(diagnostics.length > 0 && { diagnostics }),
   };
 }

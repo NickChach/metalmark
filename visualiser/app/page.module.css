@@ -12,3 +12,7 @@
 	background: var(--light-blue);
 	color: var(--black);
 }
+
+.message {
+	padding: 1.0625rem;
+}

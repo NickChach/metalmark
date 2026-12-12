@@ -100,7 +100,7 @@ for graph comparison. After building, run `node --test --test-isolation=none tes
 
 ## Phase III acceptance
 
-Run `npm run audit:phase-iii` from the repository root. It typechecks the TypeScript tests, builds the CLI and runs the four acceptance suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. Unimplemented features have executable assertions and produce a failing exit. The browser cases use the installed visualiser dependencies and the root project's pinned `playwright-core`. On a fresh machine, run `npm exec -- playwright-core install chromium` from the root after installing the locked dependencies.
+Run `npm run audit:phase-iii` from the repository root. It typechecks the TypeScript tests, builds the CLI and runs the four acceptance suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. The browser cases use the installed visualiser dependencies and the root project's pinned `playwright-core`. On a fresh machine, run `npm exec -- playwright-core install chromium` from the root after installing the locked dependencies.
 
 | Phase III deliverable | Acceptance evidence |
 | --- | --- |
@@ -113,9 +113,9 @@ Run `npm run audit:phase-iii` from the repository root. It typechecks the TypeSc
 
 The browser suite starts Next on an ephemeral loopback port using a disposable copy of the visualiser. Its component cases mount a [known report](phase-iii/workspace-fixture.tsx) at a test route. The repository cases use the normal homepage and a real Git checkout. Only the Google Fonts response is substituted for offline rendering.
 
-### Interfaces for planned features
+### Interfaces under test
 
-The [roadmap](../../whitepaper.md#phase-iii--interactive-analysis) defines the behaviors. The fixtures use the following proposed interfaces so those behaviors can be tested before implementation. If the product exposes another interface, adapt the invocation and report mapping while keeping the fixture expectations.
+The [roadmap](../../whitepaper.md#phase-iii--interactive-analysis) defines the behaviors.
 
 - The local dashboard receives the fixture's absolute tsconfig path through `METALMARK_PROJECT`. Its initial comparison is HEAD to the working tree.
 - The built CLI receives `diff --project tsconfig.json --base <revision> --head <revision|INDEX|WORKTREE>` or `--patch <path>` in place of `--head`. The assertions read `changes[]` with declaration `id`, `status` (added, modified or deleted), and per-declaration `dependents[]` with `id` and minimum `distance`. Branch comparisons in this suite use the two named endpoints. A replaced declaration can be represented as a deletion and an addition.

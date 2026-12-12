@@ -12,20 +12,17 @@ interface ImpactGraphProps {
 	edges: readonly DependencyEdge[];
 	selectedId: string;
 	path?: readonly ImpactPathEdge[];
+	hasCycles?: boolean;
 	hidden: boolean;
 	onSelect: (id: string) => void;
 }
 
-export function ImpactGraph({ id, change, dependents, edges, selectedId, path = [], hidden, onSelect }: ImpactGraphProps) {
+export function ImpactGraph({ id, change, dependents, edges, selectedId, path = [], hasCycles, hidden, onSelect }: ImpactGraphProps) {
 	const titleId = `${id}-title`;
 	const symbols = [change, ...dependents];
 	const rows = Map.groupBy(symbols, ({ distance }) => distance);
-	const distances = new Map(symbols.map(({ id, distance }) => [id, distance]));
 	const directCount = rows.get(1)?.length ?? 0;
 	const indirectCount = dependents.length - directCount;
-
-	// Strictly decreasing distances along every edge prove this view has no cycles.
-	const acyclic = edges.every(({ from, to }) => (distances.get(from) ?? 0) > (distances.get(to) ?? 0));
 
 	return (
 		<section id={id} className={styles.graph} aria-labelledby={titleId} hidden={hidden}>
@@ -48,8 +45,8 @@ export function ImpactGraph({ id, change, dependents, edges, selectedId, path = 
 			/>
 
 			<footer className={styles.footer}>
-				<span>Arrows point to the callee</span>
-				{acyclic && <span>No cycles in this view</span>}
+				<span>Arrows point toward the dependency</span>
+				{hasCycles === false && <span>No cycles in this view</span>}
 			</footer>
 		</section>
 	);

@@ -15,9 +15,10 @@ interface DependencyPathProps {
 	symbolName: string;
 	distance: number;
 	steps: readonly DependencyPathStep[];
+	baseline?: boolean;
 }
 
-export function DependencyPath({ symbolName, distance, steps }: DependencyPathProps) {
+export function DependencyPath({ symbolName, distance, steps, baseline }: DependencyPathProps) {
 	const titleId = useId();
 	const dependent = distance === 1 ? "Direct dependent / 1 hop" : `Transitive dependent / ${distance} hops`;
 
@@ -28,6 +29,7 @@ export function DependencyPath({ symbolName, distance, steps }: DependencyPathPr
 			<div className={styles.detail} aria-live="polite">
 				<h3>{symbolName}</h3>
 				<p>{distance === 0 ? "Changed symbol" : dependent}</p>
+				{baseline && <p>Evidence from baseline</p>}
 
 				<ol className={styles.path} role="list">
 					{steps.map(({ symbolId, symbolName, evidence, changed }) => (
@@ -37,7 +39,9 @@ export function DependencyPath({ symbolName, distance, steps }: DependencyPathPr
 								<div className={styles.evidence} key={description}>
 									<span>{description}</span>
 									{locations.map(({ file, line, column }, index) => (
-										<span key={`${file}:${line}:${column}:${index}`}>{file}:{line}</span>
+									<span key={`${file}:${line}:${column}:${index}`} title={column === undefined ? undefined : `Column ${column}`}>
+										{file}:{line}
+									</span>
 									))}
 								</div>
 							))}

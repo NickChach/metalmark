@@ -1,5 +1,7 @@
 import type { DependencyEdge } from "../../src/graph/dependency-graph";
 import type { ImpactPathEdge } from "../../src/graph/dependency-reachability";
+import type { GitDiffReport } from "../../src/analysis/git/git-diff";
+import type { GitDiffLine } from "../../src/analysis/git/diff-lines";
 
 export interface ReportSymbol {
 	id: string;
@@ -11,31 +13,39 @@ export interface ChangedFile {
 	status: string;
 	symbolId: string;
 	line: number;
+	baselineLine?: number;
 	diffSummary?: string;
 	diff: readonly DiffLine[];
 }
 
-export interface DiffLine {
-	kind: "context" | "addition" | "deletion";
-	line: number;
-	text: string;
-}
+export type DiffLine = GitDiffLine;
 
 export interface ReportDependent {
 	id: string;
 	distance: number;
 	path: readonly ImpactPathEdge[];
+	baseline?: boolean;
 }
 
 export function edgesForHop(hop: ImpactPathEdge): readonly DependencyEdge[] {
 	return [hop, ...(hop.parallelEdges ?? [])];
 }
 
-export interface VisualiserReport {
-	repository: string;
-	comparison: string;
+export interface ImpactView {
 	change: ChangedFile;
-	symbols: readonly ReportSymbol[];
 	dependents: readonly ReportDependent[];
 	edges: readonly DependencyEdge[];
+	cycles?: GitDiffReport["changes"][number]["cycles"];
+}
+
+interface ReportContext {
+	repository: string;
+	comparison: string;
+	symbols: readonly ReportSymbol[];
+}
+
+export type VisualiserReport = ReportContext & ImpactView;
+
+export interface RepositoryReport extends ReportContext {
+	changes: readonly ImpactView[];
 }

@@ -88,7 +88,7 @@ export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible
 				style={{ minWidth }}
 				ref={canvas}
 				role="group"
-				aria-label="Call graph. Select a symbol to inspect its dependency path."
+				aria-label="Dependency graph. Select a symbol to inspect its dependency path."
 			>
 				{visible && graphNodes && (
 					<ReactFlow

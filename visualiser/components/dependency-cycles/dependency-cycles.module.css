@@ -1,0 +1,26 @@
+.cycles {
+	padding: 0.875rem 1.0625rem;
+	border-block-start: 0.0625rem solid var(--blue);
+	overflow-wrap: anywhere;
+}
+
+.cycles h2 {
+	font-size: 0.75rem;
+}
+
+.cycles ul {
+	display: grid;
+	gap: 0.5rem;
+	margin-block-start: 0.5rem;
+	list-style: none;
+}
+
+.cycles li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.25rem 0.625rem;
+}
+
+.cycles li span {
+	color: var(--light-blue);
+}

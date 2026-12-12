@@ -265,6 +265,45 @@ unlinked invocation sites in the selected TypeScript project. The impact report 
 
 These options can be combined with one another and with `--max-depth`.
 
+## Compare Git snapshots
+
+```sh
+npm run dev -- diff --project ./tsconfig.json --base HEAD --head WORKTREE
+npm run dev -- diff --project ./tsconfig.json --base HEAD --head INDEX
+npm run dev -- diff --project ./tsconfig.json --base HEAD^ --head HEAD
+npm run dev -- diff --project ./tsconfig.json --base main --head candidate
+npm run dev -- diff --project ./tsconfig.json --base HEAD --patch ./proposal.patch
+```
+
+The default comparison is HEAD to the working tree. `INDEX` includes staged changes. `WORKTREE` includes staged, unstaged, and
+non-ignored untracked source changes. Two Git revisions are compared at their named endpoints. Metalmark applies proposed patches to
+isolated Git state and uses the currently installed dependencies when analysing both snapshots.
+
+The JSON report lists added, modified, and deleted declarations in `changes`. Declarations retain their graph IDs, so a renamed or
+moved declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a
+shortest path for each snapshot where it reaches the declaration. Source locations are relative to the project configuration.
+
+## Detect circular dependencies
+
+```sh
+npm run dev -- cycles --project ./tsconfig.json
+```
+
+Each entry in `cycles` lists the member IDs of one strongly connected component and the relationship kinds internal to it.
+Self-dependencies appear as one-member components.
+
+## Open the local dashboard
+
+```sh
+npm run build
+METALMARK_PROJECT=/absolute/path/to/tsconfig.json npm --prefix visualiser run dev -- --hostname 127.0.0.1
+```
+
+With the visualiser dependencies installed, open [the local dashboard](http://127.0.0.1:3000). Select a changed declaration to see
+its direct and transitive dependents, Git diff, and any reachable circular dependencies. Select a graph node to inspect its shortest
+dependency path and the source locations for each hop. Reload the page to compare the latest working tree against HEAD. Omit
+`METALMARK_PROJECT` to open the sample report.
+
 ## Try a source transformation
 
 ```sh

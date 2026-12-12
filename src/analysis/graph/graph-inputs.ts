@@ -1,3 +1,4 @@
+import { isVariableStatement } from "typescript/ast/is";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import { collectTypeScriptCalls } from "../relationships/calls/typescript-calls.ts";
@@ -16,11 +17,12 @@ import { collectParameterSignatures } from "../symbols/typescript-parameters.ts"
 export interface GraphOptions {
   includeParameterSignatures?: boolean;
   includeInferredTypes?: boolean;
+  includeDeclarationTexts?: boolean;
 }
 
 export function collectGraphInputs(
   context: TypeScriptProjectContext,
-  { includeParameterSignatures = true, includeInferredTypes = true }: GraphOptions,
+  { includeParameterSignatures = true, includeInferredTypes = true, includeDeclarationTexts = false }: GraphOptions,
 ) {
   const index = indexTypeScriptDeclarations(context);
   const { checker, program } = context.project;
@@ -47,5 +49,24 @@ export function collectGraphInputs(
   return {
     symbols, moduleNodes, relationships, relocateHandler: ipc.relocateHandler,
     parameterSignatures: includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined,
+    declarationTexts: includeDeclarationTexts ? collectDeclarationTexts(index) : undefined,
   };
+}
+
+function collectDeclarationTexts(index: ReturnType<typeof indexTypeScriptDeclarations>) {
+  const declarations = new Map<string, string[]>();
+  for (const { source, symbolDeclarations } of index.sourceFiles()) {
+    for (const { symbol, node } of symbolDeclarations) {
+      const statement = node.parent?.parent;
+      const prefix = symbol.kind === "variable" && statement && isVariableStatement(statement)
+        // Include export and binding keywords without attributing sibling initializers to this variable.
+        ? source.text.slice(statement.getStart(source), statement.declarationList.declarations[0].pos).trim()
+        : "";
+      const text = (prefix + "\n" + node.getText(source)).replaceAll("\r\n", "\n");
+      const texts = declarations.get(symbol.id);
+      if (texts) texts.push(text);
+      else declarations.set(symbol.id, [text]);
+    }
+  }
+  return declarations;
 }
