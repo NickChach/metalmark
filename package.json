@@ -5,13 +5,13 @@
 	"description": "Symbol-level change impact analysis for TypeScript projects",
 	"type": "module",
 	"bin": {
-		"metalmark": "./dist/cli.js"
+		"metalmark": "./dist/metalmark"
 	},
 	"engines": {
 		"node": "26.15.0"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json",
+		"build": "tsc -p tsconfig.json && node scripts/build-cli.mjs",
 		"audit": "node test/acceptance/audit.ts",
 		"typecheck": "tsc -p test/tsconfig.json",
 		"test": "vitest run --maxWorkers=2",

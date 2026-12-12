@@ -6,6 +6,15 @@ const projectSource = "Inspect a TypeScript project";
 
 export const cliAndReportClaims: readonly Claim[] = [
   {
+    id: "cli.project-selection",
+    deliverable: "cli",
+    source: projectSource,
+    promise: "Project commands default to the current directory's tsconfig.json and accept single-dash options.",
+    cases: [
+      acceptance("default-project", "Check implicit and explicit configs and filtered impact.", "cli.default-project"),
+    ],
+  },
+  {
     id: "cli.calls",
     deliverable: "cli",
     source: "Resolve calls",
@@ -18,7 +27,7 @@ export const cliAndReportClaims: readonly Claim[] = [
     source: impactSource,
     promise: "Reject missing inputs, invalid traversal options and unknown targets on clean projects with exit status one.",
     cases: [
-      acceptance("no-project", "Require a tsconfig path for project commands.", "cli.no-project"),
+      acceptance("no-project", "Explain how to select a config when there is no local tsconfig.json.", "cli.no-project"),
       acceptance("no-symbol", "Require a target ID for impact.", "cli.no-symbol"),
       acceptance("invalid-depth", "Reject a negative depth before running traversal.", "cli.invalid-depth"),
       acceptance("invalid-kind", "Reject an unknown edge filter before running traversal.", "cli.invalid-kind"),

@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -33,10 +33,10 @@ export function prepareDashboard(dir) {
 
 export async function serveDashboard(app, project) {
   const child = spawn(process.execPath, [
-    join(app, "node_modules/next/dist/bin/next"), "dev", "--webpack", "-H", "127.0.0.1", "-p", "0",
+    join(app, "../dist/metalmark"), "-visualiser", "-port", "0",
   ], {
-    cwd: app, stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", METALMARK_PROJECT: project,
+    cwd: dirname(project), stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1",
       NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(new URL("./font-response.cjs", import.meta.url)) },
   });
   let log = "";

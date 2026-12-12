@@ -5,19 +5,40 @@ Metalmark is a static analysis tool for tracing how changes to TypeScript symbol
 
 _work in progress_
 
-## Development setup
+## Build and run Metalmark
 
-Use Node.js 26.15.0 with npm. If you use nvm, run `nvm use` in the repository root.
+Use Node.js 26.15.0. If you use nvm, run `nvm use` in the repository root. Install the dependencies and build once.
 
 ```sh
 npm ci
-npm run typecheck
-npm test
+npm ci --prefix visualiser
 npm run build
-npm start -- --help
+./dist/metalmark -help
 ```
 
-Run `npm run dev -- --help` to invoke the CLI directly from source.
+The build produces `dist/metalmark`. To run it from any project, put the absolute path to `dist` on your PATH or link the
+executable into an existing PATH directory. For example, on Linux with `~/.local/bin` on PATH, run this once from the Metalmark checkout.
+
+```sh
+ln -s "$PWD/dist/metalmark" "$HOME/.local/bin/metalmark"
+```
+
+Rebuilding updates the linked command. Keep the checkout and its dependencies in place. The visualiser dependencies are only
+needed for the dashboard. From any TypeScript project, run
+
+```sh
+metalmark -inspect
+metalmark -visualiser
+metalmark -help
+```
+
+Commands use `./tsconfig.json` in the directory where you run Metalmark. Use `-project` for another config, for example
+`metalmark -inspect -project ./desktop/tsconfig.json`. All commands and options accept a single dash. Bare commands and
+double-dash options such as `metalmark inspect --project ./tsconfig.json` still work. Use `metalmark -impact -help` for command help.
+
+## Development checks
+
+Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts -help` to run the CLI directly from source.
 
 Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`,
 or `phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
@@ -28,7 +49,7 @@ Run `npm run check --prefix visualiser` to lint and typecheck the visualiser.
 ## Inspect a TypeScript project
 
 ```sh
-npm run dev -- inspect --project ./tsconfig.json
+metalmark -inspect
 ```
 
 The command emits JSON with the configuration files TypeScript used, the root files selected by the configuration, and the local source
@@ -48,7 +69,7 @@ status 1.
 ## List symbols
 
 ```sh
-npm run dev -- symbols --project ./tsconfig.json
+metalmark -symbols
 ```
 
 The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local source files as
@@ -82,7 +103,7 @@ the compiler could not resolve it.
 ## Resolve calls
 
 ```sh
-npm run dev -- calls --project ./tsconfig.json
+metalmark -calls
 ```
 
 The JSON report has one entry per caller and resolved call, construction, or tagged template site. Each entry contains `callerId` and
@@ -120,7 +141,7 @@ calls through mapped types such as `Pick` when the property retains one indexed 
 The resolver skips ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
 or unresolved targets. Runtime overrides are outside this analysis.
 
-Add `--include-unresolved` to `calls` to list invocation sites without a recorded local call edge. Each entry in `unresolvedCalls`
+Add `-include-unresolved` to `calls` to list invocation sites without a recorded local call edge. Each entry in `unresolvedCalls`
 contains a file, line, column, and reason. `unsupported-scope` identifies sites the call resolver skipped. `no-local-target` identifies
 sites it visited without linking to an indexed target, including external calls and calls with dynamic targets. The inventory covers
 invocation syntax in the compiler program and excludes the `import()` expression itself. The graph records literal dynamic imports.
@@ -128,7 +149,7 @@ invocation syntax in the compiler program and excludes the `import()` expression
 ## Build the dependency graph
 
 ```sh
-npm run dev -- graph --project ./tsconfig.json
+metalmark -graph
 ```
 
 The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
@@ -239,15 +260,15 @@ unchanged.
 ## Find affected symbols or files
 
 ```sh
-npm run dev -- impact --project ./tsconfig.json --symbol 'function:src/graph/source-identity.ts#relativeSourcePath'
+metalmark -impact -symbol 'function:src/graph/source-identity.ts#relativeSourcePath'
 ```
 
 Use IDs from `symbols` or `graph`. To find files that directly import Next.js, use
-`--symbol package:next --edge-kind IMPORTS --max-depth 1`. Repeat `--symbol` to query several targets together. The JSON lists the targets
-in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means a direct dependent. Use `--max-depth 1` for direct
+`-symbol package:next -edge-kind IMPORTS -max-depth 1`. Repeat `-symbol` to query several targets together. The JSON lists the targets
+in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means a direct dependent. Use `-max-depth 1` for direct
 dependents only, or omit the limit to follow all reachable dependencies.
 
-Use `--edge-kind TESTS` to find test files that call a selected symbol directly. Combine it with `--edge-kind CALLS` to follow calls through
+Use `-edge-kind TESTS` to find test files that call a selected symbol directly. Combine it with `-edge-kind CALLS` to follow calls through
 helpers or application entry points.
 
 Each dependent includes its minimum `distance`, the `targetId` it reaches, and one shortest `path` of graph edges with source evidence,
@@ -255,27 +276,27 @@ ordered from the dependent to that target. If a hop has more than one relationsh
 between the same two symbols, each with its own evidence. For example, a JSX component binding can have both a `READS` and a `RENDERS` edge
 on a single hop. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
 
-An empty impact set means the selected traversal found no dependents in the recorded graph. Use `calls --include-unresolved` to see
+An empty impact set means the selected traversal found no dependents in the recorded graph. Use `calls -include-unresolved` to see
 unlinked invocation sites in the selected TypeScript project. The impact report describes dependencies recorded by the graph.
 
-- Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
-  `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path
+- Repeat `-edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
+  `-edge-kind CALLS -edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path
   evidence, and parallel edges reflect that selection.
-- Use `--per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected node. Each group has its own shortest
+- Use `-per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected node. Each group has its own shortest
   paths and distances. Selected nodes can appear along a path and are excluded from the dependent lists.
-- Use `--no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report small for long chains
+- Use `-no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report small for long chains
   of dependents.
 
-These options can be combined with one another and with `--max-depth`.
+These options can be combined with one another and with `-max-depth`.
 
 ## Compare Git snapshots
 
 ```sh
-npm run dev -- diff --project ./tsconfig.json --base HEAD --head WORKTREE
-npm run dev -- diff --project ./tsconfig.json --base HEAD --head INDEX
-npm run dev -- diff --project ./tsconfig.json --base HEAD^ --head HEAD
-npm run dev -- diff --project ./tsconfig.json --base main --head candidate
-npm run dev -- diff --project ./tsconfig.json --base HEAD --patch ./proposal.patch
+metalmark -diff -base HEAD -head WORKTREE
+metalmark -diff -base HEAD -head INDEX
+metalmark -diff -base HEAD^ -head HEAD
+metalmark -diff -base main -head candidate
+metalmark -diff -base HEAD -patch ./proposal.patch
 ```
 
 The default comparison is HEAD to the working tree. `INDEX` includes staged changes. `WORKTREE` includes staged, unstaged, and
@@ -294,7 +315,7 @@ directives can still count. Check `diagnostics.baseline` and `diagnostics.head` 
 ## Detect circular dependencies
 
 ```sh
-npm run dev -- cycles --project ./tsconfig.json
+metalmark -cycles
 ```
 
 Each entry in `cycles` lists the member IDs of one strongly connected component and the relationship kinds internal to it.
@@ -302,15 +323,19 @@ Self-dependencies appear as one-member components.
 
 ## Open the local dashboard
 
+From a Git project with a committed baseline, run
+
 ```sh
-npm run build
-METALMARK_PROJECT=/absolute/path/to/tsconfig.json npm --prefix visualiser run dev -- --hostname 127.0.0.1
+metalmark -visualiser
 ```
 
-With the visualiser dependencies installed, open [the local dashboard](http://127.0.0.1:3000). Select a changed declaration to see
-its direct and transitive dependents, Git diff, and any reachable circular dependencies. Select a graph node to inspect its shortest
-dependency path and the source locations for each hop. Reload the page to compare the latest working tree against HEAD. Omit
-`METALMARK_PROJECT` to open the sample report.
+Open the loopback URL printed in the terminal, normally [http://127.0.0.1:3000](http://127.0.0.1:3000). Select a changed
+declaration to see its direct and transitive dependents, Git diff and reachable circular dependencies. Select a graph node to
+inspect its shortest dependency path and the source locations for each hop. Reload to compare the latest working tree against HEAD.
+Press Ctrl+C to stop the server.
+
+Use `metalmark -visualiser -project ./desktop/tsconfig.json -port 4000` to choose a project and port.
+Run `metalmark -visualiser -sample` for the demo without a Git project.
 
 If either snapshot has errors or warnings, the dashboard displays a notice above the results. Expand HEAD or Working tree to
 inspect the diagnostic codes, locations and messages, including when there are no changed declarations.
@@ -318,8 +343,8 @@ inspect the diagnostic codes, locations and messages, including when there are n
 ## Try a source transformation
 
 ```sh
-npm run dev -- experiment --project ./tsconfig.json \
-  --symbol 'function:src/user.ts#getUser' --return-type 'User | null'
+metalmark -experiment \
+  -symbol 'function:src/user.ts#getUser' -return-type 'User | null'
 ```
 
 Use the ID from `symbols` and supply a TypeScript return type in the selected function's scope. The command accepts top-level TypeScript
@@ -337,15 +362,15 @@ Select one transformation for each `experiment` invocation.
 
 | Options                                                            | Effect                                                                                                                                                                 |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--symbol <id> --return-type <type>`                               | Add or replace the return annotation of a top-level TypeScript function with a single declaration.                                                                     |
-| `--symbol <id> --delete-function`                                  | Delete a top-level TypeScript function with a single declaration.                                                                                                      |
-| `--symbol <id> --parameters <list>`                                | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `--parameters ''` for an empty list.                                           |
-| `--symbol <id> --interface-property <name> --property-type <type>` | Add a required property to a top-level interface or change the type of an existing property. An existing property's optional and readonly modifiers are preserved.     |
-| `--remove-import <file>:<line>:<column>`                           | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory.                                           |
-| `--symbol <id> --rename <name> [--mode <mode>]`                    | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases.           |
-| `--symbol <id> --move-to <file> [--mode <mode>]`                   | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
+| `-symbol <id> -return-type <type>`                               | Add or replace the return annotation of a top-level TypeScript function with a single declaration.                                                                     |
+| `-symbol <id> -delete-function`                                  | Delete a top-level TypeScript function with a single declaration.                                                                                                      |
+| `-symbol <id> -parameters <list>`                                | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `-parameters ''` for an empty list.                                           |
+| `-symbol <id> -interface-property <name> -property-type <type>` | Add a required property to a top-level interface or change the type of an existing property. An existing property's optional and readonly modifiers are preserved.     |
+| `-remove-import <file>:<line>:<column>`                           | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory.                                           |
+| `-symbol <id> -rename <name> [-mode <mode>]`                    | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases.           |
+| `-symbol <id> -move-to <file> [-mode <mode>]`                   | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
 
-Rename and move default to `--mode isolated`. Add `--mode coordinated` to update references along with the declaration. The target
+Rename and move default to `-mode isolated`. Add `-mode coordinated` to update references along with the declaration. The target
 declaration must be in TypeScript. Coordinated experiments can also edit JavaScript consumers included in the compiler program through
 `allowJs`. Coordinated moves redirect direct named imports and re-exports while retaining runtime imports of the original module for
 initialization. They carry referenced imports to the destination and leave the original module forwarding the export for namespace imports

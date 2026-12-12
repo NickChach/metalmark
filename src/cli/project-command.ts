@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 interface CommandResult {
@@ -8,11 +9,12 @@ interface CommandResult {
 export interface ProjectCommand {
   description: string;
   extraUsage?: string;
-  run: (command: string, args: string[]) => CommandResult;
+  run: (command: string, args: string[]) => CommandResult | Promise<void>;
 }
 
 export function requireProject(command: string, configFile: string | undefined): string {
-  if (!configFile) throw new Error(`The ${command} command requires --project <tsconfig.json>.`);
+  if (configFile === undefined && existsSync("tsconfig.json")) return "tsconfig.json";
+  if (!configFile) throw new Error(`Run metalmark -${command} in a directory with tsconfig.json or specify -project <tsconfig.json>.`);
   return configFile;
 }
 
