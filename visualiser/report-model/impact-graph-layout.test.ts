@@ -2,8 +2,8 @@ import { expect, test } from "vitest";
 import { layoutImpactSymbols, minimumCanvasWidth } from "./impact-graph-layout";
 
 test.each([1, 6, 100])("a row of %i dependents stays readable within the scrollable graph", count => {
-  const change = { id: "change", name: "change", distance: 0 };
-  const callers = Array.from({ length: count }, (_, i) => ({ id: String(i), name: "caller" + i, distance: 1 }));
+  const change = { id: "change", name: "change", distance: 0, label: "Changed", changed: true };
+  const callers = Array.from({ length: count }, (_, i) => ({ id: String(i), name: "caller" + i, distance: 1, label: "Direct", changed: false }));
   const rows = new Map([[0, [change]], [1, callers]]);
   const width = 320;
   const canvas = Math.max(width, minimumCanvasWidth(rows));

@@ -2,13 +2,19 @@ import { execFile } from "node:child_process";
 import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { GitDiffReport } from "../../src/analysis/git/git-diff";
+import type { GraphReport } from "../../src/analysis/graph/typescript-graph";
 import { fileNode } from "../../src/graph/source-identity";
 import type { Comparison, ProjectReport, ReportDependent, RepositoryReport } from "./report";
 
 const run = promisify(execFile);
 const statusLabels = { added: "A", modified: "M", deleted: "D" };
 
-async function readReport<T>(command: "graph" | "diff", project: string): Promise<T> {
+interface CommandReports {
+	graph: GraphReport;
+	diff: GitDiffReport;
+}
+
+async function readReport<C extends keyof CommandReports>(command: C, project: string): Promise<CommandReports[C]> {
 	const cli = resolve("..", "dist", "cli.js");
 	const { stdout } = await run(process.execPath, [cli, command, "--project", project], {
 		encoding: "utf8",
@@ -17,13 +23,8 @@ async function readReport<T>(command: "graph" | "diff", project: string): Promis
 	return JSON.parse(stdout);
 }
 
-type GraphReport = Pick<ProjectReport, "nodes" | "edges"> & {
-	sourceFiles: string[];
-	diagnostics?: ProjectReport["diagnostics"];
-};
-
 export async function loadProject(project: string): Promise<ProjectReport> {
-	const { sourceFiles, nodes, edges, diagnostics = [] } = await readReport<GraphReport>("graph", project);
+	const { sourceFiles, nodes, edges, diagnostics = [] } = await readReport("graph", project);
 	// A source with no imports or declarations can be absent from the dependency graph.
 	const ids = new Set(nodes.map(node => node.id));
 	const files = sourceFiles.map(fileNode).filter(node => !ids.has(node.id));
@@ -37,7 +38,7 @@ export async function loadComparison(project: string): Promise<Comparison> {
 		return { unavailable: "Git changes require a repository with at least one commit." };
 	}
 	try {
-		const report = await readReport<GitDiffReport>("diff", project);
+		const report = await readReport("diff", project);
 		return { diagnostics: report.diagnostics, report: workspaceReport(report) };
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : error);

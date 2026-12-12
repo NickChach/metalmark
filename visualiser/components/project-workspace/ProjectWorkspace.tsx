@@ -5,20 +5,15 @@ import { indexProject } from "../../report-model/project-graph";
 import type { Comparison, ProjectReport } from "../../report-model/report";
 import { AnalysisDiagnostics } from "../analysis-diagnostics/AnalysisDiagnostics";
 import { ProjectCycles } from "../project-cycles/ProjectCycles";
-import { ProjectGraph, type GraphSelection } from "../project-graph/ProjectGraph";
+import { ProjectGraph } from "../project-graph/ProjectGraph";
 import { ProjectTree } from "../project-tree/ProjectTree";
-import { VisualiserWorkspace, type ChangeSelection } from "../visualiser-workspace/VisualiserWorkspace";
+import { VisualiserWorkspace } from "../visualiser-workspace/VisualiserWorkspace";
+import { useProjectNavigation } from "./useProjectNavigation";
 import styles from "./project-workspace.module.css";
 
 interface ProjectWorkspaceProps {
 	project: ProjectReport;
 	comparison: Promise<Comparison>;
-}
-
-interface Location {
-	view: "Explorer" | "Changes" | "Cycles";
-	graph: GraphSelection;
-	change: ChangeSelection;
 }
 
 export function ProjectWorkspace({ project, comparison }: ProjectWorkspaceProps) {
@@ -32,81 +27,56 @@ export function ProjectWorkspace({ project, comparison }: ProjectWorkspaceProps)
 	const report = git && "report" in git ? git.report : undefined;
 	const diagnostics = git && "diagnostics" in git ? git.diagnostics : { baseline: [], head: project.diagnostics };
 	const status = useMemo(() => new Map(report?.changes.map(({ change }) => [change.symbolId, change.status])), [report]);
-	const [query, setQuery] = useState("");
-	const [history, setHistory] = useState<{ entries: Location[]; cursor: number }>(() => {
-		const focus = index.initial?.id ?? "";
-		return {
-			entries: [{
-				view: "Explorer",
-				graph: { focus, selected: focus, depth: 1, direction: "Both" },
-				change: { view: "impact-graph" },
-			}],
-			cursor: 0,
-		};
-	});
-	const { cursor, entries } = history;
-	const current = entries[cursor];
+	const { current, query, canGoBack, canGoForward, explore, canExplore, dispatch } = useProjectNavigation(index, report);
 	const { graph, view, change } = current;
 	const focus = index.byId.get(graph.focus);
-
-	function navigate(update: Partial<Location>) {
-		const next = { ...current, ...update };
-		if (JSON.stringify(next) === JSON.stringify(current)) return;
-		setHistory({ entries: [...entries.slice(0, cursor + 1), next], cursor: cursor + 1 });
-	}
-
-	function explore(id: string) {
-		setQuery("");
-		navigate({ view: "Explorer", graph: { ...graph, focus: id, selected: id } });
-	}
-
-	function showChanges() {
-		const id = status.has(graph.selected) ? graph.selected : graph.focus;
-		const target = view === "Explorer" && status.has(id) && change.changeId !== id
-			? { changeId: id, view: "impact-graph" as const } : change;
-		navigate({ view: "Changes", change: target });
-	}
-
-	function selectChange(next: ChangeSelection) {
-		const id = next.symbolId ?? next.changeId;
-		if (id && index.byId.has(id) && (next.changeId !== change.changeId || next.symbolId !== change.symbolId)) {
-			setQuery("");
-			navigate({ change: next, graph: { ...graph, focus: id, selected: id } });
-		} else {
-			navigate({ change: next });
-		}
-	}
+	const views = [
+		{ id: "Explorer", label: "Explorer" },
+		{ id: "Changes", label: report ? `Changes (${report.changes.length})` : "Changes" },
+		{ id: "Cycles", label: `Cycles (${index.cycles.length})` },
+	] as const;
 
 	return (
 		<>
 			<AnalysisDiagnostics diagnostics={diagnostics} />
 			<nav className={styles.nav} aria-label="Project navigation">
 				<div>
-					<button type="button" disabled={!cursor} onClick={() => setHistory({ entries, cursor: cursor - 1 })}>← Back</button>
-					<button type="button" disabled={cursor >= entries.length - 1} onClick={() => setHistory({ entries, cursor: cursor + 1 })}>Forward →</button>
+					<button type="button" disabled={!canGoBack} onClick={() => dispatch({ type: "back" })}>← Back</button>
+					<button type="button" disabled={!canGoForward} onClick={() => dispatch({ type: "forward" })}>Forward →</button>
 				</div>
 				<div>
-					<button type="button" aria-pressed={view === "Explorer"} onClick={() => navigate({ view: "Explorer" })}>Explorer</button>
-					<button type="button" aria-pressed={view === "Changes"} onClick={showChanges} disabled={!report}>
-						Changes{report ? " (" + report.changes.length + ")" : ""}
-					</button>
-					<button type="button" aria-pressed={view === "Cycles"} onClick={() => navigate({ view: "Cycles" })}>
-						Cycles ({index.cycles.length})
-					</button>
+					{views.map(({ id, label }) => (
+						<button
+							key={id}
+							type="button"
+							aria-pressed={view === id}
+							disabled={id === "Changes" && !report}
+							onClick={() => dispatch({ type: "view", view: id })}
+						>
+							{label}
+						</button>
+					))}
 				</div>
 				<span role="status">{!git ? "Checking Git…" : "unavailable" in git ? git.unavailable : git.report.comparison}</span>
 			</nav>
 
 			{view === "Explorer" && (focus ? (
 				<div className={styles.explorer}>
-					<ProjectTree nodes={index.ordered} focus={focus} status={status} query={query} onQuery={setQuery} onFocus={explore} />
+					<ProjectTree
+						nodes={index.ordered}
+						focus={focus}
+						status={status}
+						query={query}
+						onQuery={query => dispatch({ type: "search", query })}
+						onFocus={explore}
+					/>
 					<ProjectGraph
 						index={index}
 						selection={graph}
 						status={status}
-						onNavigate={graph => navigate({ graph })}
+						onNavigate={selection => dispatch({ type: "graph", selection })}
 						onFocus={explore}
-						onChange={changeId => navigate({ view: "Changes", change: { changeId, view: "git-diff" } })}
+						onChange={id => dispatch({ type: "diff", id })}
 					/>
 				</div>
 			) : <p className={styles.message}>No source files found in this project.</p>)}
@@ -115,9 +85,9 @@ export function ProjectWorkspace({ project, comparison }: ProjectWorkspaceProps)
 				<VisualiserWorkspace
 					report={report}
 					selection={change}
-					onNavigate={selectChange}
+					onNavigate={selection => dispatch({ type: "change", selection })}
 					onExplore={explore}
-					canExplore={id => index.byId.has(id)}
+					canExplore={canExplore}
 				/>
 			) : <p className={styles.message}>No changed declarations in this project.</p>)}
 

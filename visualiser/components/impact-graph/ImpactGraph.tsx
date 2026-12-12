@@ -1,33 +1,22 @@
-import type { DependencyEdge } from "../../../src/graph/dependency-graph";
-import type { ImpactPathEdge } from "../../../src/graph/dependency-reachability";
+import type { ImpactGraphData } from "../../report-model/impact-view";
 import { ImpactCanvas } from "../impact-canvas/ImpactCanvas";
-import { minimumCanvasHeight } from "../../report-model/impact-graph-layout";
-import type { ImpactSymbol } from "../../report-model/impact-graph-layout";
 import styles from "./impact-graph.module.css";
 
 interface ImpactGraphProps {
 	id: string;
-	change: ImpactSymbol;
-	dependents: readonly ImpactSymbol[];
-	edges: readonly DependencyEdge[];
-	selectedId: string;
-	path?: readonly ImpactPathEdge[];
-	hasCycles?: boolean;
+	graph: ImpactGraphData;
 	hidden: boolean;
 	onSelect: (id: string) => void;
 }
 
-export function ImpactGraph({ id, change, dependents, edges, selectedId, path = [], hasCycles, hidden, onSelect }: ImpactGraphProps) {
+export function ImpactGraph({ id, graph, hidden, onSelect }: ImpactGraphProps) {
 	const titleId = `${id}-title`;
-	const symbols = [change, ...dependents];
-	const rows = Map.groupBy(symbols, ({ distance }) => distance);
-	const directCount = rows.get(1)?.length ?? 0;
-	const indirectCount = dependents.length - directCount;
+	const { changedName, rows, edges, selectedId, path, directCount, indirectCount, hasCycles } = graph;
 
 	return (
 		<section id={id} className={styles.graph} aria-labelledby={titleId} hidden={hidden}>
 			<header className={styles.heading}>
-				<h2 id={titleId}>Impact of {change.name}</h2>
+				<h2 id={titleId}>Impact of {changedName}</h2>
 				<p>
 					{directCount} direct {directCount === 1 ? "dependent" : "dependents"} / {indirectCount} transitive{" "}
 					{indirectCount === 1 ? "dependent" : "dependents"}
@@ -39,7 +28,6 @@ export function ImpactGraph({ id, change, dependents, edges, selectedId, path = 
 				edges={edges}
 				selectedId={selectedId}
 				path={path}
-				minHeight={minimumCanvasHeight(Math.max(...rows.keys()))}
 				visible={!hidden}
 				onSelect={onSelect}
 			/>

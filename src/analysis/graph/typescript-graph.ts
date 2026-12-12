@@ -55,6 +55,15 @@ export function buildTypeScriptGraph(
   }, undefined, undefined, { allowNoInputs: true });
 }
 
+/** Project the graph onto the JSON fields exposed by the graph command. */
+export function graphReport(configFile: string) {
+  const { configPath, diagnostics, sourceFiles, nodes, edges, parameterSignatures } =
+    buildTypeScriptGraph(configFile, { includeDiagnostics: true });
+  return { configPath, diagnostics, sourceFiles, nodes, edges, parameterSignatures };
+}
+
+export type GraphReport = ReturnType<typeof graphReport>;
+
 export function mergeGraphDiagnostics(
   graph: ReturnType<typeof collectTypeScriptGraph>, projectDiagnostics: readonly ProjectDiagnostic[] = [],
 ) {

@@ -1,17 +1,10 @@
 import { useMemo } from "react";
-import { minimumCanvasHeight, type ImpactSymbol } from "../../report-model/impact-graph-layout";
+import type { GraphSelection } from "../../report-model/navigation";
 import { neighbourhood, type Direction, type ProjectIndex } from "../../report-model/project-graph";
-import { pathSteps } from "../../report-model/path-steps";
+import { projectRows, projectSelection } from "../../report-model/project-view";
 import { DependencyPath } from "../dependency-path/DependencyPath";
 import { ImpactCanvas } from "../impact-canvas/ImpactCanvas";
 import styles from "./project-graph.module.css";
-
-export interface GraphSelection {
-	focus: string;
-	selected: string;
-	direction: Direction;
-	depth: number;
-}
 
 interface ProjectGraphProps {
 	index: ProjectIndex;
@@ -26,41 +19,13 @@ const directions: Direction[] = ["Dependencies", "Dependents", "Both"];
 
 export function ProjectGraph({ index, selection, status, onNavigate, onFocus, onChange }: ProjectGraphProps) {
 	const { focus, direction, depth } = selection;
-	const { levels, edges, pathTo } = useMemo(() => neighbourhood(index, focus, direction, depth), [index, focus, direction, depth]);
-	const root = index.byId.get(focus)!;
-	const selected = index.byId.get(levels.has(selection.selected) ? selection.selected : focus)!;
-	const level = levels.get(selected.id)!;
-	const distance = Math.abs(level);
-	const path = pathTo(selected.id);
-	const steps = pathSteps(path, id => index.byId.get(id)!.name);
-	const end = level < 0 ? selected : root;
-	if (distance) steps.push({
-		symbolId: end.id,
-		symbolName: end.name,
-		evidence: [{
-			description: end.kind,
-			locations: end.file && end.line ? [{ file: end.file, line: end.line, column: end.column }] : [],
-		}],
-	});
-	const rows = useMemo(() => {
-		const groups = new Map<number, ImpactSymbol[]>();
-		let top = 0;
-		for (const value of levels.values()) top = Math.min(value, top);
-		for (const [id, value] of levels) {
-			const node = index.byId.get(id)!;
-			const row = value - top;
-			const label = value === 0 ? "Focus" : value < 0 ? "Dependency" : "Dependent";
-			if (!groups.has(row)) groups.set(row, []);
-			groups.get(row)!.push({
-				id, name: node.name, distance: Math.abs(value), label, status: status.get(id),
-				title: node.file && node.line ? node.name + " · " + node.file + ":" + node.line : node.name,
-			});
-		}
-		return groups;
-	}, [index, levels, status]);
-	const relation = level < 0 ? "dependency" : "dependent";
-	const description = !distance ? "Focused " + selected.kind
-		: distance === 1 ? "Direct " + relation + " / 1 hop" : "Transitive " + relation + " / " + distance + " hops";
+	const graph = useMemo(() => neighbourhood(index, focus, direction, depth), [index, focus, direction, depth]);
+	const { levels, edges } = graph;
+	const rows = useMemo(() => projectRows(index, levels, status), [index, levels, status]);
+	const { root, selected, focused, path, steps, description, related } = useMemo(
+		() => projectSelection(index, graph, focus, selection.selected),
+		[index, graph, focus, selection.selected],
+	);
 
 	return (
 		<>
@@ -92,7 +57,6 @@ export function ProjectGraph({ index, selection, status, onNavigate, onFocus, on
 					edges={edges}
 					selectedId={selected.id}
 					path={path}
-					minHeight={minimumCanvasHeight(Math.max(...rows.keys()))}
 					visible
 					onSelect={id => onNavigate({ ...selection, selected: id })}
 				/>
@@ -100,27 +64,22 @@ export function ProjectGraph({ index, selection, status, onNavigate, onFocus, on
 			</section>
 			<DependencyPath
 				symbolName={selected.name}
-				distance={distance}
 				description={description}
 				steps={steps}
-				onExplore={distance ? () => onFocus(selected.id) : undefined}
+				onExplore={focused ? undefined : () => onFocus(selected.id)}
 			>
 				{selected.file && <p>{selected.file}{selected.line && ":" + selected.line}</p>}
 				{selected.inferredType && <p><code>{selected.inferredType}</code></p>}
 				{status.has(selected.id) && <button type="button" onClick={() => onChange(selected.id)}>View Git diff</button>}
-				{!distance && (
+				{focused && (
 					<div className={styles.related}>
 						{levels.size === 1 && <p>No other nodes in this direction.</p>}
-						{Array.from(levels, ([id, level]) => {
-							if (Math.abs(level) !== 1) return null;
-							const node = index.byId.get(id)!;
-							return (
-								<button type="button" key={id} onClick={() => onNavigate({ ...selection, selected: id })}>
-									{node.name}
-									<small>{level < 0 ? "Dependency" : "Dependent"}{node.line && " · " + node.file + ":" + node.line}</small>
-								</button>
-							);
-						})}
+						{related.map(({ node, label }) => (
+							<button type="button" key={node.id} onClick={() => onNavigate({ ...selection, selected: node.id })}>
+								{node.name}
+								<small>{label}{node.line && " · " + node.file + ":" + node.line}</small>
+							</button>
+						))}
 					</div>
 				)}
 			</DependencyPath>

@@ -1,29 +1,18 @@
 import { useId } from "react";
+import type { DependencyPathStep } from "../../report-model/path-steps";
 import styles from "./dependency-path.module.css";
-
-export interface DependencyPathStep {
-	symbolId: string;
-	symbolName: string;
-	evidence: readonly {
-		description: string;
-		locations: readonly { file: string; line: number; column?: number }[];
-	}[];
-	changed?: boolean;
-}
 
 interface DependencyPathProps {
 	symbolName: string;
-	distance: number;
 	steps: readonly DependencyPathStep[];
 	baseline?: boolean;
-	description?: string;
+	description: string;
 	onExplore?: () => void;
 	children?: React.ReactNode;
 }
 
-export function DependencyPath({ symbolName, distance, steps, baseline, description, onExplore, children }: DependencyPathProps) {
+export function DependencyPath({ symbolName, steps, baseline, description, onExplore, children }: DependencyPathProps) {
 	const titleId = useId();
-	const dependent = distance === 1 ? "Direct dependent / 1 hop" : `Transitive dependent / ${distance} hops`;
 
 	return (
 		<aside className={styles.inspector} aria-labelledby={titleId}>
@@ -31,7 +20,7 @@ export function DependencyPath({ symbolName, distance, steps, baseline, descript
 
 			<div className={styles.detail} aria-live="polite">
 				<h3>{symbolName}</h3>
-				<p>{description ?? (distance === 0 ? "Changed symbol" : dependent)}</p>
+				<p>{description}</p>
 				{baseline && <p>Evidence from baseline</p>}
 				{children}
 				{onExplore && <button type="button" onClick={onExplore}>Explore {symbolName}</button>}
@@ -44,9 +33,12 @@ export function DependencyPath({ symbolName, distance, steps, baseline, descript
 								<div className={styles.evidence} key={description}>
 									<span>{description}</span>
 									{locations.map(({ file, line, column }, index) => (
-									<span key={`${file}:${line}:${column}:${index}`} title={column === undefined ? undefined : `Column ${column}`}>
-										{file}:{line}
-									</span>
+										<span
+											key={`${file}:${line}:${column}:${index}`}
+											title={column === undefined ? undefined : `Column ${column}`}
+										>
+											{file}:{line}
+										</span>
 									))}
 								</div>
 							))}

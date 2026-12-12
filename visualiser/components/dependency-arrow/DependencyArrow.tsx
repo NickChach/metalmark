@@ -1,8 +1,7 @@
 import { BaseEdge } from "@xyflow/react";
-import type { Edge, EdgeProps } from "@xyflow/react";
+import type { EdgeProps } from "@xyflow/react";
+import type { DependencyWire } from "../impact-canvas/flow-graph";
 import styles from "./dependency-arrow.module.css";
-
-export type DependencyWire = Edge<{ inPath: boolean }, "dependency">;
 
 export function DependencyArrow({ id, sourceX, sourceY, targetX, targetY, data }: EdgeProps<DependencyWire>) {
 	const offset = sourceY <= targetY ? -5 : 5;

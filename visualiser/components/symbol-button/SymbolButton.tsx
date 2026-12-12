@@ -1,21 +1,10 @@
 import { Handle, Position } from "@xyflow/react";
-import type { Node, NodeProps } from "@xyflow/react";
+import type { NodeProps } from "@xyflow/react";
+import type { SymbolNode } from "../impact-canvas/flow-graph";
 import styles from "./symbol-button.module.css";
 
-export type SymbolNode = Node<{
-	name: string;
-	label?: string;
-	status?: string;
-	title?: string;
-	distance: number;
-	inPath: boolean;
-	selected: boolean;
-	onSelect: (id: string) => void;
-}, "symbol">;
-
 export function SymbolButton({ id, data }: NodeProps<SymbolNode>) {
-	const { name, distance, inPath, selected, onSelect } = data;
-	const label = data.label ?? (distance === 0 ? "Changed" : distance === 1 ? "Direct" : "Transitive");
+	const { name, label, inPath, selected, onSelect } = data;
 
 	return (
 		<>
@@ -25,7 +14,7 @@ export function SymbolButton({ id, data }: NodeProps<SymbolNode>) {
 				className={styles.node}
 				type="button"
 				title={data.title ?? name}
-				data-changed={!!data.status || label === "Changed"}
+				data-changed={data.changed}
 				data-in-path={inPath}
 				aria-pressed={selected}
 				onClick={() => onSelect(id)}

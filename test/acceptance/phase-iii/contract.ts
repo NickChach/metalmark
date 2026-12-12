@@ -28,6 +28,7 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
   ],
   "dashboard.mjs": [
     "dashboard / homepage shows a graph and opens the diff view",
+    "dashboard / reselecting the changed root preserves Back and Forward history",
     "graph / renders the symbols, typed edges and distance groups",
     "graph / wide rows scroll inside the graph and both ends remain selectable",
     "paths / selecting a graph node shows its ordered hops and every evidence location",

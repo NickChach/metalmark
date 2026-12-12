@@ -75,6 +75,22 @@ describe("local dashboard", () => {
     await explorer.getByRole("heading", { name: "freightFee" }).waitFor();
   });
 
+  test("dashboard / reselecting the changed root preserves Back and Forward history", async t => {
+    const page = await openChanges(t);
+    const root = symbol(page, "freightFee Changed");
+    await root.click();
+    await page.getByRole("button", { name: /Back/u }).click();
+    await page.getByRole("region", { name: "Project graph" }).waitFor();
+    await page.getByRole("button", { name: /Forward/u }).click();
+    await root.waitFor();
+    assert.equal(await root.getAttribute("aria-pressed"), "true");
+    await symbol(page, "manifest Transitive").click();
+    await page.getByRole("button", { name: /Back/u }).click();
+    await root.click();
+    await page.getByRole("button", { name: /Forward/u }).click();
+    await inspector(page).getByRole("heading", { name: "manifest" }).waitFor();
+  });
+
   test("graph / renders the symbols, typed edges and distance groups", async t => {
     const page = await open(t, "/acceptance");
     const region = graph(page);

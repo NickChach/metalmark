@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useState } from "react";
-import { pathSteps } from "../../report-model/path-steps";
+import { useId, useMemo, useState } from "react";
+import { impactView, indexChanges } from "../../report-model/impact-view";
+import type { ChangeSelection } from "../../report-model/navigation";
 import { ChangedFiles } from "../changed-files/ChangedFiles";
 import { DependencyCycles } from "../dependency-cycles/DependencyCycles";
 import { DependencyPath } from "../dependency-path/DependencyPath";
@@ -11,55 +12,28 @@ import { ReportViewSwitcher } from "../report-view-switcher/ReportViewSwitcher";
 import type { RepositoryReport, VisualiserReport } from "../../report-model/report";
 import styles from "./visualiser-workspace.module.css";
 
-export interface ChangeSelection {
-	changeId?: string;
-	symbolId?: string;
-	view: "impact-graph" | "git-diff";
-}
+type SelectionProps =
+	| { selection: ChangeSelection; onNavigate: (selection: ChangeSelection) => void }
+	| { selection?: never; onNavigate?: never };
 
-interface VisualiserWorkspaceProps {
+type VisualiserWorkspaceProps = SelectionProps & {
 	report: VisualiserReport | RepositoryReport;
-	selection?: ChangeSelection;
-	onNavigate?: (selection: ChangeSelection) => void;
 	onExplore?: (id: string) => void;
 	canExplore?: (id: string) => boolean;
-}
+};
 
 export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, canExplore }: VisualiserWorkspaceProps) {
-	const changes = "changes" in report ? report.changes : [report];
+	const index = useMemo(() => indexChanges(report), [report]);
+	const { files, symbolName } = index;
 	const workspaceId = useId();
 	const impactPanelId = `${workspaceId}-impact-graph`;
 	const diffPanelId = `${workspaceId}-git-diff`;
 	const [local, setLocal] = useState<ChangeSelection>({ view: "impact-graph" });
-	const current = selection ?? local;
 	const navigate = onNavigate ?? setLocal;
-	const { view, changeId, symbolId } = current;
-	const active = changes.find(({ change }) => change.symbolId === changeId) ?? changes[0];
-	if (!active) return null;
-
-	const { change, dependents, edges, cycles } = active;
-	const selected = dependents.find(({ id }) => id === symbolId);
-	const selectedId = selected?.id ?? change.symbolId;
-
-	const names = new Map(report.symbols.map(({ id, name }) => [id, name]));
-	const symbolName = (id: string) => names.get(id) ?? id;
-	const changedName = symbolName(change.symbolId);
-	const changedSymbol = { id: change.symbolId, name: changedName, distance: 0 };
-	const affectedSymbols = dependents.map(({ id, distance }) => ({ id, name: symbolName(id), distance }));
-	const files = changes.map(({ change: { path, status, symbolId } }) => ({
-		path, status, symbolId, symbolName: symbolName(symbolId),
-	}));
-
-	const steps = pathSteps(selected?.path ?? [], symbolName);
-	steps.push({
-		symbolId: change.symbolId,
-		symbolName: changedName,
-		evidence: [{
-			description: "Changed declaration",
-			locations: [{ file: change.path, line: selected?.baseline ? change.baselineLine ?? change.line : change.line }],
-		}],
-		changed: true,
-	});
+	const model = impactView(index, selection ?? local);
+	if (!model) return null;
+	const { current, change, changedName, selectedId, graph, cycles, description, steps, baseline } = model;
+	const { view } = current;
 
 	function focusSymbol(id: string) {
 		navigate({ changeId: id, view: "impact-graph" });
@@ -82,12 +56,7 @@ export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, 
 				<ImpactGraph
 					id={impactPanelId}
 					hidden={view !== "impact-graph"}
-					change={changedSymbol}
-					dependents={affectedSymbols}
-					edges={edges}
-					selectedId={selectedId}
-					path={selected?.path}
-					hasCycles={cycles && cycles.length > 0}
+					graph={graph}
 					onSelect={symbolId => navigate({ ...current, symbolId })}
 				/>
 
@@ -103,8 +72,13 @@ export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, 
 				/>
 			</div>
 
-			<DependencyPath symbolName={symbolName(selectedId)} distance={selected?.distance ?? 0} steps={steps} baseline={selected?.baseline}
-				onExplore={canExplore?.(selectedId) && onExplore ? () => onExplore(selectedId) : undefined} />
+			<DependencyPath
+				symbolName={symbolName(selectedId)}
+				description={description}
+				steps={steps}
+				baseline={baseline}
+				onExplore={canExplore?.(selectedId) && onExplore ? () => onExplore(selectedId) : undefined}
+			/>
 		</div>
 	);
 }

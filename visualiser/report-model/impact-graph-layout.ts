@@ -2,14 +2,15 @@ export interface ImpactSymbol {
 	id: string;
 	name: string;
 	distance: number;
-	label?: string;
+	label: string;
+	changed: boolean;
 	status?: string;
 	title?: string;
 }
 
 export type ImpactRows = ReadonlyMap<number, readonly ImpactSymbol[]>;
 
-interface CanvasSize {
+export interface CanvasSize {
 	width: number;
 	height: number;
 }
