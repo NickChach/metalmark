@@ -2,7 +2,14 @@ name: Metalmark tests
 
 on:
     push:
+        branches: [main, dev]
+    pull_request:
         branches: [main]
+    workflow_dispatch:
+
+concurrency:
+    group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+    cancel-in-progress: true
 
 permissions:
     contents: read
@@ -10,6 +17,8 @@ permissions:
 jobs:
     test:
         runs-on: ubuntu-latest
+        env:
+            FULL_CHECKS: ${{ github.event_name != 'push' || github.ref != 'refs/heads/dev' }}
         steps:
             - uses: actions/checkout@v7
               with:
@@ -19,6 +28,18 @@ jobs:
                   node-version-file: .nvmrc
             - run: npm ci
             - run: npm ci --prefix visualiser
-            - run: npm exec -- playwright-core install --with-deps --only-shell chromium
-            - run: npm run audit
             - run: npm run check --prefix visualiser
+            - name: Typecheck and run unit tests
+              if: env.FULL_CHECKS == 'false'
+              run: |
+                  npm run typecheck
+                  npm test
+            - name: Install Chromium
+              if: env.FULL_CHECKS == 'true'
+              run: npm exec -- playwright-core install --with-deps --only-shell chromium
+            - name: Run all acceptance phases and unit tests
+              if: env.FULL_CHECKS == 'true'
+              run: npm run audit
+            - name: Build the visualiser for production
+              if: env.FULL_CHECKS == 'true'
+              run: npm run build --prefix visualiser
