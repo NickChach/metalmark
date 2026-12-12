@@ -35,8 +35,21 @@ export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible
 
 	useEffect(() => {
 		const element = viewport.current;
-		if (visible && element) element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
-	}, [visible, minWidth]);
+		if (!visible || !element) return;
+		const revealSelection = () => {
+			const selected = element.querySelector('button[aria-pressed="true"]');
+			const bounds = element.getBoundingClientRect();
+			const node = selected?.getBoundingClientRect();
+			if (!node) {
+				element.scrollLeft = (element.scrollWidth - element.clientWidth) / 2;
+			} else if (node.left < bounds.left || node.right > bounds.right) {
+				element.scrollLeft += node.left - bounds.left + (node.width - bounds.width) / 2;
+			}
+		};
+		const observer = new ResizeObserver(revealSelection);
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, [visible, minWidth, selectedId, size?.width]);
 
 	useEffect(() => {
 		const element = canvas.current;
@@ -50,15 +63,20 @@ export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible
 		return () => observer.disconnect();
 	}, []);
 
-	const traceNodes = new Set([selectedId, ...path.map(({ to }) => to)]);
+	const traceNodes = new Set([selectedId, ...path.flatMap(({ from, to }) => [from, to])]);
+	const levels = new Map(Array.from(rows, ([level, nodes]) => nodes.map(node => [node.id, level] as const)).flat());
 	const traceEdges = new Set(path.flatMap(edgesForHop).map(dependencyKey));
 	const graphEdges = edges.map((edge): DependencyWire => {
 		const id = dependencyKey(edge);
 		const inPath = traceEdges.has(id);
+		const sourceLevel = levels.get(edge.from)!;
+		const targetLevel = levels.get(edge.to)!;
 		return {
 			id,
 			source: edge.from,
 			target: edge.to,
+			sourceHandle: sourceLevel < targetLevel ? "bottom" : "top",
+			targetHandle: sourceLevel > targetLevel ? "bottom" : "top",
 			type: "dependency",
 			data: { inPath },
 			zIndex: inPath ? 1 : 0,
@@ -73,6 +91,9 @@ export function ImpactCanvas({ rows, edges, selectedId, path, minHeight, visible
 				type: "symbol",
 				data: {
 					name: symbol.name,
+					label: symbol.label,
+					status: symbol.status,
+					title: symbol.title,
 					distance: symbol.distance,
 					inPath: traceNodes.has(symbol.id),
 					selected: symbol.id === selectedId,

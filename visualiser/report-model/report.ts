@@ -49,3 +49,22 @@ export type VisualiserReport = ReportContext & ImpactView;
 export interface RepositoryReport extends ReportContext {
 	changes: readonly ImpactView[];
 }
+
+export interface ProjectNode extends ReportSymbol {
+	kind: string;
+	file?: string;
+	line?: number;
+	column?: number;
+	inferredType?: string;
+}
+
+export interface ProjectReport {
+	name: string;
+	nodes: readonly ProjectNode[];
+	edges: readonly DependencyEdge[];
+	diagnostics: GitDiffReport["diagnostics"]["head"];
+}
+
+export type Comparison =
+	| { report: RepositoryReport; diagnostics: GitDiffReport["diagnostics"] }
+	| { unavailable: string };

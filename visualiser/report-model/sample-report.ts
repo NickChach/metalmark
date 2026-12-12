@@ -46,3 +46,18 @@ export const sampleReport: VisualiserReport = {
 	edges: graph.edges,
 	cycles: [],
 };
+
+export const sampleProject = {
+	name: sampleReport.repository,
+	nodes: symbols.map(symbol => {
+		const site = calls.find(call => call.from === symbol.id)?.evidence;
+		return { ...symbol, kind: "function", file: site?.file ?? change.path, line: site?.line ?? change.line };
+	}),
+	edges: graph.edges,
+	diagnostics: [],
+};
+
+export const sampleComparison = {
+	report: { ...sampleReport, changes: [sampleReport] },
+	diagnostics: { baseline: [], head: [] },
+};

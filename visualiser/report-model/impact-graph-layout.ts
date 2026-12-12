@@ -2,6 +2,9 @@ export interface ImpactSymbol {
 	id: string;
 	name: string;
 	distance: number;
+	label?: string;
+	status?: string;
+	title?: string;
 }
 
 export type ImpactRows = ReadonlyMap<number, readonly ImpactSymbol[]>;
@@ -11,8 +14,8 @@ interface CanvasSize {
 	height: number;
 }
 
-const nodeHeight = 55;
-const minimumNodeWidth = 130;
+const nodeHeight = 64;
+const minimumNodeWidth = 156;
 const columnGap = 8;
 const horizontalPadding = 24;
 const rowPadding = 24;

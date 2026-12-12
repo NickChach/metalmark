@@ -16,9 +16,12 @@ interface DependencyPathProps {
 	distance: number;
 	steps: readonly DependencyPathStep[];
 	baseline?: boolean;
+	description?: string;
+	onExplore?: () => void;
+	children?: React.ReactNode;
 }
 
-export function DependencyPath({ symbolName, distance, steps, baseline }: DependencyPathProps) {
+export function DependencyPath({ symbolName, distance, steps, baseline, description, onExplore, children }: DependencyPathProps) {
 	const titleId = useId();
 	const dependent = distance === 1 ? "Direct dependent / 1 hop" : `Transitive dependent / ${distance} hops`;
 
@@ -28,10 +31,12 @@ export function DependencyPath({ symbolName, distance, steps, baseline }: Depend
 
 			<div className={styles.detail} aria-live="polite">
 				<h3>{symbolName}</h3>
-				<p>{distance === 0 ? "Changed symbol" : dependent}</p>
+				<p>{description ?? (distance === 0 ? "Changed symbol" : dependent)}</p>
 				{baseline && <p>Evidence from baseline</p>}
+				{children}
+				{onExplore && <button type="button" onClick={onExplore}>Explore {symbolName}</button>}
 
-				<ol className={styles.path} role="list">
+				{!!steps.length && <ol className={styles.path} role="list">
 					{steps.map(({ symbolId, symbolName, evidence, changed }) => (
 						<li key={symbolId} data-changed={changed}>
 							<strong>{symbolName}</strong>
@@ -47,7 +52,7 @@ export function DependencyPath({ symbolName, distance, steps, baseline }: Depend
 							))}
 						</li>
 					))}
-				</ol>
+				</ol>}
 			</div>
 		</aside>
 	);

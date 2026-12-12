@@ -152,7 +152,7 @@ invocation syntax in the compiler program and excludes the `import()` expression
 metalmark -graph
 ```
 
-The JSON report contains `configPath`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
+The JSON report contains `configPath`, `sourceFiles`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
 node, including symbols with no edges.
 
 Static literal keys retain their identity through parentheses and type-only syntax such as `["count" as const]`. This applies to computed
@@ -323,22 +323,28 @@ Self-dependencies appear as one-member components.
 
 ## Open the local dashboard
 
-From a Git project with a committed baseline, run
+From a TypeScript project, run
 
 ```sh
 metalmark -visualiser
 ```
 
-Open the loopback URL printed in the terminal, normally [http://127.0.0.1:3000](http://127.0.0.1:3000). Select a changed
-declaration to see its direct and transitive dependents, Git diff and reachable circular dependencies. Select a graph node to
-inspect its shortest dependency path and the source locations for each hop. Reload to compare the latest working tree against HEAD.
-Press Ctrl+C to stop the server.
+Open the URL printed in the terminal, normally [http://127.0.0.1:3000](http://127.0.0.1:3000). The explorer opens for the
+current project even if the working tree is clean or the project has no Git repository.
 
+- **Explorer** shows the source files loaded from the selected tsconfig. Expand a folder and file or search for a symbol,
+  file path or kind. Select a declaration to focus its graph. Select File dependencies to see module relationships.
+- **Dependencies** follows outgoing edges. **Dependents** follows incoming edges. **Both** shows the two traversals together.
+  Depth starts at one hop. Choose a higher depth or All to follow longer paths. Arrows point towards dependencies.
+- Select a graph node to inspect its shortest path and source locations. Choose Explore in the inspector to centre the graph
+  on that node. Back and Forward revisit earlier selections and views.
+- **Cycles** lists circular dependencies across the whole project. Select a member to explore it.
+- **Changes** compares HEAD with the working tree when Git has at least one commit. A, M and D indicate added, modified
+  and deleted declarations. Select a change to inspect its impact or switch to Git diff. Deleted declarations remain in Changes.
+
+Reload the page to analyse the latest files. Expand diagnostic notices to inspect errors and warnings. Press Ctrl+C to stop the server.
 Use `metalmark -visualiser -project ./desktop/tsconfig.json -port 4000` to choose a project and port.
-Run `metalmark -visualiser -sample` for the demo without a Git project.
-
-If either snapshot has errors or warnings, the dashboard displays a notice above the results. Expand HEAD or Working tree to
-inspect the diagnostic codes, locations and messages, including when there are no changed declarations.
+Run `metalmark -visualiser -sample` for the demo.
 
 ## Try a source transformation
 

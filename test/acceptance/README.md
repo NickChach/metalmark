@@ -118,7 +118,7 @@ Run `npm run audit -- phase-iii` to run the four Phase III suites. The [case inv
 | Direct and transitive impact reporting | Check exact IDs and minimum distances through three hops, a shortcut, shared callers, repeated calls, an unreachable symbol and an isolated target. Check displayed counts and distance labels in the browser. [CLI cases](phase-iii/impact.ts), [browser cases](phase-iii/dashboard.mjs) |
 | Circular dependency detection | Compare exact strongly connected components and their relationship kinds for overlapping loops, a self-call, mutually importing files, a component with both calls and references, outside callers, and a diamond with a same-depth edge. Remove a return edge and check the new result. In the live dashboard, inspect the members and relationship kind of a call cycle. [Cycle cases](phase-iii/cycles.ts), [browser cases](phase-iii/dashboard.mjs) |
 
-The browser suite starts Next on an ephemeral loopback port using a disposable copy of the visualiser. Its component cases mount a [known report](phase-iii/workspace-fixture.tsx) at a test route. The repository cases use the normal homepage and a real Git checkout. Only the Google Fonts response is substituted for offline rendering.
+The browser suite starts Next on an ephemeral loopback port using a disposable copy of the visualiser. Its component cases mount a [known report](phase-iii/workspace-fixture.tsx) at a test route. The project cases open the normal homepage with pending changes, a clean Git checkout and no Git repository. They verify search, isolated files, graph directions, path evidence, depth, history and navigation from a project-wide cycle. Only the Google Fonts response is substituted for offline rendering.
 
 The Git cases also redirect an import and swap two aliases in an unchanged caller. They distinguish whitespace and ordinary
 comments from changes to statement boundaries, literal text, JSX content, suppression directives and variable binding keywords.
@@ -129,6 +129,6 @@ there are no changed declarations.
 
 The [roadmap](../../whitepaper.md#phase-iii--interactive-analysis) defines the behaviors.
 
-- The local dashboard receives the fixture's absolute tsconfig path through `METALMARK_PROJECT`. Its initial comparison is HEAD to the working tree.
+- The built CLI starts the local dashboard with `-visualiser` in the fixture directory. The explorer loads the project graph independently of the optional HEAD to working tree comparison.
 - The built CLI receives `diff --project tsconfig.json --base <revision> --head <revision|INDEX|WORKTREE>` or `--patch <path>` in place of `--head`. The assertions read `changes[]` with declaration `id`, `status` (added, modified or deleted), and per-declaration `dependents[]` with `id` and minimum `distance`. Branch comparisons in this suite use the two named endpoints. A replaced declaration can be represented as a deletion and an addition.
 - The built CLI receives `cycles --project tsconfig.json`. The assertions compare `cycles[]` with the member IDs and internal relationship kinds of each cyclic component. Component and member order are immaterial.

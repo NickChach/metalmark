@@ -1,5 +1,6 @@
 import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
+import { relativeSourcePath } from "../../graph/source-identity.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
@@ -38,7 +39,11 @@ export function buildTypeScriptGraph(
   { includeDiagnostics = false, ...options }: GraphOptions & { includeDiagnostics?: boolean } = {},
 ) {
   return withTypeScriptProject(configFile, context => {
-    const graph = collectTypeScriptGraph(context, options);
+    const directory = dirname(context.configPath);
+    const graph = {
+      ...collectTypeScriptGraph(context, options),
+      sourceFiles: context.sourceFiles.map(path => relativeSourcePath(directory, path)).sort(),
+    };
     const hasMdx = graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"));
     if (!hasMdx && !context.sourceFiles.length) {
       const noInputs = context.reportMetadata.diagnostics?.find(({ code }) => code === "TS18003");

@@ -1,46 +1,39 @@
 "use client";
 
 import { useId, useState } from "react";
-import type { DependencyKind } from "../../../src/graph/dependency-graph";
+import { pathSteps } from "../../report-model/path-steps";
 import { ChangedFiles } from "../changed-files/ChangedFiles";
 import { DependencyCycles } from "../dependency-cycles/DependencyCycles";
 import { DependencyPath } from "../dependency-path/DependencyPath";
-import type { DependencyPathStep } from "../dependency-path/DependencyPath";
 import { GitDiff } from "../git-diff/GitDiff";
 import { ImpactGraph } from "../impact-graph/ImpactGraph";
 import { ReportViewSwitcher } from "../report-view-switcher/ReportViewSwitcher";
-import { edgesForHop, type RepositoryReport, type VisualiserReport } from "../../report-model/report";
+import type { RepositoryReport, VisualiserReport } from "../../report-model/report";
 import styles from "./visualiser-workspace.module.css";
 
-type ReportView = "impact-graph" | "git-diff";
-
-const relationshipLabels: Record<DependencyKind, string> = {
-	CALLS: "Calls",
-	EXTENDS: "Extends",
-	IMPLEMENTS: "Implements",
-	IMPORTS: "Imports",
-	IPC: "Communicates with",
-	READS: "Reads",
-	REFERENCES: "References",
-	RENDERS: "Renders",
-	TESTS: "Tests",
-	TYPE_DEPENDS_ON: "Uses the type of",
-	WRITES: "Writes to",
-};
+export interface ChangeSelection {
+	changeId?: string;
+	symbolId?: string;
+	view: "impact-graph" | "git-diff";
+}
 
 interface VisualiserWorkspaceProps {
 	report: VisualiserReport | RepositoryReport;
-	initialSymbolId?: string;
+	selection?: ChangeSelection;
+	onNavigate?: (selection: ChangeSelection) => void;
+	onExplore?: (id: string) => void;
+	canExplore?: (id: string) => boolean;
 }
 
-export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorkspaceProps) {
+export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, canExplore }: VisualiserWorkspaceProps) {
 	const changes = "changes" in report ? report.changes : [report];
 	const workspaceId = useId();
 	const impactPanelId = `${workspaceId}-impact-graph`;
 	const diffPanelId = `${workspaceId}-git-diff`;
-	const [view, setView] = useState<ReportView>("impact-graph");
-	const [symbolId, setSymbolId] = useState(initialSymbolId);
-	const [changeId, setChangeId] = useState(changes[0]?.change.symbolId);
+	const [local, setLocal] = useState<ChangeSelection>({ view: "impact-graph" });
+	const current = selection ?? local;
+	const navigate = onNavigate ?? setLocal;
+	const { view, changeId, symbolId } = current;
 	const active = changes.find(({ change }) => change.symbolId === changeId) ?? changes[0];
 	if (!active) return null;
 
@@ -57,14 +50,7 @@ export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorks
 		path, status, symbolId, symbolName: symbolName(symbolId),
 	}));
 
-	const steps: DependencyPathStep[] = (selected?.path ?? []).map(hop => ({
-		symbolId: hop.from,
-		symbolName: symbolName(hop.from),
-		evidence: edgesForHop(hop).map(({ to, kind, evidence }) => ({
-			description: `${relationshipLabels[kind]} ${symbolName(to)} at`,
-			locations: evidence,
-		})),
-	}));
+	const steps = pathSteps(selected?.path ?? [], symbolName);
 	steps.push({
 		symbolId: change.symbolId,
 		symbolName: changedName,
@@ -76,9 +62,7 @@ export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorks
 	});
 
 	function focusSymbol(id: string) {
-		setChangeId(id);
-		setSymbolId(id);
-		setView("impact-graph");
+		navigate({ changeId: id, view: "impact-graph" });
 	}
 
 	return (
@@ -92,7 +76,7 @@ export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorks
 						{ id: "git-diff", label: "Git diff", panelId: diffPanelId },
 					]}
 					selectedView={view}
-					onSelect={setView}
+					onSelect={view => navigate({ ...current, view })}
 				/>
 
 				<ImpactGraph
@@ -104,7 +88,7 @@ export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorks
 					selectedId={selectedId}
 					path={selected?.path}
 					hasCycles={cycles && cycles.length > 0}
-					onSelect={setSymbolId}
+					onSelect={symbolId => navigate({ ...current, symbolId })}
 				/>
 
 				{view === "impact-graph" && !!cycles?.length && <DependencyCycles cycles={cycles} symbolName={symbolName} />}
@@ -119,7 +103,8 @@ export function VisualiserWorkspace({ report, initialSymbolId }: VisualiserWorks
 				/>
 			</div>
 
-			<DependencyPath symbolName={symbolName(selectedId)} distance={selected?.distance ?? 0} steps={steps} baseline={selected?.baseline} />
+			<DependencyPath symbolName={symbolName(selectedId)} distance={selected?.distance ?? 0} steps={steps} baseline={selected?.baseline}
+				onExplore={canExplore?.(selectedId) && onExplore ? () => onExplore(selectedId) : undefined} />
 		</div>
 	);
 }

@@ -29,6 +29,24 @@
 	font-size: 0.6875rem;
 }
 
+.detail button {
+	display: block;
+	margin-block-start: 0.75rem;
+	padding: 0.375rem 0.625rem;
+	border: 0.0625rem solid var(--blue);
+	background: transparent;
+	color: var(--black);
+	font: inherit;
+	overflow-wrap: anywhere;
+	max-inline-size: 100%;
+	cursor: pointer;
+}
+
+.detail button:hover {
+	background: var(--black);
+	color: var(--white);
+}
+
 .path {
 	display: grid;
 	margin-block-start: 1.1875rem;

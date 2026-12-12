@@ -22,9 +22,9 @@ const commands = new Map<string, ProjectCommand>([
   ["graph", projectCommand(
     "Build the symbol dependency graph with source locations.",
     configFile => {
-      const { configPath, diagnostics, nodes, edges, parameterSignatures } =
+      const { configPath, diagnostics, sourceFiles, nodes, edges, parameterSignatures } =
         buildTypeScriptGraph(configFile, { includeDiagnostics: true });
-      return { configPath, diagnostics, nodes, edges, parameterSignatures };
+      return { configPath, diagnostics, sourceFiles, nodes, edges, parameterSignatures };
     },
   )],
   ["impact", impactCommand],

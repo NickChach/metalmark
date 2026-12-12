@@ -53,6 +53,12 @@ describe("local dashboard", () => {
     return page;
   }
 
+  async function openChanges(t) {
+    const page = await openRepository(t);
+    await page.getByRole("button", { name: /^Changes \(\d+\)$/u }).click({ timeout: 30_000 });
+    return page;
+  }
+
   function graph(page) { return page.getByRole("region", { name: /^Impact of / }); }
   function inspector(page) { return page.getByRole("complementary", { name: "Dependency path" }); }
   function symbol(page, name) { return graph(page).getByRole("button", { name }); }
@@ -60,10 +66,13 @@ describe("local dashboard", () => {
   test("dashboard / homepage shows a graph and opens the diff view", async t => {
     const page = await open(t, "/");
     await page.getByRole("heading", { name: "Metalmark", exact: true }).waitFor();
-    await graph(page).getByRole("button").first().waitFor();
+    const explorer = page.getByRole("region", { name: "Project graph" });
+    await explorer.getByRole("button", { name: /freightFee Focus.*M/u }).waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "View Git diff" }).click();
     assert.equal(await page.getByRole("region", { name: "Analysis diagnostics" }).count(), 0);
-    await page.getByRole("button", { name: "Git diff", exact: true }).click();
-    assert.ok(await page.getByLabel(/^Git diff for /u).isVisible());
+    await page.getByLabel("Git diff for freightFee").waitFor();
+    await page.getByRole("button", { name: "Explorer", exact: true }).click();
+    await explorer.getByRole("heading", { name: "freightFee" }).waitFor();
   });
 
   test("graph / renders the symbols, typed edges and distance groups", async t => {
@@ -143,7 +152,7 @@ describe("local dashboard", () => {
   });
 
   test("cycles / exposes a call cycle in the selected impact view", async t => {
-    const page = await openRepository(t);
+    const page = await openChanges(t);
     await page.getByRole("button", { name: /freightFee.*fee\.ts/u }).click();
     const cycles = page.getByRole("region", { name: /cycles|circular dependencies/iu });
     await cycles.waitFor();
@@ -155,7 +164,7 @@ describe("local dashboard", () => {
   });
 
   test("dashboard / opens the configured local repository and reports both changed files", async t => {
-    const page = await openRepository(t);
+    const page = await openChanges(t);
     const files = page.getByRole("complementary", { name: /Changed files/u });
     assert.equal(await files.getByRole("button").count(), 2);
     await files.getByRole("button", { name: /freightFee.*fee\.ts/u }).click();
@@ -171,6 +180,76 @@ describe("local dashboard", () => {
     await graph(page).getByRole("heading", { name: "Impact of zone" }).waitFor();
     assert.equal(await symbol(page, "manifest Transitive").count(), 0);
     assert.ok(await graph(page).getByText("0 direct dependents / 0 transitive dependents").isVisible());
+    await page.getByRole("button", { name: "Explorer", exact: true }).click();
+    await page.getByRole("region", { name: "Project graph" }).getByRole("heading", { name: "zone" }).waitFor();
+  });
+
+  test("explorer / a clean project supports search, directed paths, history and cycles", async t => {
+    const clean = join(temp.path, "original");
+    renameSync(repository, clean);
+    mkdirSync(repository);
+    t.after(() => {
+      renameSync(repository, join(temp.path, "explored"));
+      renameSync(clean, repository);
+    });
+    project(repository, {
+      "src/math.ts": [
+        "export function amount() { return 1; }",
+        "export function price() { return amount(); }",
+        "export function total() { return price(); }",
+        "export function invoice() { return total(); }",
+      ].join("\n"),
+      "src/unrelated.ts": "export function retry(): number { return retry(); }",
+      "blank.ts": "// no declarations",
+    });
+    commitBaseline(repository);
+    const page = await openRepository(t);
+    const region = page.getByRole("region", { name: "Project graph" });
+    const files = page.getByRole("complementary", { name: "Project files" });
+    await page.getByRole("button", { name: "Changes (0)" }).waitFor({ timeout: 30_000 });
+    await files.getByText("blank.ts", { exact: true }).click();
+    await files.getByRole("button", { name: "File dependencies for blank.ts" }).click();
+    await region.getByRole("heading", { name: "blank.ts" }).waitFor();
+    await files.getByRole("searchbox").fill("total");
+    await files.getByRole("button", { name: /total.*math.ts/u }).click();
+    await region.getByRole("button", { name: "invoice Dependent" }).waitFor();
+    await region.getByRole("button", { name: "price Dependency" }).waitFor();
+    await region.getByRole("button", { name: "Dependencies", exact: true }).click();
+    assert.equal(await region.getByRole("button", { name: /invoice|amount/u }).count(), 0);
+    await region.getByLabel("Depth").selectOption("2");
+    await region.getByRole("button", { name: "amount Dependency" }).click();
+    const steps = await inspector(page).getByRole("listitem").allInnerTexts();
+    assert.match(steps[0], /total.*Calls price.*math.ts:3/su);
+    assert.match(steps[1], /price.*Calls amount.*math.ts:2/su);
+    await inspector(page).getByRole("button", { name: "Explore amount" }).click();
+    await region.getByRole("heading", { name: "amount" }).waitFor();
+    await page.getByRole("button", { name: /Back/u }).click();
+    await region.getByRole("heading", { name: "total" }).waitFor();
+    await inspector(page).getByText("Transitive dependency / 2 hops").waitFor();
+    await page.getByRole("button", { name: /Forward/u }).click();
+    await region.getByRole("button", { name: "Dependents", exact: true }).click();
+    await region.getByRole("button", { name: "total Dependent" }).click();
+    await inspector(page).getByText("Transitive dependent / 2 hops").waitFor();
+    await page.getByRole("button", { name: "Cycles (1)" }).click();
+    await page.getByRole("button", { name: /retry.*unrelated.ts/u }).click();
+    await region.getByRole("heading", { name: "retry" }).waitFor();
+  });
+
+  test("explorer / projects outside Git retain the tree and graph", async t => {
+    const metadata = join(repository, ".git");
+    const backup = join(temp.path, "metadata");
+    renameSync(metadata, backup);
+    t.after(() => renameSync(backup, metadata));
+    const page = await openRepository(t);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByText(/Git changes require/u).waitFor();
+    assert.ok(await page.getByRole("button", { name: "Changes" }).isDisabled());
+    const files = page.getByRole("complementary", { name: "Project files" });
+    await files.getByRole("searchbox").fill("dispatch");
+    await files.getByRole("button", { name: /dispatch.*route.ts/u }).click();
+    await page.getByRole("region", { name: "Project graph" }).getByRole("button", { name: "freightFee Dependency" }).click();
+    await inspector(page).getByText("route.ts:3", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   });
 
   test("dashboard / warns about incomplete analysis and separates diagnostics by snapshot", async t => {
@@ -185,7 +264,7 @@ describe("local dashboard", () => {
     project(repository, { "check.ts": "missingBefore();" });
     commitBaseline(repository);
     writeFileSync(join(repository, "check.ts"), "missingAfter();");
-    const page = await openRepository(t);
+    const page = await openChanges(t);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.getByText("No changed declarations in this project.").waitFor();
     const diagnostics = page.getByRole("region", { name: "Analysis diagnostics" });

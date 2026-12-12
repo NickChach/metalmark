@@ -34,6 +34,8 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "graph / switching to the diff and refocusing the changed symbol resets the path",
     "cycles / exposes a call cycle in the selected impact view",
     "dashboard / opens the configured local repository and reports both changed files",
+    "explorer / a clean project supports search, directed paths, history and cycles",
+    "explorer / projects outside Git retain the tree and graph",
     "dashboard / warns about incomplete analysis and separates diagnostics by snapshot",
   ],
 };

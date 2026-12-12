@@ -6,7 +6,7 @@ import { parseArgs } from "node:util";
 import { requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const visualiserCommand: ProjectCommand = {
-  description: "Start the local dashboard for HEAD and the working tree, or use -sample for a demo.",
+  description: "Explore a TypeScript project, including Git changes when available. Use -sample for a demo.",
   extraUsage: " [--sample] [--port <port>]",
   async run(command, args) {
     const { values } = parseArgs({

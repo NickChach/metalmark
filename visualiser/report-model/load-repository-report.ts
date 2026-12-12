@@ -1,20 +1,48 @@
 import { execFile } from "node:child_process";
-import { resolve } from "node:path";
+import { basename, dirname, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { GitDiffReport } from "../../src/analysis/git/git-diff";
-import type { ReportDependent, RepositoryReport } from "./report";
+import { fileNode } from "../../src/graph/source-identity";
+import type { Comparison, ProjectReport, ReportDependent, RepositoryReport } from "./report";
 
 const run = promisify(execFile);
 const statusLabels = { added: "A", modified: "M", deleted: "D" };
 
-export async function loadRepositoryReport(project: string) {
+async function readReport<T>(command: "graph" | "diff", project: string): Promise<T> {
 	const cli = resolve("..", "dist", "cli.js");
-	const { stdout } = await run(process.execPath, [cli, "diff", "--project", project], {
+	const { stdout } = await run(process.execPath, [cli, command, "--project", project], {
 		encoding: "utf8",
 		maxBuffer: 64 * 1024 * 1024,
 	});
-	const report: GitDiffReport = JSON.parse(stdout);
-	return { diagnostics: report.diagnostics, report: workspaceReport(report) };
+	return JSON.parse(stdout);
+}
+
+type GraphReport = Pick<ProjectReport, "nodes" | "edges"> & {
+	sourceFiles: string[];
+	diagnostics?: ProjectReport["diagnostics"];
+};
+
+export async function loadProject(project: string): Promise<ProjectReport> {
+	const { sourceFiles, nodes, edges, diagnostics = [] } = await readReport<GraphReport>("graph", project);
+	// A source with no imports or declarations can be absent from the dependency graph.
+	const ids = new Set(nodes.map(node => node.id));
+	const files = sourceFiles.map(fileNode).filter(node => !ids.has(node.id));
+	return { name: basename(dirname(project)), nodes: [...nodes, ...files], edges, diagnostics };
+}
+
+export async function loadComparison(project: string): Promise<Comparison> {
+	try {
+		await run("git", ["rev-parse", "--verify", "HEAD"], { cwd: dirname(project) });
+	} catch {
+		return { unavailable: "Git changes require a repository with at least one commit." };
+	}
+	try {
+		const report = await readReport<GitDiffReport>("diff", project);
+		return { diagnostics: report.diagnostics, report: workspaceReport(report) };
+	} catch (error) {
+		console.error(error instanceof Error ? error.message : error);
+		return { unavailable: "Git comparison failed. See the server output for details." };
+	}
 }
 
 function workspaceReport(report: GitDiffReport): RepositoryReport {
