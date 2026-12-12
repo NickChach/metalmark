@@ -30,7 +30,7 @@ export function collectGraphInputs(
   const symbols: readonly ReportedSymbol[] = includeInferredTypes
     ? formatInferredSymbolTypes(checker, index.symbols, inferredTypes)
     : index.symbols;
-  const calls = collectTypeScriptCalls(checker, index, true);
+  const calls = collectTypeScriptCalls(checker, index, { includeCallTypes: true });
   const imports = collectTypeScriptImports(context, index);
   const renders = collectTypeScriptRenderRelationships(checker, index);
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index, inferredTypes);

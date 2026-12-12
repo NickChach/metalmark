@@ -1,11 +1,15 @@
-import { isAccessorDeclaration, isCallExpression, isClassDeclaration, isEnumMember, isPropertyDeclaration, isVariableDeclaration } from "typescript/ast/is";
+import { SyntaxKind } from "typescript/ast";
+import {
+  isAccessorDeclaration, isCallExpression, isClassDeclaration, isEnumMember, isObjectLiteralExpression,
+  isPropertyDeclaration, isVariableDeclaration,
+} from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
-import { sourceLocation } from "../../syntax/typescript-ast.ts";
+import { outerExpression, sourceLocation, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
-import { resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
+import { isInvocation, resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
 import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "../../symbols/typescript-declaration-index.ts";
@@ -21,9 +25,16 @@ interface ResolvedCall {
   column: number;
 }
 
-export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclarationIndex, includeCallTypes = false) {
+interface UnresolvedCall extends Pick<ResolvedCall, "file" | "line" | "column"> {
+  reason: "unsupported-scope" | "no-local-target";
+}
+
+export function collectTypeScriptCalls(
+  checker: Checker, index: TypeScriptDeclarationIndex, { includeCallTypes = false, includeUnresolved = false } = {},
+) {
   const relationships: DependencyRelationship[] = [];
   const nodes: FileNode[] = [];
+  const unresolvedCalls: UnresolvedCall[] = [];
   const resolveCallTypes = includeCallTypes ? genericCallDependencies(checker, index) : undefined;
 
   for (const { source, file, declarations } of index.sourceFiles()) {
@@ -55,11 +66,14 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement, declarations);
       if (!roots.length) continue;
-      const classAccessor = isAccessorDeclaration(statement) && statement.parent && isClassDeclaration(statement.parent);
-      const owners = (isPropertyDeclaration(statement) || isEnumMember(statement) || classAccessor) && statement.parent
-        ? [...callers, ...(declarations.get(statement.parent) ?? [])]
-        : callers;
-      const sharedDeclaration = owners.length > 1 && isVariableDeclaration(statement) ? statement : undefined;
+      const parent = statement.parent;
+      let container;
+      if (parent && isObjectLiteralExpression(parent)) container = outerExpression(parent).parent;
+      else if (isPropertyDeclaration(statement) || isEnumMember(statement)
+        || (isAccessorDeclaration(statement) && parent && isClassDeclaration(parent))) container = parent;
+      const containerOwners = container && declarations.get(container);
+      const owners = containerOwners ? [...callers, ...containerOwners] : callers;
+      const sharedDeclaration = callers.length > 1 && isVariableDeclaration(statement) ? statement : undefined;
       walkCallsInExecutionScope(roots, call => {
         const sites = resolveSite(call);
         if (!sites.length) return;
@@ -74,18 +88,28 @@ export function collectTypeScriptCalls(checker: Checker, index: TypeScriptDeclar
       for (const site of resolveSite(call)) relationships.push({ from: ownerFile.id, ...site });
     }, { ...options, skipDeclarations: declarations });
     if (relationships.length !== beforeFileCalls) nodes.push(ownerFile);
+    if (includeUnresolved) {
+      walkTypeScriptNodes(source.statements, node => {
+        if (!isInvocation(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
+        const site = resolvedSites.get(node);
+        if (!site?.length) {
+          unresolvedCalls.push({ file, ...sourceLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope" });
+        }
+      });
+    }
   }
-  return { nodes, relationships };
+  return { nodes, relationships, ...(includeUnresolved && { unresolvedCalls }) };
 }
 
-export function resolveTypeScriptCalls(configFile: string) {
+export function resolveTypeScriptCalls(configFile: string, { includeUnresolved = false } = {}) {
   return withTypeScriptProject(configFile, context => {
     const { program, checker } = context.project;
     const index = indexTypeScriptDeclarations(context);
-    const calls = collectTypeScriptCalls(checker, index);
+    const calls = collectTypeScriptCalls(checker, index, { includeUnresolved });
     const { ownership } = collectElectronIpc(program, checker, index);
     return {
       ...context.reportMetadata,
+      ...(calls.unresolvedCalls && { unresolvedCalls: calls.unresolvedCalls }),
       calls: ownership.apply(calls.relationships).map(
         ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),
       ),

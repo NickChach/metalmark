@@ -43,6 +43,7 @@ export const contract = [
     deliverable: "Hypothetical source transformations",
     suite: "transformation-rejections.ts",
     cases: [
+      "a project inherits noCheck",
       "an invalid parameter fragment",
       "a nonexistent import location",
       "an invalid property type fragment",

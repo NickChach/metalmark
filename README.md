@@ -52,8 +52,9 @@ npm run dev -- symbols --project ./tsconfig.json
 
 The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local source files as
 `inspect`. Anonymous default function and class declarations use the name `default`, with their location pointing to the `default` keyword.
-Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes, interfaces, and named object
-type aliases have their own entries. For example, `Service#run` is an instance method and `Service.run` is static. Method names can be identifiers, private names, or string or
+Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes, interfaces, named object
+type aliases, and object literals assigned to top-level variables have their own entries. `Service#run` is an instance method, `Service.run`
+is static, and `commands.run` is an object literal method. Method names can be identifiers, private names, or string or
 numeric literals, including computed names such as `[-1]`. Property nodes cover named class fields and accessors, constructor parameter
 properties such as `constructor(public count: number)`, interface properties, properties of named object type aliases, and properties
 declared in an object literal assigned to a top-level variable. A getter and setter for the same key share a property node. Instance and
@@ -87,6 +88,8 @@ The JSON report has one entry per caller and resolved call, construction, or tag
 `calleeId`, the config-relative `file`, and the one-based `line` and `column` where the expression starts. A caller ID identifies an
 indexed symbol, an Electron IPC handler or bridge, or an enclosing file such as `file:src/main.tsx`.
 TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
+Static member calls on `await import("./pricing")` or on a `const` initialized with that expression resolve when the member matches an
+export of the literal module.
 
 The callee can be a named top-level function, a top-level variable binding, an indexed callable property, or an indexed method in the selected project's local
 files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point to the binding. The resolver uses the
@@ -99,7 +102,8 @@ functions assigned directly to indexed class fields. Calls in accessor bodies be
 and also to the class for class accessors. Calls in enum member initializers belong to both the member and the enum. The resolver also
 visits top-level variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
 Calls in directly default-exported arrows and function expressions belong to the file.
-Calls in an indexed object-literal property's initializer belong to the property and its variable. A call in a shared destructuring
+Calls in indexed object-literal methods, accessors, and property initializers belong to both the member and its variable. This includes
+the bodies and parameter defaults of functions assigned directly to those properties. A call in a shared destructuring
 initializer belongs to each binding. Calls in a binding's computed key or default belong to the bindings it supplies. The resolver visits
 computed object method names and nested class superclass expressions evaluated in those scopes. Calls inside inline arrow functions and
 function expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe static call sites
@@ -110,10 +114,15 @@ directly hold functions belong to the enclosing indexed symbol. Calls outside in
 inside supported callbacks at startup and in test files. Stored callbacks in other object literals and nested class bodies remain outside
 the call analysis.
 
-Method calls resolve to the class method or method signature identified by TypeScript, including inherited methods, calls through `this` and `super`, and
+Method calls resolve to the method or method signature identified by TypeScript, including inherited methods, calls through `this` and `super`, and
 calls through mapped types such as `Pick` when the property retains one indexed declaration.
 The resolver skips ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
 or unresolved targets. Runtime overrides are outside this analysis.
+
+Add `--include-unresolved` to `calls` to list invocation sites without a recorded local call edge. Each entry in `unresolvedCalls`
+contains a file, line, column, and reason. `unsupported-scope` identifies sites the call resolver skipped. `no-local-target` identifies
+sites it visited without linking to an indexed target, including external calls and calls with dynamic targets. The inventory covers
+invocation syntax in the compiler program and excludes the `import()` expression itself. The graph records literal dynamic imports.
 
 ## Build the dependency graph
 
@@ -155,11 +164,12 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`, assignments, arguments, returns, object
   properties, JSX props, and destructuring statically named exports from a module namespace. A default in a top-level destructuring
   declaration belongs to the bindings it supplies. Imported names resolve to their declarations. At file scope, standalone expressions can
-  produce a reference from the file node. Direct invocations use `CALLS`.
+  produce a reference from the file node. References also include indexed methods passed or stored as values, such as
+  `items.map(Formatter.pad)`. Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Tags in standalone top-level expressions and default export expressions belong to the
-  file. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
+  default belong to the bindings it supplies. Tags outside indexed declarations belong to the file, including those in top-level
+  control flow and default export expressions. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
   Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence points to the
   start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
@@ -242,9 +252,8 @@ ordered from the dependent to that target. If a hop has more than one relationsh
 between the same two symbols, each with its own evidence. For example, a JSX component binding can have both a `READS` and a `RENDERS` edge
 on a single hop. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
 
-An empty impact set means the selected traversal found no dependents in the recorded graph. The Phase I report schema exposes source
-evidence, import resolution and compiler diagnostics. The whitepaper's general confidence classifications and inventory of unresolved sites
-are outside the Phase I report schema.
+An empty impact set means the selected traversal found no dependents in the recorded graph. Use `calls --include-unresolved` to see
+unlinked invocation sites in the selected TypeScript project. The impact report describes dependencies recorded by the graph.
 
 - Repeat `--edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
   `--edge-kind CALLS --edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path
@@ -265,7 +274,8 @@ npm run dev -- experiment --project ./tsconfig.json \
 
 Use the ID from `symbols` and supply a TypeScript return type in the selected function's scope. The command accepts top-level TypeScript
 function declarations with a single signature. It replaces the existing annotation or inserts one when the return type is inferred.
-Metalmark typechecks the edit in memory without writing to disk.
+Metalmark typechecks the edit in memory without writing to disk. If the selected configuration enables `noCheck`, the command exits
+with status 1 and asks you to enable semantic checking.
 
 The JSON report includes `configPath` and transformation details, along with `introducedDiagnostics`, `resolvedDiagnostics`, and
 `graphDelta`. Introduced diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline.

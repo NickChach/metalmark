@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 
 import { UnknownSymbolIdError } from "./graph/dependency-traversal.ts";
+import { callsCommand } from "./cli/calls-command.ts";
 import { experimentCommand } from "./cli/experiment-command.ts";
 import { impactCommand } from "./cli/impact-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
-import { resolveTypeScriptCalls } from "./analysis/relationships/calls/typescript-calls.ts";
 import { buildTypeScriptGraph } from "./analysis/graph/typescript-graph.ts";
 import { inspectTypeScriptProject } from "./project/typescript-project.ts";
 import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
@@ -15,7 +15,7 @@ const commands = new Map<string, ProjectCommand>([
     "List top-level symbols, class methods, and enum members.",
     listTypeScriptSymbols,
   )],
-  ["calls", projectCommand("Resolve calls and construction sites to local symbols.", resolveTypeScriptCalls)],
+  ["calls", callsCommand],
   ["graph", projectCommand(
     "Build the symbol dependency graph with source locations.",
     configFile => {

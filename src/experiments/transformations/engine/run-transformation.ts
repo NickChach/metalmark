@@ -19,6 +19,9 @@ export function runSourceTransformation(
   const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
   const graphOptions = { includeParameterSignatures: false, includeInferredTypes: false, includeMdxSemanticDiagnostics: true };
   const baseline = analyze(context => {
+    if (context.project.program.getCompilerOptions().noCheck) {
+      throw new Error("Experiments require semantic checking. Set compilerOptions.noCheck to false in the selected project.");
+    }
     const { edits, validate } = plan(context);
     const files = applySourceEdits(edits, realpath);
     const graph = collectTypeScriptGraph(context, graphOptions);

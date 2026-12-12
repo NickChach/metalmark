@@ -7,11 +7,11 @@ import { fn, symbol } from "./fixtures/experiment-case.ts";
 import { defaultConfig, runBuiltProjectCommand } from "./project.ts";
 
 function verifyRejection(
-  name: string, files: Record<string, string>, args: string[], error: RegExp,
+  name: string, files: Record<string, string>, args: string[], error: RegExp, config = defaultConfig,
 ) {
   test(name, () => {
     using fixture = createTempDirectory("transform-rejection");
-    writeTypeScriptProject(fixture.path, defaultConfig, files);
+    writeTypeScriptProject(fixture.path, config, files);
     const disk = snapshotFixture(fixture.path);
     const result = runBuiltProjectCommand(fixture.path, "experiment", args);
     assert.equal(result.status, 1, name);
@@ -20,6 +20,12 @@ function verifyRejection(
     assert.deepEqual(snapshotFixture(fixture.path), disk, name);
   });
 }
+
+verifyRejection("a project inherits noCheck", {
+  "base.json": '{"compilerOptions":{"noCheck":true,"types":[]}}',
+  "user.ts": fn + "\ngetUser();",
+}, [...symbol, "--parameters", "required: number"], /Experiments require semantic checking/u,
+'{"extends":"./base.json","files":["user.ts"]}');
 
 verifyRejection("an invalid parameter fragment", { "user.ts": fn }, [...symbol, "--parameters", "x: string) {}"],
   /must be a TypeScript parameter list/u);

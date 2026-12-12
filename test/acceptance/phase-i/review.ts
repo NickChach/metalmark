@@ -9,7 +9,7 @@ export const scopeDecisions: readonly ReviewItem[] = [
   {
     id: "static-evidence",
     status: "resolved",
-    detail: "Phase I reports source evidence and compiler diagnostics. The general confidence classifications and unresolved-site inventories in the whitepaper are outside the README's Phase I schema.",
+    detail: "Phase I reports source evidence and compiler diagnostics. The calls command can list unlinked invocations. The whitepaper's broader confidence classifications and unresolved relationship inventory are outside the Phase I schema.",
   },
   {
     id: "experiment-boundary",

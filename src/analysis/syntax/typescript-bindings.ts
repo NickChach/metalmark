@@ -1,5 +1,5 @@
-import type { Expression, Node } from "typescript/ast";
-import { isIdentifier, isPrivateIdentifier } from "typescript/ast/is";
+import { NodeFlags, SyntaxKind, type Expression, type Node } from "typescript/ast";
+import { isAwaitExpression, isCallExpression, isIdentifier, isPrivateIdentifier, isStringLiteralLikeNode, isVariableDeclaration } from "typescript/ast/is";
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
 
@@ -40,4 +40,29 @@ export function isNamespaceReference(expression: Expression, checker: Checker): 
   if (!isIdentifier(receiver)) return false;
   const binding = resolveAlias(checker, checker.getSymbolAtLocation(receiver));
   return !!binding && !!(binding.flags & SymbolFlags.Module);
+}
+
+/** Match a member of the actual imported module, even when the receiver has a type assertion. */
+export function isAwaitedImportMember(
+  receiver: Expression, key: string, target: Symbol, checker: Checker,
+): boolean {
+  let value = unwrapExpression(receiver);
+  if (isIdentifier(value)) {
+    const binding = checker.getSymbolAtLocation(value);
+    const declaration = binding?.valueDeclaration?.resolve();
+    if (!declaration || !isVariableDeclaration(declaration) || !declaration.initializer
+      || !declaration.parent || !(declaration.parent.flags & NodeFlags.Const)) return false;
+    value = unwrapExpression(declaration.initializer);
+  }
+  if (!isAwaitExpression(value)) return false;
+  const load = unwrapExpression(value.expression);
+  if (!isCallExpression(load) || load.expression.kind !== SyntaxKind.ImportKeyword) return false;
+  const argument = load.arguments[0];
+  if (!argument) return false;
+  const specifier = unwrapExpression(argument);
+  if (!isStringLiteralLikeNode(specifier)) return false;
+  const module = resolveAlias(checker, checker.getSymbolAtLocation(specifier));
+  if (!module || !(module.flags & SymbolFlags.Module)) return false;
+  const exported = checker.getMemberInModuleExports(module, key);
+  return resolveAlias(checker, exported)?.id === target.id;
 }

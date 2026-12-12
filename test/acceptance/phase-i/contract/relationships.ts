@@ -34,7 +34,7 @@ const relationships = [
     unit("import-equals", "Classify runtime and type-only import-equals by their syntax.", "analysis/relationships/typescript-imports",
       "tracks runtime and type-only import-equals declarations"),
   ]],
-  ["REFERENCES", "Trace a local named function taken as a value through supported value contexts and to the appropriate owner.", [
+  ["REFERENCES", "Trace a local named function or indexed method taken as a value through supported value contexts.", [
     unit("value-contexts", "An imported function used in arguments, properties and returns retains its original identity.",
       "analysis/graph/function-references",
       "traces passing, storing and returning a function through its imported name"),
@@ -110,6 +110,16 @@ export const relationshipClaims: readonly Claim[] = [
     id: `graph.${kind}`, deliverable: "relationships", source: graphSource, promise,
     cases: [...acrossModules(`relationships.${kind}`, "Check exact owner, target, relationship kind and evidence in graph and impact."), ...cases],
   })),
+  {
+    id: "graph.stored-members",
+    deliverable: "relationships",
+    source: graphSource,
+    promise: "Trace stored object members, method values, literal awaited imports, and JSX in file-level control flow.",
+    cases: [
+      unit("cli-impact", "The CLI traces each supported dependency and can report invocation sites it could not link.",
+        "cli/impact-stored-members", "impact traces stored object members, method values, awaited imports and conditional JSX"),
+    ],
+  },
   {
     id: "graph.IPC",
     deliverable: "relationships",

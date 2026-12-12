@@ -68,8 +68,9 @@ export function* memberDeclarations(node: Node): Iterable<MemberDeclaration> {
     const initializer = unwrapExpression(node.initializer);
     if (!isObjectLiteralExpression(initializer)) return;
     for (const member of initializer.properties) {
-      if (!isPropertyAssignment(member) && !isShorthandPropertyAssignment(member) && !isAccessorDeclaration(member)) continue;
-      const declaration = namedMember(member, node.name.text + ".");
+      const method = isMethodDeclaration(member);
+      if (!method && !isPropertyAssignment(member) && !isShorthandPropertyAssignment(member) && !isAccessorDeclaration(member)) continue;
+      const declaration = namedMember(member, node.name.text + ".", method ? "method" : "property", method && !!member.body);
       if (declaration) yield declaration;
     }
   } else if (isEnumDeclaration(node)) {

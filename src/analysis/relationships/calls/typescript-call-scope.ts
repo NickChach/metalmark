@@ -8,7 +8,7 @@ import {
   isVariableDeclaration,
 } from "typescript/ast/is";
 import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
-import type { Invocation } from "./typescript-call-targets.ts";
+import { isInvocation, type Invocation } from "./typescript-call-targets.ts";
 
 function classHeaderExpressions(declaration: ClassLikeDeclaration): Node[] {
   const expressions: Node[] = declaration.modifiers?.filter(isDecorator) ?? [];
@@ -55,16 +55,23 @@ export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<No
     }
     return roots;
   }
-  if (isVariableDeclaration(declaration) || isPropertyDeclaration(declaration)) {
+  if (isVariableDeclaration(declaration) || isPropertyDeclaration(declaration) || isPropertyAssignment(declaration)) {
     const roots: Node[] = isVariableDeclaration(declaration) ? [declaration.name] : [];
     if (!declaration.initializer) return roots;
     const initializer = unwrapExpression(declaration.initializer);
     if (isArrowFunction(initializer) || isFunctionExpression(initializer)) {
       return [...roots, ...initializer.parameters, initializer.body];
     }
+    if (isVariableDeclaration(declaration) && isObjectLiteralExpression(initializer)) {
+      for (const member of initializer.properties) {
+        if (!indexedDeclarations.has(member)) roots.push(member);
+        else if ("name" in member && isComputedPropertyName(member.name)) roots.push(member.name.expression);
+      }
+      return roots;
+    }
     return [...roots, declaration.initializer];
   }
-  if ((isPropertyAssignment(declaration) || isParameterDeclaration(declaration) || isEnumMember(declaration))
+  if ((isParameterDeclaration(declaration) || isEnumMember(declaration))
     && declaration.initializer) {
     return [declaration.initializer];
   }
@@ -138,6 +145,6 @@ export function walkCallsInExecutionScope(
     if (isClassLikeDeclaration(node)) return classHeaderExpressions(node);
     if (isExpressionWithTypeArguments(node)) return [node.expression];
     if (isTypeNode(node)) return [];
-    if (isCallExpression(node) || isNewExpression(node) || isTaggedTemplateExpression(node)) visit(node);
+    if (isInvocation(node)) visit(node);
   });
 }

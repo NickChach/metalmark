@@ -1,6 +1,6 @@
 import { LanguageVariant, type Identifier, type JsxTagNamePropertyAccess, type Node } from "typescript/ast";
 import {
-  isClassDeclaration, isExportAssignment, isExpressionStatement, isFunctionDeclaration,
+  isClassDeclaration, isFunctionDeclaration,
   isIdentifier, isJsxOpeningElement, isJsxSelfClosingElement, isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
@@ -28,9 +28,10 @@ export function collectTypeScriptRenderRelationships(
     const sites: RenderSite[] = [];
     const ownerFile = fileNode(file);
 
-    function collectSites(root: Node, owners: readonly (TopLevelSymbol | FileNode)[]) {
+    function collectSites(root: Node, owners: readonly (TopLevelSymbol | FileNode)[], fileScope = false) {
       const sharedDeclaration = owners.length > 1 && isVariableDeclaration(root) ? root : undefined;
       walkTypeScriptNodes([root], node => {
+        if (fileScope && declarations.has(node)) return [];
         if (!isJsxOpeningElement(node) && !isJsxSelfClosingElement(node)) return;
         const tag = node.tagName;
         if (isPropertyAccessExpression(tag) || (isIdentifier(tag) && !/^[a-z]|-/u.test(tag.text))) {
@@ -42,11 +43,7 @@ export function collectTypeScriptRenderRelationships(
       const { kind } = owners[0];
       if (kind === "function" || kind === "class" || kind === "variable") collectSites(root, owners);
     }
-    for (const statement of source.statements) {
-      if (isExpressionStatement(statement) || (isExportAssignment(statement) && !statement.isExportEquals)) {
-        collectSites(statement.expression, [ownerFile]);
-      }
-    }
+    collectSites(source, [ownerFile], true);
     if (!sites.length) continue;
 
     let hasFileEdges = false;

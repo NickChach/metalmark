@@ -4,7 +4,7 @@ import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
 import { outerExpression, sourceLocation } from "../../syntax/typescript-ast.ts";
-import { isNamespaceReference } from "../../syntax/typescript-bindings.ts";
+import { isAwaitedImportMember, isNamespaceReference } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { accessKinds, isFunctionValue, type AccessKind } from "./typescript-value-access.ts";
 import { bindValueReferences } from "./typescript-value-bindings.ts";
@@ -17,7 +17,7 @@ function resolveValueRelationship(
   index: TypeScriptDeclarationIndex,
 ) {
   const { name, expression } = reference;
-  const receiver = reference.kind === "member" ? reference.receiver : undefined;
+  const member = reference.kind === "member" ? reference : undefined;
   const destructured = reference.kind === "destructured" || reference.kind === "assignment-property";
   let kinds: readonly (AccessKind | "REFERENCES")[];
   const targetIds = new Set<string>();
@@ -33,7 +33,8 @@ function resolveValueRelationship(
     }
   } else if (target.flags & SymbolFlags.Function) {
     if (!destructured && !isFunctionValue(expression)) return;
-    if (receiver && !isNamespaceReference(receiver, checker)) return;
+    if (member && !isNamespaceReference(member.receiver, checker)
+      && !isAwaitedImportMember(member.receiver, member.key, target, checker)) return;
     kinds = ["REFERENCES"];
     for (const handle of target.declarations) {
       const symbol = index.resolveDeclaration(handle)?.symbol;
@@ -52,13 +53,20 @@ function resolveValueRelationship(
       const symbol = index.resolveDeclaration(handle)?.symbol;
       if (symbol?.kind === "class") targetIds.add(symbol.id);
     }
-  } else if ((receiver || destructured) && (target.flags & SymbolFlags.PropertyOrAccessor)) {
+  } else if ((member || destructured) && (target.flags & SymbolFlags.Method)) {
+    if (!destructured && (!isFunctionValue(expression) || !accessKinds(expression).includes("READS"))) return;
+    const method = index.resolveMember(target, "method");
+    if (!method) return;
+    kinds = ["REFERENCES"];
+    targetIds.add(method.id);
+  } else if ((member || destructured) && (target.flags & SymbolFlags.PropertyOrAccessor)) {
     kinds = destructured ? ["READS"] : accessKinds(expression);
     const property = index.resolveMember(target, "property");
     if (!property) return;
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {
-    if (receiver && !isNamespaceReference(receiver, checker)) return;
+    if (member && !isNamespaceReference(member.receiver, checker)
+      && !isAwaitedImportMember(member.receiver, member.key, target, checker)) return;
     kinds = destructured ? ["READS"] : accessKinds(expression);
     for (const handle of target.declarations) {
       const variable = index.resolveVariable(handle);
