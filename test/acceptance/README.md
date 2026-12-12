@@ -1,3 +1,13 @@
+# Fresh npm installation
+
+Run `npm run test:install` from the repository root with both sets of build dependencies installed.
+The check runs `npm pack` with its normal build hook, installs the tarball in a temporary Git project and invokes
+the executable in that project's `node_modules/.bin`. It verifies a caller, the dashboard homepage, the project graph
+and a Git comparison after editing the callee. It needs npm registry access and an available loopback port.
+
+The Ubuntu job runs alongside the full audit on pushes to `main`, pull requests targeting `main` and manual runs.
+It uses a separate checkout because packaging rebuilds `dist`.
+
 # Phase I acceptance audit
 
 Run `npm run audit` from the repository root with the Node version in `.nvmrc` and the locked dependencies to run all three phases. It typechecks the source and tests and builds the CLI once. Install the visualiser dependencies and Chromium for the browser checks.

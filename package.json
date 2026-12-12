@@ -24,6 +24,7 @@
 		"audit": "node test/acceptance/audit.ts",
 		"typecheck": "tsc -p test/tsconfig.json",
 		"test": "vitest run --maxWorkers=2",
+		"test:install": "node test/acceptance/fresh-install.mjs",
 		"dev": "node src/cli.ts",
 		"start": "node dist/cli.js"
 	},
