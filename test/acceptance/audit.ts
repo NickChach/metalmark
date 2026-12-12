@@ -82,7 +82,8 @@ async function main() {
   }
 
   const checkout = readCheckout();
-  const stages = [runStage("typecheck", "typecheck"), runStage("build", "build")];
+  const build = phase === "phase-i" || phase === "phase-ii" ? "build:cli" : "build";
+  const stages = [runStage("typecheck", "typecheck"), runStage("build", build)];
   const options: AuditOptions = {
     stages, json: values.json, signOff: values["sign-off"], checkout,
     isCheckoutClean: () => {

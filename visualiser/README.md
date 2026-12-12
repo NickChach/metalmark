@@ -1,36 +1,29 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Metalmark visualiser
 
-## Getting Started
+Run these commands from the Metalmark repository root after installing both sets of dependencies.
 
-First, run the development server:
+## Work on the interface
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```sh
+npm run dev --prefix visualiser
+npm run check --prefix visualiser
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The Next.js development server opens the sample report with hot reload. The check runs ESLint, generates route types and checks TypeScript.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Try a local project
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm run build
+./dist/metalmark -visualiser -project ./tsconfig.json -port 0
+```
 
-## Learn More
+Open the loopback URL printed by the CLI. Use `-sample` in place of `-project` for the demo. Reload the page after editing project files.
+Rebuild after changing the interface.
 
-To learn more about Next.js, take a look at the following resources:
+Next.js exports the page to `visualiser/out` and the build copies its entry page, favicon and static assets into `dist/visualiser`.
+The first build may need network access for the Google Fonts used by the interface. The package serves those fonts locally.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The browser requests `/api/project` and then `/api/comparison`. The CLI fixes the project path at startup and computes each report
+in a worker. The explorer remains available if Git has no commit or comparison fails. Run `npm run audit -- phase-iii` to test the
+packed CLI with Chromium.

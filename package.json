@@ -1,17 +1,26 @@
 {
 	"name": "metalmark",
 	"version": "0.5.0",
-	"private": true,
+	"private": false,
 	"description": "Symbol-level change impact analysis for TypeScript projects",
 	"type": "module",
+	"license": "MIT",
 	"bin": {
 		"metalmark": "./dist/metalmark"
 	},
+	"files": [
+		"dist/metalmark",
+		"dist/**/*.js",
+		"dist/visualiser/",
+		"whitepaper.md"
+	],
 	"engines": {
 		"node": "26.15.0"
 	},
 	"scripts": {
-		"build": "tsc -p tsconfig.json && node scripts/build-cli.mjs",
+		"build": "npm run build --prefix visualiser && node scripts/build-cli.mjs --with-visualiser",
+		"prepack": "npm run build 1>&2",
+		"build:cli": "node scripts/build-cli.mjs",
 		"audit": "node test/acceptance/audit.ts",
 		"typecheck": "tsc -p test/tsconfig.json",
 		"test": "vitest run --maxWorkers=2",

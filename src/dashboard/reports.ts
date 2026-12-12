@@ -1,0 +1,36 @@
+import { basename, dirname } from "node:path";
+import { analyzeGitDiff, type GitDiffReport } from "../analysis/git/git-diff.ts";
+import { runGit } from "../analysis/git/git-repository.ts";
+import { graphReport } from "../analysis/graph/typescript-graph.ts";
+import { fileNode } from "../graph/source-identity.ts";
+
+export function projectReport(config: string) {
+  const { sourceFiles, nodes, edges, diagnostics = [] } = graphReport(config);
+  // A file without imports or declarations may have no graph node.
+  const ids = new Set(nodes.map(node => node.id));
+  const files = sourceFiles.map(fileNode).filter(node => !ids.has(node.id));
+  return { name: basename(dirname(config)), nodes: [...nodes, ...files], edges, diagnostics };
+}
+
+export type ComparisonReport = Omit<GitDiffReport, "configPath">;
+export type ComparisonResponse = ComparisonReport | { unavailable: string };
+
+export function comparisonReport(config: string): ComparisonResponse {
+  try {
+    runGit(dirname(config), ["rev-parse", "--verify", "HEAD"]);
+  } catch {
+    return { unavailable: "Git changes require a repository with at least one commit." };
+  }
+  const { configPath, ...report } = analyzeGitDiff(config, { base: "HEAD", head: "WORKTREE" });
+  return report;
+}
+
+export interface DashboardResponses {
+  "/api/project": ReturnType<typeof projectReport> | { sample: true };
+  "/api/comparison": ComparisonResponse;
+}
+
+export interface ReportRequest {
+  project: string;
+  resource: keyof DashboardResponses;
+}

@@ -37,9 +37,6 @@ jobs:
             - name: Install Chromium
               if: env.FULL_CHECKS == 'true'
               run: npm exec -- playwright-core install --with-deps --only-shell chromium
-            - name: Run all acceptance phases and unit tests
+            - name: Run unit tests and acceptance phases including the packed visualiser
               if: env.FULL_CHECKS == 'true'
               run: npm run audit
-            - name: Build the visualiser for production
-              if: env.FULL_CHECKS == 'true'
-              run: npm run build --prefix visualiser

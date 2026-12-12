@@ -1,43 +1,40 @@
-import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { cpSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { mkdirSync, readFileSync, symlinkSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
-export function prepareDashboard(dir) {
-  // Isolate generated Next files and the component fixture from the developer's checkout.
-  const app = join(dir, "visualiser");
-  cpSync(join(root, "visualiser"), app, {
-    recursive: true,
-    filter: path => !["node_modules", ".next", "tsconfig.tsbuildinfo", ".env.local", ".env"].includes(basename(path)),
-  });
-  for (const entry of ["package.json", "package-lock.json", "tsconfig.json", "src", "dist"]) {
-    cpSync(join(root, entry), join(dir, entry), { recursive: true });
+export function packDashboard(dir) {
+  // The audit has already done the production build. Exercise the exact npm file selection.
+  const [pack] = JSON.parse(execFileSync("npm", [
+    "pack", "--ignore-scripts", "--json", "--pack-destination", dir,
+  ], { cwd: root, encoding: "utf8" }));
+  const files = pack.files.map(file => file.path);
+  for (const path of ["dist/metalmark", "dist/dashboard/report-worker.js", "dist/visualiser/index.html"]) {
+    assert.ok(files.includes(path), `Missing ${path}`);
   }
-  for (const base of ["", "visualiser"]) {
-    symlinkSync(join(root, base, "node_modules"), join(dir, base, "node_modules"), "dir");
+  assert.ok(files.some(path => path.endsWith(".woff2")));
+  assert.ok(files.every(path => !/^(?:test|src|visualiser|node_modules)\//.test(path)));
+  const app = join(dir, "node_modules", "metalmark");
+  mkdirSync(app, { recursive: true });
+  execFileSync("tar", ["-xzf", join(dir, pack.filename), "-C", app, "--strip-components=1"]);
+  const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
+  // Reuse only the declared production dependencies, without access to the Next app.
+  for (const name of Object.keys(manifest.dependencies)) {
+    const link = join(dir, "node_modules", name);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join(root, "node_modules", name), link, "junction");
   }
-  const fixture = "test/acceptance/phase-iii/workspace-fixture.tsx";
-  cpSync(join(root, fixture), join(dir, fixture));
-  const route = join(app, "app", "acceptance");
-  mkdirSync(route);
-  writeFileSync(join(route, "page.tsx"), 'export { default } from "../../../test/acceptance/phase-iii/workspace-fixture";\n');
-  mkdirSync(join(route, "wide"));
-  writeFileSync(join(route, "wide", "page.tsx"),
-    'export { WideFixture as default } from "../../../../test/acceptance/phase-iii/workspace-fixture";\n');
-  return app;
+  return join(app, manifest.bin.metalmark);
 }
 
-export async function serveDashboard(app, project) {
-  const child = spawn(process.execPath, [
-    join(app, "../dist/metalmark"), "-visualiser", "-port", "0",
-  ], {
-    cwd: dirname(project), stdio: ["ignore", "pipe", "pipe"],
-    env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1",
-      NEXT_FONT_GOOGLE_MOCKED_RESPONSES: fileURLToPath(new URL("./font-response.cjs", import.meta.url)) },
+export async function serveDashboard(cli, cwd, ...options) {
+  const child = spawn(cli, ["-visualiser", "-port", "0", ...options], {
+    cwd, stdio: ["ignore", "pipe", "pipe"],
   });
   let log = "";
   for (const stream of [child.stdout, child.stderr]) {

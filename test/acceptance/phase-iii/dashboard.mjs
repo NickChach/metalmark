@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { mkdirSync, renameSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright-core";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { commitBaseline, project } from "./project.ts";
-import { prepareDashboard, serveDashboard } from "./browser-support.mjs";
+import { fixtureComparison } from "./workspace-fixture.ts";
+import { packDashboard, serveDashboard } from "./browser-support.mjs";
 
 describe("local dashboard", () => {
-  let temp, server, browser, repository;
+  let temp, server, browser, repository, cli;
   before(async () => {
     temp = createTempDirectory("phase-iii-browser");
     repository = join(temp.path, "freight");
@@ -27,7 +29,8 @@ describe("local dashboard", () => {
     commitBaseline(repository);
     writeFileSync(join(repository, "fee.ts"), fee.replace("12", "17"));
     writeFileSync(join(repository, "zone.ts"), "export function zone() { return 8; }");
-    server = await serveDashboard(prepareDashboard(temp.path), join(repository, "tsconfig.json"));
+    cli = packDashboard(temp.path);
+    server = await serveDashboard(cli, repository);
     browser = await chromium.launch();
   });
   after(async () => {
@@ -38,18 +41,30 @@ describe("local dashboard", () => {
     }
   });
 
-  async function open(t, route) {
+  async function open(t, setup, url = server.url) {
     const page = await browser.newPage();
     t.after(() => page.close());
     page.setDefaultTimeout(5000);
-    const response = await page.goto(server.url + route, { timeout: 90_000 });
+    await setup?.(page);
+    const response = await page.goto(url, { timeout: 90_000 });
     assert.equal(response.status(), 200, (await page.locator("body").innerText()).slice(0, 1000));
     return page;
   }
 
+  async function openFixture(t, wide = false) {
+    const page = await open(t, async page => {
+      await page.route("**/api/project", route => route.fulfill({
+        json: { name: "fixture", nodes: [], edges: [], diagnostics: [] },
+      }));
+      await page.route("**/api/comparison", route => route.fulfill({ json: fixtureComparison(wide) }));
+    });
+    await page.getByRole("button", { name: "Changes (1)" }).click();
+    return page;
+  }
+
   async function openRepository(t) {
-    const page = await open(t, "/");
-    await page.getByText("freight", { exact: true }).waitFor();
+    const page = await open(t);
+    await page.getByText("freight", { exact: true }).waitFor({ timeout: 30_000 });
     return page;
   }
 
@@ -63,8 +78,65 @@ describe("local dashboard", () => {
   function inspector(page) { return page.getByRole("complementary", { name: "Dependency path" }); }
   function symbol(page, name) { return graph(page).getByRole("button", { name }); }
 
+  test("dashboard / the packed sample works without a project or external assets", async t => {
+    const sample = await serveDashboard(cli, temp.path, "-sample");
+    t.after(() => sample.close());
+    const errors = [];
+    const page = await open(t, async page => {
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("response", response => { if (!response.ok()) errors.push(response.url()); });
+      await page.route("**/*", route => {
+        if (new URL(route.request().url()).origin === sample.url) return route.continue();
+        errors.push(route.request().url());
+        return route.abort();
+      });
+    }, sample.url);
+    await page.getByText("Sample report", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Changes (1)" }).click();
+    await symbol(page, "quoteTotal Changed").waitFor();
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    assert.deepEqual(errors, []);
+  });
+
+  test("dashboard / restricts requests to the local origin and selected project", async () => {
+    function status(path, headers = {}, method = "GET") {
+      return new Promise((resolve, reject) => {
+        const request = httpRequest(server.url + path, { method, headers }, response => {
+          response.resume();
+          resolve(response.statusCode);
+        });
+        request.on("error", reject);
+        request.end();
+      });
+    }
+    assert.equal(await status("/", { Host: "other.example" }), 403);
+    assert.equal(await status("/api/project", { Origin: "http://other.example" }), 403);
+    assert.equal(await status("/api/comparison", { "Sec-Fetch-Site": "cross-site" }), 403);
+    assert.equal(await status("/api/project", {}, "POST"), 405);
+    for (const path of ["/api/project?project=other", "/api/comparison?base=main", "/cli.js", "/package.json", "/_next/static/%2e%2e%2fcli.js"]) {
+      assert.equal(await status(path), 404, path);
+    }
+    assert.equal(await status("/", { Origin: server.url }), 200);
+  });
+
+  test("dashboard / reload recovers from a project error at the explicit config path", async t => {
+    const config = join(temp.path, "other config.json");
+    writeFileSync(config, "{");
+    const other = await serveDashboard(cli, repository, "-project", "../other config.json");
+    t.after(() => other.close());
+    const page = await open(t, undefined, other.url);
+    const failure = page.getByRole("main").getByRole("alert");
+    await failure.filter({ hasText: /could not analyse/u }).waitFor({ timeout: 30_000 });
+    writeFileSync(config, JSON.stringify({ compilerOptions: { types: [] }, files: ["price.ts"] }));
+    writeFileSync(join(temp.path, "price.ts"), "export const repaired = 1;");
+    await page.reload();
+    const region = page.getByRole("region", { name: "Project graph" });
+    await region.getByRole("heading", { name: "repaired" }).waitFor({ timeout: 30_000 });
+    assert.deepEqual(await failure.allTextContents(), []);
+  });
+
   test("dashboard / homepage shows a graph and opens the diff view", async t => {
-    const page = await open(t, "/");
+    const page = await open(t);
     await page.getByRole("heading", { name: "Metalmark", exact: true }).waitFor();
     const explorer = page.getByRole("region", { name: "Project graph" });
     await explorer.getByRole("button", { name: /freightFee Focus.*M/u }).waitFor({ timeout: 30_000 });
@@ -92,7 +164,7 @@ describe("local dashboard", () => {
   });
 
   test("graph / renders the symbols, typed edges and distance groups", async t => {
-    const page = await open(t, "/acceptance");
+    const page = await openFixture(t);
     const region = graph(page);
     await symbol(page, "cost Changed").waitFor();
     assert.deepEqual((await region.getByRole("button").allTextContents()).sort(), [
@@ -111,7 +183,7 @@ describe("local dashboard", () => {
   });
 
   test("graph / wide rows scroll inside the graph and both ends remain selectable", async t => {
-    const page = await open(t, "/acceptance/wide");
+    const page = await openFixture(t, true);
     await page.setViewportSize({ width: 390, height: 844 });
     const root = symbol(page, "cost Changed");
     await root.waitFor();
@@ -129,7 +201,7 @@ describe("local dashboard", () => {
   });
 
   test("paths / selecting a graph node shows its ordered hops and every evidence location", async t => {
-    const page = await open(t, "/acceptance");
+    const page = await openFixture(t);
     await symbol(page, "render Transitive").click();
     const details = inspector(page);
     await details.getByRole("heading", { name: "render" }).waitFor();
@@ -153,7 +225,7 @@ describe("local dashboard", () => {
   });
 
   test("graph / switching to the diff and refocusing the changed symbol resets the path", async t => {
-    const page = await open(t, "/acceptance");
+    const page = await openFixture(t);
     await symbol(page, "render Transitive").click();
     await page.getByRole("button", { name: "Git diff", exact: true }).click();
     const diff = page.getByLabel("Git diff for cost");

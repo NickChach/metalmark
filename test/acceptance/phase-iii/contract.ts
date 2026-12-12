@@ -27,6 +27,9 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "git / syntax boundaries, literals, directives and binding keywords remain significant",
   ],
   "dashboard.mjs": [
+    "dashboard / the packed sample works without a project or external assets",
+    "dashboard / restricts requests to the local origin and selected project",
+    "dashboard / reload recovers from a project error at the explicit config path",
     "dashboard / homepage shows a graph and opens the diff view",
     "dashboard / reselecting the changed root preserves Back and Forward history",
     "graph / renders the symbols, typed edges and distance groups",

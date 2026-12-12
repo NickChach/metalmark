@@ -1,52 +1,43 @@
-import { execFile } from "node:child_process";
-import { basename, dirname, resolve } from "node:path";
-import { promisify } from "node:util";
-import type { GitDiffReport } from "../../src/analysis/git/git-diff";
-import type { GraphReport } from "../../src/analysis/graph/typescript-graph";
-import { fileNode } from "../../src/graph/source-identity";
+import type { ComparisonReport, DashboardResponses } from "../../src/dashboard/reports";
 import type { Comparison, ProjectReport, ReportDependent, RepositoryReport } from "./report";
+import { sampleComparison, sampleProject } from "./sample-report";
 
-const run = promisify(execFile);
-const statusLabels = { added: "A", modified: "M", deleted: "D" };
-
-interface CommandReports {
-	graph: GraphReport;
-	diff: GitDiffReport;
+export interface Dashboard {
+	project: ProjectReport;
+	comparison: Promise<Comparison>;
+	sample: boolean;
 }
 
-async function readReport<C extends keyof CommandReports>(command: C, project: string): Promise<CommandReports[C]> {
-	const cli = resolve("..", "dist", "cli.js");
-	const { stdout } = await run(process.execPath, [cli, command, "--project", project], {
-		encoding: "utf8",
-		maxBuffer: 64 * 1024 * 1024,
-	});
-	return JSON.parse(stdout);
+async function readReport<Path extends keyof DashboardResponses>(
+	resource: Path,
+	signal: AbortSignal,
+): Promise<DashboardResponses[Path]> {
+	const response = await fetch(resource, { signal, cache: "no-store" });
+	if (!response.ok) throw new Error(`Metalmark analysis failed (${response.status})`);
+	return response.json();
 }
 
-export async function loadProject(project: string): Promise<ProjectReport> {
-	const { sourceFiles, nodes, edges, diagnostics = [] } = await readReport("graph", project);
-	// A source with no imports or declarations can be absent from the dependency graph.
-	const ids = new Set(nodes.map(node => node.id));
-	const files = sourceFiles.map(fileNode).filter(node => !ids.has(node.id));
-	return { name: basename(dirname(project)), nodes: [...nodes, ...files], edges, diagnostics };
-}
-
-export async function loadComparison(project: string): Promise<Comparison> {
-	try {
-		await run("git", ["rev-parse", "--verify", "HEAD"], { cwd: dirname(project) });
-	} catch {
-		return { unavailable: "Git changes require a repository with at least one commit." };
+export async function loadDashboard(signal: AbortSignal): Promise<Dashboard> {
+	const project = process.env.NODE_ENV === "development" ? undefined : await readReport("/api/project", signal);
+	if (!project || "sample" in project) {
+		return { project: sampleProject, comparison: Promise.resolve(sampleComparison), sample: true };
 	}
+	return { project, comparison: loadComparison(signal), sample: false };
+}
+
+async function loadComparison(signal: AbortSignal): Promise<Comparison> {
 	try {
-		const report = await readReport("diff", project);
+		const report = await readReport("/api/comparison", signal);
+		if ("unavailable" in report) return report;
 		return { diagnostics: report.diagnostics, report: workspaceReport(report) };
-	} catch (error) {
-		console.error(error instanceof Error ? error.message : error);
+	} catch {
 		return { unavailable: "Git comparison failed. See the server output for details." };
 	}
 }
 
-function workspaceReport(report: GitDiffReport): RepositoryReport {
+const statusLabels = { added: "A", modified: "M", deleted: "D" };
+
+function workspaceReport(report: ComparisonReport): RepositoryReport {
 	const diffs = new Map(report.files.map(({ path, diff }) => [path, diff]));
 	return {
 		repository: report.repository,

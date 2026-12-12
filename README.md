@@ -5,7 +5,18 @@ Metalmark is a static analysis tool for tracing how changes to TypeScript symbol
 
 _work in progress_
 
-## Build and run Metalmark
+## Run the packaged CLI
+
+The npm package includes the compiled CLI and visualiser. Once the preview is published, run it from a TypeScript project
+with Node.js 26.15.0.
+
+```sh
+npx metalmark@preview -visualiser
+```
+
+Use `-visualiser -sample` to explore a demo without a project. The dashboard runs locally and needs no additional install.
+
+## Build from source
 
 Use Node.js 26.15.0. If you use nvm, run `nvm use` in the repository root. Install the dependencies and build once.
 
@@ -23,8 +34,9 @@ executable into an existing PATH directory. For example, on Linux with `~/.local
 ln -s "$PWD/dist/metalmark" "$HOME/.local/bin/metalmark"
 ```
 
-Rebuilding updates the linked command. Keep the checkout and its dependencies in place. The visualiser dependencies are only
-needed for the dashboard. From any TypeScript project, run
+Rebuilding updates the linked command. Keep the checkout and its dependencies in place. The full build exports the Next.js dashboard to
+`dist/visualiser`. For CLI-only development, skip the visualiser dependency installation and use `npm run build:cli`.
+From any TypeScript project, run
 
 ```sh
 metalmark -inspect
@@ -44,7 +56,9 @@ Run `npm run audit` for all three acceptance suites, including the full Vitest s
 or `phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
 [acceptance guide](test/acceptance/README.md) for setup, focused runs, and sign-off.
 
-Run `npm run check --prefix visualiser` to lint and typecheck the visualiser.
+Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for
+Next.js hot reload with the sample report. See the [visualiser guide](visualiser/README.md) for the production workflow.
+`npm pack` runs a clean build before packaging the CLI and dashboard.
 
 ## Inspect a TypeScript project
 
@@ -342,7 +356,8 @@ current project even if the working tree is clean or the project has no Git repo
 - **Changes** compares HEAD with the working tree when Git has at least one commit. A, M and D indicate added, modified
   and deleted declarations. Select a change to inspect its impact or switch to Git diff. Deleted declarations remain in Changes.
 
-Reload the page to analyse the latest files. Expand diagnostic notices to inspect errors and warnings. Press Ctrl+C to stop the server.
+Metalmark serves the prebuilt interface on `127.0.0.1`. Its local API analyses the project selected at startup.
+The graph loads first so you can explore while the Git comparison runs. Reload the page to analyse the latest files. Expand diagnostic notices to inspect errors and warnings. Press Ctrl+C to stop the server.
 Use `metalmark -visualiser -project ./desktop/tsconfig.json -port 4000` to choose a project and port.
 Run `metalmark -visualiser -sample` for the demo.
 

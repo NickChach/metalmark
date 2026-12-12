@@ -107,7 +107,7 @@ For a focused run, build with `npm run build` and pass the relevant suite to `no
 
 ## Phase III acceptance
 
-Run `npm run audit -- phase-iii` to run the four Phase III suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. The browser cases use the installed visualiser dependencies and the root project's pinned `playwright-core`.
+Run `npm run audit -- phase-iii` to run the four Phase III suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. The full build needs the visualiser dependencies and access to Google Fonts on a cold build. The browser cases use the root project's pinned `playwright-core`.
 
 | Phase III deliverable | Acceptance evidence |
 | --- | --- |
@@ -118,7 +118,11 @@ Run `npm run audit -- phase-iii` to run the four Phase III suites. The [case inv
 | Direct and transitive impact reporting | Check exact IDs and minimum distances through three hops, a shortcut, shared callers, repeated calls, an unreachable symbol and an isolated target. Check displayed counts and distance labels in the browser. [CLI cases](phase-iii/impact.ts), [browser cases](phase-iii/dashboard.mjs) |
 | Circular dependency detection | Compare exact strongly connected components and their relationship kinds for overlapping loops, a self-call, mutually importing files, a component with both calls and references, outside callers, and a diamond with a same-depth edge. Remove a return edge and check the new result. In the live dashboard, inspect the members and relationship kind of a call cycle. [Cycle cases](phase-iii/cycles.ts), [browser cases](phase-iii/dashboard.mjs) |
 
-The browser suite starts Next on an ephemeral loopback port using a disposable copy of the visualiser. Its component cases mount a [known report](phase-iii/workspace-fixture.tsx) at a test route. The project cases open the normal homepage with pending changes, a clean Git checkout and no Git repository. They verify search, isolated files, graph directions, path evidence, depth, history and navigation from a project-wide cycle. Only the Google Fonts response is substituted for offline rendering.
+The browser suite runs `npm pack --ignore-scripts` after the audit build and uses `tar` to unpack the distribution into a
+temporary `node_modules/metalmark`. It links only the declared runtime dependencies from the checkout and starts the packaged
+executable on an ephemeral loopback port. It checks the sample, request restrictions, recovery after a configuration error, and
+real projects with pending changes, a clean Git checkout and no Git repository. The component cases supply a
+[known comparison](phase-iii/workspace-fixture.ts) through browser request interception on the same production page.
 
 The Git cases also redirect an import and swap two aliases in an unchanged caller. They distinguish whitespace and ordinary
 comments from changes to statement boundaries, literal text, JSX content, suppression directives and variable binding keywords.
