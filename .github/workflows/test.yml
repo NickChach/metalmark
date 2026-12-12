@@ -9,16 +9,7 @@ permissions:
 
 jobs:
     test:
-        name: ${{matrix.phase}}
         runs-on: ubuntu-latest
-        strategy:
-            fail-fast: false
-            matrix:
-                include:
-                    - phase: Phase I + full Vitest suite
-                      script: audit:phase-i
-                    - phase: Phase II acceptance
-                      script: audit:phase-ii
         steps:
             - uses: actions/checkout@v7
               with:
@@ -27,4 +18,7 @@ jobs:
               with:
                   node-version-file: .nvmrc
             - run: npm ci
-            - run: npm run ${{matrix.script}}
+            - run: npm ci --prefix visualiser
+            - run: npm exec -- playwright-core install --with-deps --only-shell chromium
+            - run: npm run audit
+            - run: npm run check --prefix visualiser

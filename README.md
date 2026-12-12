@@ -12,7 +12,6 @@ Use Node.js 26.15.0 with npm. If you use nvm, run `nvm use` in the repository ro
 ```sh
 npm ci
 npm run typecheck
-npm run typecheck:test
 npm test
 npm run build
 npm start -- --help
@@ -20,9 +19,11 @@ npm start -- --help
 
 Run `npm run dev -- --help` to invoke the CLI directly from source.
 
-Run `npm run audit:phase-i` for the [Phase I acceptance checks](test/acceptance/README.md) or `npm run audit:phase-ii` for the
-[Phase II acceptance suites](test/acceptance/README.md#phase-ii-specification). Run `npm run spec:phase-ii` to include the Phase II
-regression tests. Run `npm run audit:phase-iii` for the [Phase III acceptance suites](test/acceptance/README.md#phase-iii-acceptance).
+Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`,
+or `phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
+[acceptance guide](test/acceptance/README.md) for setup, focused runs, and sign-off.
+
+Run `npm run check --prefix visualiser` to lint and typecheck the visualiser.
 
 ## Inspect a TypeScript project
 
@@ -344,5 +345,5 @@ and other indirect consumers. They reject moves with private module dependencies
 an error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
-alongside the diagnostic and graph changes. Run `npm run spec:phase-ii` to check the experiments against the pinned compiler and dependency
-graphs from manually edited fixtures.
+alongside the diagnostic and graph changes. Run `npm run audit -- phase-ii` to check the experiments against the pinned compiler and
+dependency graphs from manually edited fixtures.

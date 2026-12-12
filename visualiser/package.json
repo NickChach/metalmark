@@ -6,8 +6,7 @@
 		"dev": "next dev",
 		"build": "next build",
 		"start": "next start",
-		"lint": "eslint",
-		"typecheck": "next typegen && tsc --noEmit"
+		"check": "eslint && next typegen && tsc --noEmit"
 	},
 	"dependencies": {
 		"@xyflow/react": "^13.0.3",

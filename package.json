@@ -1,6 +1,6 @@
 {
 	"name": "metalmark",
-	"version": "0.1.0",
+	"version": "0.5.0",
 	"private": true,
 	"description": "Symbol-level change impact analysis for TypeScript projects",
 	"type": "module",
@@ -12,15 +12,8 @@
 	},
 	"scripts": {
 		"build": "tsc -p tsconfig.json",
-		"audit:phase-i": "node test/acceptance/phase-i/audit.ts",
-		"audit:phase-ii": "node test/acceptance/phase-ii/audit.ts",
-		"audit:phase-iii": "npm run typecheck:test && npm run build && node test/acceptance/phase-iii/audit.ts",
-		"audit:phase-ii-transformations": "npm run build && node --test --test-isolation=none test/acceptance/phase-ii/transformation-diagnostics.ts test/acceptance/phase-ii/transformation-rejections.ts test/acceptance/phase-ii/mdx-diagnostics.ts",
-		"signoff:phase-ii": "node test/acceptance/phase-ii/audit.ts --sign-off",
-		"spec:phase-ii": "npm run audit:phase-ii && vitest run --maxWorkers=2 test/experiments test/cli",
-		"spec:phase-ii-graph": "npm run build && node test/acceptance/phase-ii/graph-comparison.ts",
-		"typecheck": "tsc -p tsconfig.json --noEmit",
-		"typecheck:test": "tsc -p test/tsconfig.json",
+		"audit": "node test/acceptance/audit.ts",
+		"typecheck": "tsc -p test/tsconfig.json",
 		"test": "vitest run --maxWorkers=2",
 		"dev": "node src/cli.ts",
 		"start": "node dist/cli.js"

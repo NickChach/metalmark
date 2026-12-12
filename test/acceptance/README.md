@@ -1,11 +1,18 @@
 # Phase I acceptance audit
 
-Run `npm run audit:phase-i` from the repository root with the Node version in `.nvmrc` and the locked dependencies. The command typechecks the tests, runs Vitest, builds the CLI, and exercises the built CLI against independent expectations. It checks which required cases ran and fails on missing, skipped, duplicate, or failing evidence and on open sign-off items. After building, `node test/acceptance/phase-i/matrix/run.ts` runs the larger CLI fixture independently.
+Run `npm run audit` from the repository root with the Node version in `.nvmrc` and the locked dependencies to run all three phases. It typechecks the source and tests and builds the CLI once. Install the visualiser dependencies and Chromium for the browser checks.
+
+```sh
+npm ci --prefix visualiser
+npm exec -- playwright-core install --only-shell chromium
+```
+
+Run `npm run audit -- phase-i` to run Phase I alone. It runs Vitest and exercises the built CLI against independent expectations. It checks which required cases ran and fails on missing, skipped, duplicate, or failing evidence and on open sign-off items. After building, `node test/acceptance/phase-i/matrix/run.ts` runs the larger CLI fixture independently.
 
 To keep a machine-readable record, send the JSON to a path outside the candidate checkout.
 
 ```sh
-npm run --silent audit:phase-i -- --json > /tmp/metalmark-phase-i.json
+npm run --silent audit -- phase-i --json > /tmp/metalmark-phase-i.json
 ```
 
 The report includes the Git revision and working-tree state, installed Node and TypeScript versions, stage results, required case IDs with their observed evidence, scope decisions, and defect records.
@@ -73,12 +80,12 @@ The fixes pass all 244 acceptance checks and all 68 Vitest tests. The added Vite
 
 # Phase II specification
 
-Run `npm run audit:phase-ii` from the repository root with the Node version in `.nvmrc` and the locked dependencies. It typechecks the tests, builds Metalmark, and checks the named cases in the [contract](phase-ii/contract.ts) against the built CLI and experiment API. The audit fails on missing, duplicate, skipped, unregistered or failing cases, or on open items and missing regression evidence in the [review record](phase-ii/review.ts). Run `npm run spec:phase-ii` to include the source-level experiment and CLI regression tests.
+Run `npm run audit -- phase-ii` to check the named cases in the [contract](phase-ii/contract.ts) against the built CLI and experiment API. The audit fails on missing, duplicate, skipped, unregistered or failing cases, or on open items and missing regression evidence in the [review record](phase-ii/review.ts). For the source-level experiment and CLI regression tests, run `npm test -- test/experiments test/cli`.
 
 Run the sign-off gate on the exact candidate revision. This adds the full Vitest suite and requires a clean working tree at the same revision before and after the run. Save the report outside the checkout.
 
 ```sh
-npm run --silent signoff:phase-ii -- --json > /tmp/metalmark-phase-ii.json
+npm run --silent audit -- phase-ii --sign-off --json > /tmp/metalmark-phase-ii.json
 ```
 
 The report records the revision, toolchain, acceptance results and review decisions. Use the same candidate review procedure as Phase I, including a fresh fixture with an independently specified outcome and a check that a representative regression fails the gate. Rerun sign-off for each candidate revision.
@@ -95,12 +102,12 @@ The [Phase II roadmap](../../whitepaper.md#phase-ii--counterfactual-refactoring)
 
 Graph nodes use the existing IDs. A coordinated rename removes the old ID and adds the new one. Edges use their source, kind and target, so moving a surviving call down the file preserves its identity. The graph cases include changes to call, import, type and test relationships. Section 7.5 gives illustrative impact counts. The fixtures derive their expected results from the source in each case.
 
-For a focused run, use `npm run audit:phase-ii-transformations` for transformations and diagnostics or `npm run spec:phase-ii-graph`
-for graph comparison. After building, run `node --test --test-isolation=none test/acceptance/phase-ii/overlay.ts` for the experiment API.
+For a focused run, build with `npm run build` and pass the relevant suite to `node --test --test-isolation=none`. For example,
+`node --test --test-isolation=none test/acceptance/phase-ii/graph-comparison.ts` runs the graph comparison suite.
 
 ## Phase III acceptance
 
-Run `npm run audit:phase-iii` from the repository root. It typechecks the TypeScript tests, builds the CLI and runs the four acceptance suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. The browser cases use the installed visualiser dependencies and the root project's pinned `playwright-core`. On a fresh machine, run `npm exec -- playwright-core install chromium` from the root after installing the locked dependencies.
+Run `npm run audit -- phase-iii` to run the four Phase III suites. The [case inventory](phase-iii/contract.ts) requires every named case to run once and pass. The browser cases use the installed visualiser dependencies and the root project's pinned `playwright-core`.
 
 | Phase III deliverable | Acceptance evidence |
 | --- | --- |
