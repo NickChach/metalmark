@@ -97,6 +97,7 @@ export interface RenameSite {
   replacement?: string;
   // A shorthand object key keeps its name, while its inserted value is renamed.
   referenceOffset?: number;
+  preserveDiagnosticStart?: boolean;
   resolvesToTarget: boolean;
 }
 
@@ -145,7 +146,11 @@ export function renameSites(source: SourceFile, checker: Checker, declaration: N
     const prefix = shorthand ? key + ": " : "";
     const renamed = isStringLiteralLikeNode(node) ? JSON.stringify(newName) : newName;
     const replacement = preserveLocal ? `${renamed}: ${node.getText(source)}` : prefix + renamed;
-    sites.push({ offset, length, replacement, referenceOffset: shorthand ? prefix.length : 0, resolvesToTarget: true });
+    sites.push({
+      offset, length, replacement, referenceOffset: shorthand ? prefix.length : 0,
+      preserveDiagnosticStart: !shorthand && !preserveLocal,
+      resolvesToTarget: true,
+    });
   });
   return sites;
 }

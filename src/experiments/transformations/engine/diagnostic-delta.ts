@@ -27,6 +27,9 @@ export function locateDiagnostics(
         const source = context.project.program.getSourceFile(path) ?? context.project.program.getSourceFile(edited.path);
         if (!source) return undefined;
         const position = source.getPositionOfLineAndCharacter(line - 1, column - 1);
+        const start = edited.diagnosticStarts.find(start => position === (modified ? start.after : start.before));
+        // A replaced token and text shared by both snapshots have separate position keys.
+        if (start) return JSON.stringify({ ...details, file, editStart: start.before });
         const offset = baselineOffset(position, edited.ranges, modified);
         return offset === undefined ? undefined : JSON.stringify({ ...details, file, offset });
       }

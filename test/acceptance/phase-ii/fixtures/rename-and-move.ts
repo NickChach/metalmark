@@ -2,6 +2,7 @@ import { defaultConfig } from "../project.ts";
 import { fn, symbol, userFunction, type ExperimentCase } from "./experiment-case.ts";
 
 const jsConsumer = "import { getUser } from './user';\nexport const name = getUser();";
+const requiredArgument = "export function getUser(id: number): string { return String(id); }";
 const allowJsConfig = JSON.stringify({
   compilerOptions: { strict: true, module: "esnext", allowJs: true, checkJs: true, noEmit: true },
 });
@@ -94,6 +95,34 @@ export const renameAndMove: readonly ExperimentCase[] = [
     args: [...symbol, "--rename", "findUser", "--mode", "coordinated"],
     reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "coordinated" },
     shiftedDiagnostics: [["app.ts(2,29): TS2322", "app.ts(2,31): TS2322"]],
+  },
+  {
+    name: "coordinated rename preserves a diagnostic on the renamed call",
+    baseline: {
+      "user.ts": requiredArgument,
+      "app.ts": "import { getUser } from './user';\ngetUser();",
+    },
+    modified: {
+      "user.ts": requiredArgument.replace("getUser", "findUser"),
+      "app.ts": "import { findUser } from './user';\nfindUser();",
+    },
+    args: [...symbol, "--rename", "findUser", "--mode", "coordinated"],
+    reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "coordinated" },
+    shiftedDiagnostics: [["app.ts(2,1): TS2554", "app.ts(2,1): TS2554"]],
+  },
+  {
+    name: "coordinated rename preserves a diagnostic on a renamed call after an earlier edit",
+    baseline: {
+      "user.ts": requiredArgument,
+      "app.ts": "import { getUser } from './user';\ngetUser(1); getUser();",
+    },
+    modified: {
+      "user.ts": requiredArgument.replace("getUser", "findUser"),
+      "app.ts": "import { findUser } from './user';\nfindUser(1); findUser();",
+    },
+    args: [...symbol, "--rename", "findUser", "--mode", "coordinated"],
+    reportFields: { operation: "rename", symbolId: userFunction, newName: "findUser", mode: "coordinated" },
+    shiftedDiagnostics: [["app.ts(2,13): TS2554", "app.ts(2,14): TS2554"]],
   },
   {
     name: "coordinated rename preserves a destructured local and updates wrapped namespace keys",

@@ -37,12 +37,13 @@ export function renameTypeScriptFunction(
             offset: declarationOffset,
             length: declarationEdit.end - declarationOffset,
             replacement: newName,
+            preserveDiagnosticStart: true,
             resolvesToTarget: true,
           });
         }
-        for (const site of sites) {
-          if (site.replacement === undefined) continue;
-          edits.push({ source: file, start: site.offset, end: site.offset + site.length, replacement: site.replacement });
+        for (const { offset, length, replacement, preserveDiagnosticStart } of sites) {
+          if (replacement === undefined) continue;
+          edits.push({ source: file, start: offset, end: offset + length, replacement, preserveDiagnosticStart });
         }
         if (sites.length) expected.set(path, sites);
       }

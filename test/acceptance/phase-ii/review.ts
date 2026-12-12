@@ -55,6 +55,15 @@ export const defects: readonly ReviewItem[] = [
     evidence: [["transformation-diagnostics.ts", "parameter changes preserve a diagnostic between changed types"]],
   },
   {
+    id: "coordinated-rename-diagnostics-on-edited-names",
+    status: "resolved",
+    detail: "An unchanged diagnostic on a renamed call was counted as both introduced and resolved.",
+    evidence: [
+      ["transformation-diagnostics.ts", "coordinated rename preserves a diagnostic on the renamed call"],
+      ["transformation-diagnostics.ts", "coordinated rename preserves a diagnostic on a renamed call after an earlier edit"],
+    ],
+  },
+  {
     id: "mdx-directory-replacement",
     status: "resolved",
     detail: "Explicit virtual MDX additions disappeared beneath a removed directory.",

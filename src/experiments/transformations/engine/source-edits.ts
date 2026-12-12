@@ -6,6 +6,7 @@ export interface SourceEdit {
   start: number;
   end: number;
   replacement: string;
+  preserveDiagnosticStart?: boolean;
 }
 
 interface ChangedRange {
@@ -21,6 +22,7 @@ export interface EditedFile {
   path: string;
   content: string;
   ranges: ChangedRange[];
+  diagnosticStarts: { before: number; after: number }[];
 }
 
 export function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: string) => string) {
@@ -41,6 +43,7 @@ export function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: 
     let previous: SourceEdit | undefined;
     let shift = 0;
     const ranges: ChangedRange[] = [];
+    const diagnosticStarts: EditedFile["diagnosticStarts"] = [];
     for (const edit of group) {
       if (edit.start < 0 || edit.end < edit.start || edit.end > source.text.length
         || (previous && (edit.start < previous.end || edit.start === previous.start)) || edit.source.text !== source.text) {
@@ -52,6 +55,9 @@ export function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: 
       const before = source.text.slice(edit.start, edit.end);
       const after = edit.replacement;
       if (before === after) continue;
+      if (edit.preserveDiagnosticStart) {
+        diagnosticStarts.push({ before: edit.start, after: edit.start + shift });
+      }
       let prefix = 0;
       while (prefix < before.length && prefix < after.length && before[prefix] === after[prefix]) prefix++;
       let beforeEnd = before.length;
@@ -87,7 +93,7 @@ export function applySourceEdits(edits: readonly SourceEdit[], realpath: (path: 
     for (const { start, end, replacement } of [...group].reverse()) {
       content = content.slice(0, start) + replacement + content.slice(end);
     }
-    files.set(physicalPath, { path: source.fileName, content, ranges });
+    files.set(physicalPath, { path: source.fileName, content, ranges, diagnosticStarts });
   }
   return files;
 }

@@ -17,6 +17,8 @@ const transformationCases = [
   "coordinated move redirects JavaScript consumers included by allowJs",
   "coordinated rename through aliases and a barrel",
   "coordinated rename with several edits before an existing diagnostic",
+  "coordinated rename preserves a diagnostic on the renamed call",
+  "coordinated rename preserves a diagnostic on a renamed call after an earlier edit",
   "coordinated rename preserves a destructured local and updates wrapped namespace keys",
   "coordinated rename preserves assignment targets and updates indexed namespace types",
   "isolated move between modules",
