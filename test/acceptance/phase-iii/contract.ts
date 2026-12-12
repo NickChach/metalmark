@@ -20,6 +20,11 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "git / proposed patch is compared to its baseline while a different edit stays on disk",
     "git / impact includes lost and gained paths from the two graphs",
     "git / signature-only edit maps to the correct declaration across same-named exports",
+    "git / redirecting an import changes its consumer and preserves reverse impact",
+    "git / swapping two imported targets changes their shared caller",
+    "git / whitespace and ordinary comments inside declarations do not change impact",
+    "git / JSX comments are ignored while rendered spaces remain significant",
+    "git / syntax boundaries, literals, directives and binding keywords remain significant",
   ],
   "dashboard.mjs": [
     "dashboard / homepage shows a graph and opens the diff view",
@@ -29,5 +34,6 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "graph / switching to the diff and refocusing the changed symbol resets the path",
     "cycles / exposes a call cycle in the selected impact view",
     "dashboard / opens the configured local repository and reports both changed files",
+    "dashboard / warns about incomplete analysis and separates diagnostics by snapshot",
   ],
 };

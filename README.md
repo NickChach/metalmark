@@ -286,6 +286,11 @@ The JSON report lists added, modified, and deleted declarations in `changes`. De
 moved declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a
 shortest path for each snapshot where it reaches the declaration. Source locations are relative to the project configuration.
 
+Metalmark compares parsed declaration syntax and the resolved dependency targets in source order. Redirecting an import can mark
+its caller as modified even when the caller's text stays the same. This applies to relationships that the graph resolves.
+Ordinary comments and spacing between tokens are ignored. Changes to literal text, statement boundaries and TypeScript suppression
+directives can still count. Check `diagnostics.baseline` and `diagnostics.head` for problems in either snapshot.
+
 ## Detect circular dependencies
 
 ```sh
@@ -306,6 +311,9 @@ With the visualiser dependencies installed, open [the local dashboard](http://12
 its direct and transitive dependents, Git diff, and any reachable circular dependencies. Select a graph node to inspect its shortest
 dependency path and the source locations for each hop. Reload the page to compare the latest working tree against HEAD. Omit
 `METALMARK_PROJECT` to open the sample report.
+
+If either snapshot has errors or warnings, the dashboard displays a notice above the results. Expand HEAD or Working tree to
+inspect the diagnostic codes, locations and messages, including when there are no changed declarations.
 
 ## Try a source transformation
 

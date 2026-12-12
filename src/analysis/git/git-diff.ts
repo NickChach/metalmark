@@ -57,6 +57,19 @@ function analyzeSnapshot(configPath: string, snapshot: Snapshot) {
 
 type SnapshotAnalysis = ReturnType<typeof analyzeSnapshot>;
 
+function dependencyTargets(snapshot: SnapshotAnalysis, id: string) {
+  // Compare resolutions in source order. Imports can swap targets without changing the edge set.
+  const sites = (snapshot.graph.outgoing.get(id) ?? []).flatMap(edge =>
+    edge.evidence.map(({ line, column }) => ({ line, column, edge })),
+  );
+  sites.sort((a, b) => a.line - b.line || a.column - b.column);
+  return sites.map(({ edge }) => dependencyKey(edge));
+}
+
+function sameSequence(before: string[], after: string[]) {
+  return before.length === after.length && before.every((value, index) => value === after[index]);
+}
+
 export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
   const { root, configPath } = openGitProject(configFile);
   using scratch = mkdtempDisposableSync(join(tmpdir(), "metalmark-diff-"));
@@ -84,7 +97,8 @@ export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
   for (const id of [...declarations].sort()) {
     const oldTexts = before.declarations.get(id);
     const newTexts = after.declarations.get(id);
-    if (oldTexts?.length === newTexts?.length && oldTexts?.every((text, index) => text === newTexts?.[index])) continue;
+    if (oldTexts && newTexts && sameSequence(oldTexts, newTexts)
+      && sameSequence(dependencyTargets(before, id), dependencyTargets(after, id))) continue;
     const node = nodes.get(id);
     if (!node || !("line" in node) || !("column" in node) || node.kind === "ipc-handler") continue;
     const previous = baselineNodes.get(id);

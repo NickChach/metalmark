@@ -120,6 +120,11 @@ Run `npm run audit -- phase-iii` to run the four Phase III suites. The [case inv
 
 The browser suite starts Next on an ephemeral loopback port using a disposable copy of the visualiser. Its component cases mount a [known report](phase-iii/workspace-fixture.tsx) at a test route. The repository cases use the normal homepage and a real Git checkout. Only the Google Fonts response is substituted for offline rendering.
 
+The Git cases also redirect an import and swap two aliases in an unchanged caller. They distinguish whitespace and ordinary
+comments from changes to statement boundaries, literal text, JSX content, suppression directives and variable binding keywords.
+The dashboard cases check that clean reports have no warning and that diagnostics from both snapshots remain accessible when
+there are no changed declarations.
+
 ### Interfaces under test
 
 The [roadmap](../../whitepaper.md#phase-iii--interactive-analysis) defines the behaviors.

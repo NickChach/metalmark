@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
 import { chromium } from "playwright-core";
@@ -8,10 +8,10 @@ import { commitBaseline, project } from "./project.ts";
 import { prepareDashboard, serveDashboard } from "./browser-support.mjs";
 
 describe("local dashboard", () => {
-  let temp, server, browser;
+  let temp, server, browser, repository;
   before(async () => {
     temp = createTempDirectory("phase-iii-browser");
-    const repository = join(temp.path, "freight");
+    repository = join(temp.path, "freight");
     mkdirSync(repository);
     const fee = "export function freightFee() { return 12; }\n";
     const route = [
@@ -61,6 +61,7 @@ describe("local dashboard", () => {
     const page = await open(t, "/");
     await page.getByRole("heading", { name: "Metalmark", exact: true }).waitFor();
     await graph(page).getByRole("button").first().waitFor();
+    assert.equal(await page.getByRole("region", { name: "Analysis diagnostics" }).count(), 0);
     await page.getByRole("button", { name: "Git diff", exact: true }).click();
     assert.ok(await page.getByLabel(/^Git diff for /u).isVisible());
   });
@@ -170,5 +171,34 @@ describe("local dashboard", () => {
     await graph(page).getByRole("heading", { name: "Impact of zone" }).waitFor();
     assert.equal(await symbol(page, "manifest Transitive").count(), 0);
     assert.ok(await graph(page).getByText("0 direct dependents / 0 transitive dependents").isVisible());
+  });
+
+  test("dashboard / warns about incomplete analysis and separates diagnostics by snapshot", async t => {
+    // Keep the configured path and server, but isolate errors from the clean repository cases.
+    const clean = join(temp.path, "clean");
+    renameSync(repository, clean);
+    mkdirSync(repository);
+    t.after(() => {
+      renameSync(repository, join(temp.path, "broken"));
+      renameSync(clean, repository);
+    });
+    project(repository, { "check.ts": "missingBefore();" });
+    commitBaseline(repository);
+    writeFileSync(join(repository, "check.ts"), "missingAfter();");
+    const page = await openRepository(t);
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByText("No changed declarations in this project.").waitFor();
+    const diagnostics = page.getByRole("region", { name: "Analysis diagnostics" });
+    assert.match(await diagnostics.getByRole("alert").innerText(), /may be incomplete/u);
+    const groups = diagnostics.locator("details");
+    assert.deepEqual(await diagnostics.locator("summary").allInnerTexts(), ["HEAD (1)", "Working tree (1)"]);
+    for (const [index, name] of ["missingBefore", "missingAfter"].entries()) {
+      const group = groups.nth(index);
+      await group.locator("summary").click();
+      const issue = await group.getByRole("listitem").innerText();
+      assert.match(issue, /error TS2304\s+check\.ts:1:1/u);
+      assert.ok(issue.includes(name));
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
   });
 });

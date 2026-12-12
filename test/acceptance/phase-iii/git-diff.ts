@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 import { command, commitBaseline, git, project } from "./project.ts";
 
 interface Change {
@@ -134,4 +135,85 @@ test("git / signature-only edit maps to the correct declaration across same-name
   commitBaseline(dir.path);
   edit(dir.path, source.replace("n: number", "n: number | string"));
   expectSymbols(changes(dir.path, "--base", "HEAD", "--head", "WORKTREE"), [["amount", "modified"]]);
+});
+
+test("git / redirecting an import changes its consumer and preserves reverse impact", () => {
+  using dir = createTempDirectory("phase-iii-import");
+  const source = [
+    'import { rate } from "./a";',
+    "export function net() { return rate(); }",
+    "export function total() { return net(); }",
+    "export function invoice() { return total(); }",
+    "export function fixed() { return 1; }",
+  ].join("\n");
+  project(dir.path, {
+    "prices.ts": source,
+    "a.ts": "export function rate() { return 1; }",
+    "b.ts": "export function rate() { return 2; }",
+  });
+  commitBaseline(dir.path);
+  edit(dir.path, source.replace("./a", "./b"));
+  const actual = changes(dir.path);
+  expectSymbols(actual, [["net", "modified"]]);
+  assert.deepEqual(actual[0].dependents.map(({ id, distance }) => [id, distance]), [[fn("total"), 1], [fn("invoice"), 2]]);
+  edit(dir.path, source.replace("import { rate }", "import {  rate  }"));
+  expectSymbols(changes(dir.path), []);
+});
+
+test("git / swapping two imported targets changes their shared caller", () => {
+  using dir = createTempDirectory("phase-iii-swap");
+  const source = 'import { a as first, b as second } from "./rates";\nexport function net() { return first() - second(); }';
+  project(dir.path, {
+    "prices.ts": source,
+    "rates.ts": "export function a() { return 1; } export function b() { return 2; }",
+  });
+  commitBaseline(dir.path);
+  edit(dir.path, source.replace("a as first, b as second", "b as first, a as second"));
+  expectSymbols(changes(dir.path), [["net", "modified"]]);
+});
+
+test("git / whitespace and ordinary comments inside declarations do not change impact", () => {
+  using dir = createTempDirectory("phase-iii-trivia");
+  project(dir.path, { "prices.ts": prices + "export const x = net(), y = tax();" });
+  commitBaseline(dir.path);
+  edit(dir.path, prices.replace("return 10;", "  return   10;")
+    .replace("return 20;", "/* cents */ return 20;")
+    .replace("return net() + tax()", "// sum\n return net() +\n  tax()")
+    + "export /* shared */ const x = net( ), y = /* rate */ tax();");
+  expectSymbols(changes(dir.path), []);
+});
+
+test("git / JSX comments are ignored while rendered spaces remain significant", () => {
+  using dir = createTempDirectory("phase-iii-jsx");
+  const source = [
+    "export function Heading() { return <>Title</>; }",
+    "export function Label() { return <>Net price</>; }",
+  ].join("\n");
+  writeTypeScriptProject(dir.path, { compilerOptions: { jsx: "preserve", types: [] } }, { "view.tsx": source });
+  commitBaseline(dir.path);
+  writeFileSync(join(dir.path, "view.tsx"), source.replace("Title", "{/* heading */}Title").replace("Net price", "Net  price"));
+  assert.deepEqual(changes(dir.path).map(c => [c.id, c.status]), [["function:view.tsx#Label", "modified"]]);
+});
+
+test("git / syntax boundaries, literals, directives and binding keywords remain significant", () => {
+  using dir = createTempDirectory("phase-iii-syntax");
+  const source = [
+    'export function label() { return "a b"; }',
+    "export function pattern() { return /a b/; }",
+    "export function template(n: number) { return `a${n} b`; }",
+    "export function value() { return 10; }",
+    "export function checked() {\n  // @ts-ignore\n  return missing;\n}",
+    "export const x = 1, y = 2;",
+    "export const z = 3, w = 4;",
+  ].join("\n");
+  project(dir.path, { "prices.ts": source });
+  commitBaseline(dir.path);
+  edit(dir.path, source.replaceAll("a b", "a  b").replace("} b", "}  b")
+    .replace("return 10", "return\n10").replace("// @ts-ignore", "// explanation")
+    .replace("const x", "let x").replace("w = 4", "w = 5"));
+  const actual = changes(dir.path);
+  assert.deepEqual(actual.map(c => c.id).sort(), [
+    ...["label", "pattern", "template", "value", "checked"].map(fn),
+    ...["x", "y", "w"].map(name => "variable:prices.ts#" + name),
+  ].sort());
 });

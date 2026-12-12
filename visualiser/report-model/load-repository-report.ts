@@ -7,13 +7,17 @@ import type { ReportDependent, RepositoryReport } from "./report";
 const run = promisify(execFile);
 const statusLabels = { added: "A", modified: "M", deleted: "D" };
 
-export async function loadRepositoryReport(project: string): Promise<RepositoryReport> {
+export async function loadRepositoryReport(project: string) {
 	const cli = resolve("..", "dist", "cli.js");
 	const { stdout } = await run(process.execPath, [cli, "diff", "--project", project], {
 		encoding: "utf8",
 		maxBuffer: 64 * 1024 * 1024,
 	});
 	const report: GitDiffReport = JSON.parse(stdout);
+	return { diagnostics: report.diagnostics, report: workspaceReport(report) };
+}
+
+function workspaceReport(report: GitDiffReport): RepositoryReport {
 	const diffs = new Map(report.files.map(({ path, diff }) => [path, diff]));
 	return {
 		repository: report.repository,

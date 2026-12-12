@@ -1,4 +1,3 @@
-import { isVariableStatement } from "typescript/ast/is";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import { collectTypeScriptCalls } from "../relationships/calls/typescript-calls.ts";
@@ -13,6 +12,7 @@ import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
 } from "../symbols/typescript-inferred-types.ts";
 import { collectParameterSignatures } from "../symbols/typescript-parameters.ts";
+import { declarationSyntax } from "../syntax/declaration-syntax.ts";
 
 export interface GraphOptions {
   includeParameterSignatures?: boolean;
@@ -57,12 +57,7 @@ function collectDeclarationTexts(index: ReturnType<typeof indexTypeScriptDeclara
   const declarations = new Map<string, string[]>();
   for (const { source, symbolDeclarations } of index.sourceFiles()) {
     for (const { symbol, node } of symbolDeclarations) {
-      const statement = node.parent?.parent;
-      const prefix = symbol.kind === "variable" && statement && isVariableStatement(statement)
-        // Include export and binding keywords without attributing sibling initializers to this variable.
-        ? source.text.slice(statement.getStart(source), statement.declarationList.declarations[0].pos).trim()
-        : "";
-      const text = (prefix + "\n" + node.getText(source)).replaceAll("\r\n", "\n");
+      const text = declarationSyntax(source, node);
       const texts = declarations.get(symbol.id);
       if (texts) texts.push(text);
       else declarations.set(symbol.id, [text]);
