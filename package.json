@@ -12,6 +12,7 @@
 		"dist/metalmark",
 		"dist/**/*.js",
 		"dist/visualiser/",
+		"THIRD_PARTY_NOTICES.txt",
 		"whitepaper.md"
 	],
 	"engines": {

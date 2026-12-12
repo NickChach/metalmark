@@ -8,6 +8,30 @@ import { setTimeout as delay } from "node:timers/promises";
 
 const root = fileURLToPath(new URL("../../../", import.meta.url));
 
+function checkDashboardNotices(app) {
+  const notices = readFileSync(join(app, "THIRD_PARTY_NOTICES.txt"), "utf8").replaceAll("\r\n", "\n");
+  // Compare the packed notices with the actual client libraries, including Next's vendored copies.
+  for (const file of [
+    "next/license.md", "classcat/LICENSE.md", "zustand/LICENSE", "@swc/helpers/LICENSE",
+    "@xyflow/react/LICENSE", "@xyflow/system/LICENSE",
+    "d3-color/LICENSE", "d3-dispatch/LICENSE", "d3-drag/LICENSE", "d3-ease/LICENSE", "d3-interpolate/LICENSE",
+    "d3-selection/LICENSE", "d3-timer/LICENSE", "d3-transition/LICENSE", "d3-zoom/LICENSE",
+    "next/dist/compiled/process/LICENSE", "next/dist/compiled/react/LICENSE", "next/dist/compiled/react-dom/LICENSE",
+    "next/dist/compiled/react-server-dom-turbopack/LICENSE", "next/dist/compiled/scheduler/LICENSE",
+  ]) {
+    const text = readFileSync(join(root, "visualiser/node_modules", file), "utf8").replaceAll("\r\n", "\n").trimEnd();
+    assert.ok(notices.includes(text), `Missing or outdated notice for ${file}`);
+  }
+  // The prebuilt polyfills and downloaded web fonts have no separate local licence files.
+  for (const attribution of [
+    "Denis Pushkarev", "GitHub, Inc.", "Sindre Sorhus",
+    "The M+ FONTS Project Authors", "The Goldman Project Authors",
+    "SIL OPEN FONT LICENSE Version 1.1", "OTHER DEALINGS IN THE FONT SOFTWARE.",
+  ]) {
+    assert.ok(notices.includes(attribution), `Missing notice for ${attribution}`);
+  }
+}
+
 export function packDashboard(dir) {
   // The audit has already done the production build. Exercise the exact npm file selection.
   const [pack] = JSON.parse(execFileSync("npm", [
@@ -22,6 +46,7 @@ export function packDashboard(dir) {
   const app = join(dir, "node_modules", "metalmark");
   mkdirSync(app, { recursive: true });
   execFileSync("tar", ["-xzf", join(dir, pack.filename), "-C", app, "--strip-components=1"]);
+  checkDashboardNotices(app);
   const manifest = JSON.parse(readFileSync(join(app, "package.json"), "utf8"));
   // Reuse only the declared production dependencies, without access to the Next app.
   for (const name of Object.keys(manifest.dependencies)) {

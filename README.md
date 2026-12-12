@@ -403,3 +403,8 @@ an error.
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
 alongside the diagnostic and graph changes. Run `npm run audit -- phase-ii` to check the experiments against the pinned compiler and
 dependency graphs from manually edited fixtures.
+
+## Licences
+
+Metalmark uses the [MIT licence](LICENSE). The [third-party notices](THIRD_PARTY_NOTICES.txt) cover the libraries and fonts
+bundled with the visualiser.
