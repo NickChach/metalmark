@@ -1,9 +1,9 @@
-import type { Expression } from "typescript/ast";
+import { SyntaxKind, type Expression, type Node } from "typescript/ast";
 import {
-  isAccessExpression, isCallExpression, isIdentifier, isInterfaceDeclaration, isObjectLiteralExpression, isStringLiteralLikeNode,
-  isVariableDeclaration,
+  isAccessExpression, isBinaryExpression, isBindingElement, isCallExpression, isIdentifier, isInterfaceDeclaration,
+  isObjectBindingPattern, isObjectLiteralExpression, isParameterDeclaration, isStringLiteralLikeNode, isVariableDeclaration,
 } from "typescript/ast/is";
-import type { Checker, Program } from "typescript/sync";
+import type { Checker, Program, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
@@ -11,6 +11,9 @@ import { sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNod
 import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { bridgeId } from "./electron-identity.ts";
 import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
+import { accessKinds } from "./values/typescript-value-access.ts";
+import { assignmentPropertyBinding } from "./values/typescript-value-bindings.ts";
+import { destructuredPropertyName, readAssignmentProperties } from "./values/typescript-value-destructuring.ts";
 
 export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
 
@@ -87,25 +90,49 @@ export function collectElectronBridge(
 
   for (const info of sources.values()) {
     const { source, file } = info;
-    walkTypeScriptNodes([source], node => {
-      if (!isAccessExpression(node)) return;
-      const member = staticMemberAccess(node);
-      if (!member || !isGlobalReceiver(member.receiver, program, checker)) return;
-      // Keep an unmatched renderer access when the application declares the Window extension.
-      // Other custom globals, including test-only main-process state, need a known exposure.
-      const declaredWindowProperty = resolveStaticMemberBinding(checker, member)?.declarations.some(handle => {
-        if (!sources.has(handle.path)) return false;
-        const owner = handle.resolve()?.parent;
-        return !!owner && isInterfaceDeclaration(owner) && owner.name.text === "Window";
-      });
-      if (!exposed.has(member.key) && !declaredWindowProperty) return;
-      const id = bridge(member.key);
+    function addRead(site: Node, name: Node, key: string, resolveBinding: () => Symbol | undefined) {
+      if (!exposed.has(key)) {
+        // Keep unmatched reads of properties declared by the application's Window extension.
+        const declaredWindowProperty = resolveBinding()?.declarations.some(handle => {
+          if (!sources.has(handle.path)) return false;
+          const owner = handle.resolve()?.parent;
+          return !!owner && isInterfaceDeclaration(owner) && owner.name.text === "Window";
+        });
+        if (!declaredWindowProperty) return;
+      }
+      const id = bridge(key);
       const evidence = {
-        file, ...sourceLocation(source, member.name), bridge: { name: member.key, role: "access" as const },
+        file, ...sourceLocation(source, name), bridge: { name: key, role: "access" as const },
       };
-      for (const owner of ipcSiteOwners(node, info)) {
+      for (const owner of ipcSiteOwners(site, info)) {
         if (owner.kind === "file") nodes.set(owner.id, owner);
         relationships.push({ kind: "IPC", from: owner.id, to: id, evidence });
+      }
+    }
+
+    walkTypeScriptNodes([source], node => {
+      if (isAccessExpression(node)) {
+        const member = staticMemberAccess(node);
+        if (member && isGlobalReceiver(member.receiver, program, checker) && accessKinds(node).includes("READS")) {
+          addRead(node, member.name, member.key, () => resolveStaticMemberBinding(checker, member));
+        }
+        return;
+      }
+      if (isBinaryExpression(node) && node.operatorToken.kind === SyntaxKind.EqualsToken) {
+        const pattern = unwrapExpression(node.left);
+        const receiver = node.right;
+        if (!isObjectLiteralExpression(pattern) || !isGlobalReceiver(receiver, program, checker)) return;
+        for (const { expression, name, key, path } of readAssignmentProperties(pattern)) {
+          if (path.length === 0) addRead(expression, name, key, () => assignmentPropertyBinding(checker, receiver, path, key));
+        }
+        return;
+      }
+      if (!isVariableDeclaration(node) && !isParameterDeclaration(node) && !isBindingElement(node)) return;
+      const { name: pattern, initializer: receiver } = node;
+      if (!receiver || !pattern || !isObjectBindingPattern(pattern) || !isGlobalReceiver(receiver, program, checker)) return;
+      for (const element of pattern.elements) {
+        const member = !element.dotDotDotToken && destructuredPropertyName(element.propertyName ?? element.name);
+        if (member) addRead(element, member.name, member.key, () => assignmentPropertyBinding(checker, receiver, [], member.key));
       }
     });
   }

@@ -1,14 +1,22 @@
 import type { Node, SourceFile } from "typescript/ast";
-import { isVariableDeclaration } from "typescript/ast/is";
+import { isBindingElement, isVariableDeclaration } from "typescript/ast/is";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode } from "../../graph/source-identity.ts";
 import type { SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
-import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
+import { bindingElementOwners, bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 
 export function ipcSiteOwners(node: Node, { file, declarations }: SourceDeclarations) {
   for (let parent = node.parent; parent; parent = parent.parent) {
     const owners = declarations.get(parent);
-    if (owners) return owners.length > 1 && isVariableDeclaration(parent) ? bindingSiteOwners(node, parent, owners) : owners;
+    if (!owners) continue;
+    if (owners.length > 1 && isVariableDeclaration(parent)) {
+      if (isBindingElement(node)) {
+        const bindingOwners = bindingElementOwners(node, parent.name, owners);
+        if (bindingOwners) return bindingOwners;
+      }
+      return bindingSiteOwners(node, parent, owners);
+    }
+    return owners;
   }
   return [fileNode(file)];
 }

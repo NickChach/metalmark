@@ -151,14 +151,16 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   calls to shadowed `require` bindings are skipped.
 - `IPC` links Electron endpoints through literal channel nodes. An `ipcRenderer.invoke` call depends on an `ipc-channel:invoke:<name>`
   node, which links to the matching `ipcMain.handle` or `handleOnce` registration. Each registration has its own `ipc-handler` node.
-  Dependencies inside its callback belong to that handler. Registrations through a constant wrapper that forwards the channel also
+  Dependencies inside its callback belong to that handler. A callback passed by a static member access links to its indexed method or
+  callable property when TypeScript resolves it unambiguously. Registrations through a constant wrapper that forwards the channel also
   retain the dependencies in the shared wrapper. Renderer `send` with main-process `on` or `once` uses `ipc-channel:send:<name>`.
   Renderer subscriptions to `WebContents.send` use `ipc-channel:event:<name>`. Event endpoints in test files use `ipc-channel:test:event:<name>`
   so simulated publications stay separate from production events. Metalmark recognizes test directories, common test filename suffixes,
   and imports from supported test runners. Evidence records the channel literal and endpoint role.
 - `contextBridge.exposeInMainWorld` produces an `ipc-bridge:<name>` node with edges to the exposed binding and its indexed object members.
   Tracked dependencies inside an inline object are also attributed to its exposure's bridge.
-  Static reads of the corresponding `window` or `globalThis` property depend on that bridge. A read of an application-declared
+  Static reads of the corresponding `window` or `globalThis` property depend on that bridge, including reads through destructuring.
+  Write-only accesses are skipped. A read of an application-declared
   `Window` property can retain a bridge node after its exposure is removed or renamed. Channel and bridge nodes can have endpoints on
   only one side when the corresponding code is absent from the analyzed sources.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value. This includes initializers,

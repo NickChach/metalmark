@@ -4,7 +4,7 @@ import {
   isImportDeclaration, isReturnStatement, isSpreadElement, isStringLiteralLikeNode, isVariableDeclaration,
   isVariableDeclarationList,
 } from "typescript/ast/is";
-import type { Checker, Program, Symbol } from "typescript/sync";
+import { SignatureKind, type Checker, type Program, type Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
@@ -118,21 +118,29 @@ function registrationWrapper(node: Node, bindings: ReturnType<typeof electronBin
   return { id: wrapper.id, parameter, endpoint, declaration: node, body, callback };
 }
 
-function callbackDeclaration(expression: Expression, checker: Checker) {
+function resolveCallback(expression: Expression, checker: Checker, index: TypeScriptDeclarationIndex) {
   const callback = unwrapExpression(expression);
-  if (isArrowFunction(callback) || isFunctionExpression(callback)) return callback;
+  if (isArrowFunction(callback) || isFunctionExpression(callback)) return { declaration: callback };
   const member = staticMemberAccess(callback);
   const binding = isIdentifier(callback) ? resolveAlias(checker, checker.getSymbolAtLocation(callback))
-    : member && isNamespaceReference(member.receiver, checker) ? resolveStaticMemberBinding(checker, member)
-    : undefined;
+    : member && resolveStaticMemberBinding(checker, member);
+  if (member) {
+    const method = index.resolveMember(binding, "method");
+    if (method) return { owner: method };
+    const property = index.resolveMember(binding, "property");
+    if (property && checker.getSignaturesOfType(checker.getTypeAtLocation(callback), SignatureKind.Call).length) {
+      return { owner: property };
+    }
+    if (!isNamespaceReference(member.receiver, checker)) return;
+  }
   const handle = binding?.valueDeclaration;
   const declaration = handle?.resolve();
-  if (declaration && isFunctionDeclaration(declaration) && declaration.body) return declaration;
+  if (declaration && isFunctionDeclaration(declaration) && declaration.body) return { declaration };
   if (!declaration || !isVariableDeclaration(declaration) || !declaration.initializer
     || !declaration.parent || !isVariableDeclarationList(declaration.parent)
     || !(declaration.parent.flags & NodeFlags.Const)) return;
   const initializer = unwrapExpression(declaration.initializer);
-  if (isArrowFunction(initializer) || isFunctionExpression(initializer)) return initializer;
+  if (isArrowFunction(initializer) || isFunctionExpression(initializer)) return { declaration: initializer };
 }
 
 export function collectElectronIpc(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
@@ -196,7 +204,11 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
         const listenerIndex = wrapper ? wrapper.callback : 1;
         const listener = listenerIndex === undefined || node.arguments.slice(0, listenerIndex + 1).some(isSpreadElement)
           ? undefined : node.arguments[listenerIndex];
-        const callback = listener && callbackDeclaration(listener, checker);
+        const resolved = listener && resolveCallback(listener, checker, index);
+        if (resolved?.owner) {
+          relationships.push({ kind: "IPC", from: handler, to: resolved.owner.id, evidence });
+        }
+        const callback = resolved?.declaration;
         const callbackSource = callback && sources.get(callback.getSourceFile().path);
         if (listener && callback && callbackSource) {
           const parent = outerExpression(callback).parent;

@@ -73,4 +73,16 @@ export const defects: readonly ReviewItem[] = [
     detail: "Test selection omitted node:test registrations with an inline callback as their only argument.",
     evidence: "graph.TESTS.node-callback-only",
   },
+  {
+    id: "ipc-member-callbacks",
+    status: "resolved",
+    detail: "IPC registrations that passed indexed object methods or callable properties did not link the handler to the callback, so renderer impact was missed.",
+    evidence: "graph.IPC.member-callback",
+  },
+  {
+    id: "ipc-bridge-read-classification",
+    status: "resolved",
+    detail: "Context bridge analysis omitted static destructured reads and reported write-only accesses as dependencies.",
+    evidence: "graph.IPC.bridge-reads",
+  },
 ];
