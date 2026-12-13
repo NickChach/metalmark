@@ -6,6 +6,22 @@
 		"tag": "preview"
 	},
 	"description": "Symbol-level change impact analysis for TypeScript projects",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/NickChach/metalmark.git"
+	},
+	"homepage": "https://github.com/NickChach/metalmark#readme",
+	"bugs": {
+		"url": "https://github.com/NickChach/metalmark/issues"
+	},
+	"keywords": [
+		"typescript",
+		"static-analysis",
+		"change-impact-analysis",
+		"dependency-graph",
+		"counterfactual-refactoring",
+		"developer-tools"
+	],
 	"type": "module",
 	"license": "MIT",
 	"bin": {

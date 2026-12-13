@@ -29,6 +29,23 @@ export type TypeScriptProjectQuery<T> = (context: TypeScriptProjectContext) => T
   Extract<T, PromiseLike<unknown>> extends never ? T : never
 );
 
+function startCompiler(fs?: FileSystemCallbacks) {
+  try {
+    return new API({ runExternalCode: false, fs });
+  } catch (error) {
+    const platform = `${process.platform}-${process.arch}`;
+    if (error instanceof Error && (error.message.startsWith(`Unable to resolve @typescript/typescript-${platform}.`)
+      || error.message.startsWith("Executable not found: "))) {
+      throw new Error(
+        `${error.message}\nMetalmark could not find the native TypeScript compiler for ${platform}. ` +
+        "Check that TypeScript supports this platform and reinstall with npm optional dependencies enabled (--include=optional).",
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 /**
  * Return data detached from the compiler snapshot, which is disposed when the query returns.
  * Virtual snapshots can return partial results with diagnostics for missing inputs.
@@ -42,7 +59,7 @@ export function withTypeScriptProject<T>(
 ): T {
   const configPath = resolve(configFile);
 
-  using api = new API({ runExternalCode: false, fs: hostFileSystem });
+  using api = startCompiler(hostFileSystem);
   using snapshot = api.createSnapshot({ openProjects: [configPath], ensurePrograms: true, fileSystem });
   const project = snapshot.getConfiguredProject(configPath);
   if (!project) {

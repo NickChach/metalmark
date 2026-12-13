@@ -3,64 +3,59 @@
 Metalmark is a static analysis tool for tracing how changes to TypeScript symbols can affect their dependents. See the
 [technical whitepaper](whitepaper.md) for the architecture and roadmap.
 
-_work in progress_
+## Public preview
 
-## Run the packaged CLI
+CLI options and JSON reports may change between preview releases. Static analysis can miss dependencies that depend on runtime
+values. If a result looks wrong, [open an issue](https://github.com/NickChach/metalmark/issues) with the command you ran,
+a minimal example and the result you expected.
 
-The npm package includes the compiled CLI and visualiser. Once the preview is published, run it from a TypeScript project
-with Node.js 26.15.0.
+## Requirements
+
+- Use **Node.js 26.15.0** for this preview. With nvm, run `nvm use 26.15.0` if you already have that version installed.
+- Keep npm optional dependencies enabled. Metalmark uses TypeScript `7.1.0-beta`, which loads a native compiler for your platform.
+- Git comparisons require Git and a repository with at least one commit. You can explore a project without Git.
+
+## Quick start
+
+Try the bundled demo from any directory.
+
+```sh
+npx metalmark@preview -visualiser -sample
+```
+
+Open the local URL printed in your terminal. Press Ctrl+C to stop the dashboard.
+
+To explore your own project, run this from the directory containing `tsconfig.json`.
 
 ```sh
 npx metalmark@preview -visualiser
 ```
 
-Use `-visualiser -sample` to explore a demo without a project. The dashboard runs locally and needs no additional install.
-
-## Build from source
-
-Use Node.js 26.15.0. If you use nvm, run `nvm use` in the repository root. Install the dependencies and build once.
+To see which files TypeScript loaded, print the project report as JSON.
 
 ```sh
-npm ci
-npm ci --prefix visualiser
-npm run build
-./dist/metalmark -help
+npx metalmark@preview -inspect
 ```
 
-The build produces `dist/metalmark`. To run it from any project, put the absolute path to `dist` on your PATH or link the
-executable into an existing PATH directory. For example, on Linux with `~/.local/bin` on PATH, run this once from the Metalmark checkout.
+## Troubleshooting
 
-```sh
-ln -s "$PWD/dist/metalmark" "$HOME/.local/bin/metalmark"
-```
+| Symptom | What to check |
+| --- | --- |
+| npm reports `EBADENGINE` | Run `node --version` and switch to Node.js `26.15.0`. |
+| TypeScript cannot resolve `@typescript/typescript-…` or find its executable | Check that TypeScript supports your OS and CPU. If you omitted optional dependencies, reinstall with `--include=optional`. For npx, try `npx --include=optional metalmark@preview -inspect` in your project. |
+| Metalmark cannot find `tsconfig.json` | Run from the project directory or pass `-project ./path/to/tsconfig.json`. |
+| The dashboard port is busy (`EADDRINUSE`) | Add `-port 0` to let the system choose an available port, then open the printed URL. |
+| Git comparison is unavailable | Check that `git --version` and `git rev-parse --verify HEAD` succeed in the project directory. |
 
-Rebuilding updates the linked command. Keep the checkout and its dependencies in place. The full build exports the Next.js dashboard to
-`dist/visualiser`. For CLI-only development, skip the visualiser dependency installation and use `npm run build:cli`.
-From any TypeScript project, run
+## CLI reference
 
-```sh
-metalmark -inspect
-metalmark -visualiser
-metalmark -help
-```
+The examples below use `metalmark` for the installed executable. With npx, replace it with `npx metalmark@preview`.
 
 Commands use `./tsconfig.json` in the directory where you run Metalmark. Use `-project` for another config, for example
 `metalmark -inspect -project ./desktop/tsconfig.json`. All commands and options accept a single dash. Bare commands and
 double-dash options such as `metalmark inspect --project ./tsconfig.json` still work. Use `metalmark -impact -help` for command help.
 
-## Development checks
-
-Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts -help` to run the CLI directly from source.
-
-Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`,
-or `phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
-[acceptance guide](test/acceptance/README.md) for setup, focused runs, and sign-off.
-
-Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for
-Next.js hot reload with the sample report. See the [visualiser guide](visualiser/README.md) for the production workflow.
-`npm pack` runs a clean build before packaging the CLI and dashboard.
-
-## Inspect a TypeScript project
+### Inspect a TypeScript project
 
 ```sh
 metalmark -inspect
@@ -80,7 +75,7 @@ reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of thos
 target is unknown and diagnostics are available, the CLI returns them in JSON alongside an `UNKNOWN_SYMBOL_ID` error and exits with
 status 1.
 
-## List symbols
+### List symbols
 
 ```sh
 metalmark -symbols
@@ -114,7 +109,7 @@ identify the source location and include `ownerIds` when an indexed symbol conta
 binding pattern, its compiler-resolved `type`, and whether it uses `?`, a rest parameter, or a default value. A `null` type indicates that
 the compiler could not resolve it.
 
-## Resolve calls
+### Resolve calls
 
 ```sh
 metalmark -calls
@@ -160,7 +155,7 @@ contains a file, line, column, and reason. `unsupported-scope` identifies sites 
 sites it visited without linking to an indexed target, including external calls and calls with dynamic targets. The inventory covers
 invocation syntax in the compiler program and excludes the `import()` expression itself. The graph records literal dynamic imports.
 
-## Build the dependency graph
+### Build the dependency graph
 
 ```sh
 metalmark -graph
@@ -252,7 +247,7 @@ Each edge points from the dependent node (`from`) to the dependency (`to`). Refe
 edge, with all source locations in its `evidence` array. An edge can point from a node to itself. Nodes are sorted by ID, edges by `from`,
 `kind`, and `to`, and evidence by file, line, and column.
 
-### MDX dependencies
+#### MDX dependencies
 
 `graph` and `impact` discover `.mdx` documents below the selected tsconfig directory, including standalone documents. Discovery skips hidden
 paths, dependency and compiler output directories, and symlinks. TypeScript's `include` and `exclude` patterns govern the TypeScript
@@ -271,7 +266,7 @@ original locations in `affectedMdxReferences`. Experiments also compare TypeScri
 them at their original document locations, even when the dependency edges stay the same. Coordinated transformations leave MDX sources
 unchanged.
 
-## Find affected symbols or files
+### Find affected symbols or files
 
 ```sh
 metalmark -impact -symbol 'function:src/graph/source-identity.ts#relativeSourcePath'
@@ -303,7 +298,7 @@ unlinked invocation sites in the selected TypeScript project. The impact report 
 
 These options can be combined with one another and with `-max-depth`.
 
-## Compare Git snapshots
+### Compare Git snapshots
 
 ```sh
 metalmark -diff -base HEAD -head WORKTREE
@@ -326,7 +321,7 @@ its caller as modified even when the caller's text stays the same. This applies 
 Ordinary comments and spacing between tokens are ignored. Changes to literal text, statement boundaries and TypeScript suppression
 directives can still count. Check `diagnostics.baseline` and `diagnostics.head` for problems in either snapshot.
 
-## Detect circular dependencies
+### Detect circular dependencies
 
 ```sh
 metalmark -cycles
@@ -335,7 +330,7 @@ metalmark -cycles
 Each entry in `cycles` lists the member IDs of one strongly connected component and the relationship kinds internal to it.
 Self-dependencies appear as one-member components.
 
-## Open the local dashboard
+### Open the local dashboard
 
 From a TypeScript project, run
 
@@ -361,7 +356,7 @@ The graph loads first so you can explore while the Git comparison runs. Reload t
 Use `metalmark -visualiser -project ./desktop/tsconfig.json -port 4000` to choose a project and port.
 Run `metalmark -visualiser -sample` for the demo.
 
-## Try a source transformation
+### Try a source transformation
 
 ```sh
 metalmark -experiment \
@@ -403,6 +398,46 @@ an error.
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
 alongside the diagnostic and graph changes. Run `npm run audit -- phase-ii` to check the experiments against the pinned compiler and
 dependency graphs from manually edited fixtures.
+
+## Build from source
+
+Use Node.js 26.15.0. If you use nvm, run `nvm use` in the repository root. Install the dependencies and build once.
+
+```sh
+npm ci
+npm ci --prefix visualiser
+npm run build
+./dist/metalmark -help
+```
+
+The build produces `dist/metalmark`. To run it from any project, put the absolute path to `dist` on your PATH or link the
+executable into an existing PATH directory. For example, on Linux with `~/.local/bin` on PATH, run this once from the Metalmark checkout.
+
+```sh
+ln -s "$PWD/dist/metalmark" "$HOME/.local/bin/metalmark"
+```
+
+Rebuilding updates the linked command. Keep the checkout and its dependencies in place. The full build exports the Next.js dashboard to
+`dist/visualiser`. For CLI-only development, skip the visualiser dependency installation and use `npm run build:cli`.
+From any TypeScript project, run
+
+```sh
+metalmark -inspect
+metalmark -visualiser
+metalmark -help
+```
+
+## Development checks
+
+Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts -help` to run the CLI directly from source.
+
+Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`,
+or `phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
+[acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
+
+Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for
+Next.js hot reload with the sample report. See the [visualiser guide](https://github.com/NickChach/metalmark/blob/main/visualiser/README.md) for the production workflow.
+`npm pack` runs a clean build before packaging the CLI and dashboard.
 
 ## Licences
 

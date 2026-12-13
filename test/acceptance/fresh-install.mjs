@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createTempDirectory } from "../fixtures/temp-directory.ts";
 import { serveDashboard } from "./phase-iii/browser-support.mjs";
@@ -59,3 +59,13 @@ try {
 } finally {
   await server.close();
 }
+
+// Simulate an install that omitted optional dependencies in this disposable project.
+const compiler = `@typescript/typescript-${process.platform}-${process.arch}`;
+renameSync(join(cwd, "node_modules", compiler), join(temp.path, "omitted-compiler"));
+const missing = spawnSync(cli, ["-inspect"], { cwd, encoding: "utf8", timeout: 30_000 });
+assert.equal(missing.status, 1, missing.error?.message ?? missing.stderr);
+assert.equal(missing.stdout, "");
+assert.ok(missing.stderr.includes(`Unable to resolve ${compiler}`), missing.stderr);
+assert.match(missing.stderr, /--include=optional/);
+console.log("Verified recovery instructions for a missing native TypeScript compiler.");
