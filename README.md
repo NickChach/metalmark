@@ -54,6 +54,10 @@ npx metalmark@preview -inspect
 
 ## Using Metalmark with AI coding agents
 
+If your agent supports skills, install the [Metalmark skill](https://github.com/NickChach/nc-stack/tree/main/skills/metalmark) from
+nc-stack. It guides the agent through tracing dependencies, identifying affected tests and simulating refactors in memory. See the
+[setup instructions and example prompt](https://github.com/NickChach/nc-stack#metalmark-setup).
+
 An agent with terminal access can query Metalmark directly. It needs no dedicated integration, MCP server or API key. For example, before
 changing a function's return type, the agent can find its callers and check which ones would need to handle the new type.
 
