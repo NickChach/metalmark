@@ -1,15 +1,24 @@
 # Metalmark
 
-Metalmark is a static analysis tool for tracing how changes to TypeScript symbols can affect their dependents. See the
+Metalmark helps developers and [AI coding agents](#using-metalmark-with-ai-coding-agents) trace how a change to a TypeScript symbol could
+affect the rest of a project. You can try a change in memory and see which compiler errors it would introduce before editing a file.
+
+As AI coding agents run longer and ask less, they need deterministic checks inside the loop. Metalmark tells an agent what a change could
+break before it makes the change.
+
+The CLI runs locally and returns structured JSON reports. The optional visualiser lets you explore the same analysis interactively. See the
 [technical whitepaper](whitepaper.md) for the architecture and roadmap.
+
+Metalmark uses the TypeScript compiler API to construct a symbol-level dependency graph and answer questions about change impact. It runs
+counterfactual refactoring experiments in a virtual filesystem, comparing compiler diagnostics before anything on disk is touched.
 
 ## Public preview
 
 The current preview is available on **Linux only**.
 
-CLI options and JSON reports may change between preview releases. Static analysis can miss dependencies that depend on runtime
-values. If a result looks wrong, [open an issue](https://github.com/NickChach/metalmark/issues) with the command you ran,
-a minimal example and the result you expected.
+CLI options and JSON reports may change between preview releases. Static analysis can miss dependencies that depend on runtime values. If a
+result looks wrong, [open an issue](https://github.com/NickChach/metalmark/issues) with the command you ran, a minimal example and the
+result you expected.
 
 ## Requirements
 
@@ -39,24 +48,63 @@ To see which files TypeScript loaded, print the project report as JSON.
 npx metalmark@preview -inspect
 ```
 
+## Using Metalmark with AI coding agents
+
+An agent with terminal access can query Metalmark directly. It needs no dedicated integration, MCP server or API key. For example, before
+changing a function's return type, the agent can find its callers and check which ones would need to handle the new type.
+
+| Question                                             | CLI options                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ |
+| Which symbols does this project contain?             | [`-symbols`](#list-symbols)                                                    |
+| Where does one function call another?                | [`-calls`](#resolve-calls)                                                     |
+| What depends on this symbol, directly or indirectly? | [`-impact -symbol <id>`](#find-affected-symbols-or-files)                      |
+| Which test files call it directly?                   | [`-impact -symbol <id> -edge-kind TESTS`](#find-affected-symbols-or-files)     |
+| Would a new return type introduce compiler errors?   | [`-experiment -symbol <id> -return-type <type>`](#try-a-source-transformation) |
+| Which declarations changed and who depends on them?  | [`-diff -base HEAD -head WORKTREE`](#compare-git-snapshots)                    |
+| Which dependencies form cycles?                      | [`-cycles`](#detect-circular-dependencies)                                     |
+
+### Example workflow
+
+1. **Investigate.** Find the symbol ID in `-symbols`. Follow the paths in `-impact` to the relevant files and lines.
+2. **Simulate.** Run `-experiment` and inspect `introducedDiagnostics`, `resolvedDiagnostics` and `graphDelta`. A successful exit means the
+   experiment produced a report. The proposed edit can still introduce errors.
+3. **Implement.** Read the affected code, then edit the declaration and any callers that need to change.
+4. **Review.** Compare `HEAD` with `WORKTREE` using `-diff`. Check for unexpected changes and affected dependents.
+5. **Validate.** Run the project's typecheck and relevant tests. Static analysis can miss dependencies resolved at runtime.
+
+### Example from Metalmark itself
+
+What would happen if `relativeSourcePath` could return `undefined`? Run these commands from the Metalmark repository root.
+
+```sh
+symbol='function:src/graph/source-identity.ts#relativeSourcePath'
+npx metalmark@preview -impact -symbol "$symbol" -edge-kind CALLS -max-depth 1
+npx metalmark@preview -experiment -symbol "$symbol" -return-type 'string | undefined'
+```
+
+At [commit `1dec9af`](https://github.com/NickChach/metalmark/tree/1dec9af2edbf186e1f7baa6f1fbbe8227cd91482), the first command found seven
+direct callers. The second reported 17 new TypeScript diagnostics without changing any files. One diagnostic pointed to
+[`paths.add(node.file)`](https://github.com/NickChach/metalmark/blob/1dec9af2edbf186e1f7baa6f1fbbe8227cd91482/src/analysis/git/git-diff.ts#L113)
+in the Git diff code. The set accepts only strings, so the agent needs to check how a missing path should be handled there.
+
 ## Troubleshooting
 
-| Symptom | What to check |
-| --- | --- |
-| npm reports `EBADPLATFORM` for Metalmark | Run the preview on Linux. Windows and macOS are currently unsupported. |
-| npm reports `EBADENGINE` | Run `node --version` and check that your Node.js version satisfies `>=26.15.0 <27`. |
+| Symptom                                                                     | What to check                                                                                                                                                                                                |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| npm reports `EBADPLATFORM` for Metalmark                                    | Run the preview on Linux. Windows and macOS are currently unsupported.                                                                                                                                       |
+| npm reports `EBADENGINE`                                                    | Run `node --version` and check that your Node.js version satisfies `>=26.15.0 <27`.                                                                                                                          |
 | TypeScript cannot resolve `@typescript/typescript-…` or find its executable | Check that TypeScript supports your OS and CPU. If you omitted optional dependencies, reinstall with `--include=optional`. For npx, try `npx --include=optional metalmark@preview -inspect` in your project. |
-| Metalmark cannot find `tsconfig.json` | Run from the project directory or pass `-project ./path/to/tsconfig.json`. |
-| The dashboard port is busy (`EADDRINUSE`) | Add `-port 0` to let the system choose an available port, then open the printed URL. |
-| Git comparison is unavailable | Check that `git --version` and `git rev-parse --verify HEAD` succeed in the project directory. |
+| Metalmark cannot find `tsconfig.json`                                       | Run from the project directory or pass `-project ./path/to/tsconfig.json`.                                                                                                                                   |
+| The dashboard port is busy (`EADDRINUSE`)                                   | Add `-port 0` to let the system choose an available port, then open the printed URL.                                                                                                                         |
+| Git comparison is unavailable                                               | Check that `git --version` and `git rev-parse --verify HEAD` succeed in the project directory.                                                                                                               |
 
 ## CLI reference
 
 The examples below use `metalmark` for the installed executable. With npx, replace it with `npx metalmark@preview`.
 
 Commands use `./tsconfig.json` in the directory where you run Metalmark. Use `-project` for another config, for example
-`metalmark -inspect -project ./desktop/tsconfig.json`. All commands and options accept a single dash. Bare commands and
-double-dash options such as `metalmark inspect --project ./tsconfig.json` still work. Use `metalmark -impact -help` for command help.
+`metalmark -inspect -project ./desktop/tsconfig.json`. All commands and options accept a single dash. Bare commands and double-dash options
+such as `metalmark inspect --project ./tsconfig.json` still work. Use `metalmark -impact -help` for command help.
 
 ### Inspect a TypeScript project
 
@@ -86,15 +134,15 @@ metalmark -symbols
 
 The JSON report lists top-level functions, variables, classes, interfaces, type aliases, and enums from the same local source files as
 `inspect`. Anonymous default function and class declarations use the name `default`, with their location pointing to the `default` keyword.
-Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes, interfaces, named object
-type aliases, and object literals assigned to top-level variables have their own entries. `Service#run` is an instance method, `Service.run`
-is static, and `commands.run` is an object literal method. Method names can be identifiers, private names, or string or
-numeric literals, including computed names such as `[-1]`. Property nodes cover named class fields and accessors, constructor parameter
-properties such as `constructor(public count: number)`, interface properties, properties of named object type aliases, and properties
-declared in an object literal assigned to a top-level variable. A getter and setter for the same key share a property node. Instance and
-type properties use names such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and
-`state.total`. Public member keys beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`. Each variable binding
-has its own entry, including names introduced by destructuring. A variable initialized with an arrow function appears as a variable.
+Each enum member has an entry with a qualified name such as `Mode.Fast`. Named methods of top-level classes, interfaces, named object type
+aliases, and object literals assigned to top-level variables have their own entries. `Service#run` is an instance method, `Service.run` is
+static, and `commands.run` is an object literal method. Method names can be identifiers, private names, or string or numeric literals,
+including computed names such as `[-1]`. Property nodes cover named class fields and accessors, constructor parameter properties such as
+`constructor(public count: number)`, interface properties, properties of named object type aliases, and properties declared in an object
+literal assigned to a top-level variable. A getter and setter for the same key share a property node. Instance and type properties use names
+such as `Cart#total`. Static fields and object literal properties use names such as `Cart.total` and `state.total`. Public member keys
+beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`. Each variable binding has its own entry, including names
+introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared
 name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
@@ -119,44 +167,43 @@ metalmark -calls
 ```
 
 The JSON report has one entry per caller and resolved call, construction, or tagged template site. Each entry contains `callerId` and
-`calleeId`, the config-relative `file`, and the one-based `line` and `column` where the expression starts. A caller ID identifies an
-indexed symbol, an Electron IPC handler or bridge, or an enclosing file such as `file:src/main.tsx`.
-TypeScript resolves local names, imports, namespace imports such as `pricing.quote()`, and re-exports to their original declarations.
-Static member calls on `await import("./pricing")` or on a `const` initialized with that expression resolve when the member matches an
-export of the literal module.
+`calleeId`, the config-relative `file`, and the one-based `line` and `column` where the expression starts. A caller ID identifies an indexed
+symbol, an Electron IPC handler or bridge, or an enclosing file such as `file:src/main.tsx`. TypeScript resolves local names, imports,
+namespace imports such as `pricing.quote()`, and re-exports to their original declarations. Static member calls on
+`await import("./pricing")` or on a `const` initialized with that expression resolve when the member matches an export of the literal
+module.
 
-The callee can be a named top-level function, a top-level variable binding, an indexed callable property, or an indexed method in the selected project's local
-files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point to the binding. The resolver uses the
-selected signature for function overloads declared across files.
+The callee can be a named top-level function, a top-level variable binding, an indexed callable property, or an indexed method in the
+selected project's local files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point to the
+binding. The resolver uses the selected signature for function overloads declared across files.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls in constructor bodies
 and defaults, static blocks, class member keys, decorators, and superclass expressions to the class. Calls in field initializers and
 constructor parameter property defaults belong to the class and the indexed field. This includes the bodies and parameter defaults of
-functions assigned directly to indexed class fields. Calls in accessor bodies belong to the indexed property
-and also to the class for class accessors. Calls in enum member initializers belong to both the member and the enum. The resolver also
-visits top-level variable initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions.
-Calls in directly default-exported arrows and function expressions belong to the file.
-Calls in indexed object-literal methods, accessors, and property initializers belong to both the member and its variable. This includes
-the bodies and parameter defaults of functions assigned directly to those properties. A call in a shared destructuring
-initializer belongs to each binding. Calls in a binding's computed key or default belong to the bindings it supplies. The resolver visits
-computed object method names and nested class superclass expressions evaluated in those scopes. Calls inside inline arrow functions and
-function expressions passed directly to calls or constructors belong to the enclosing indexed symbol. These edges describe static call sites
-inside callback bodies. The resolver also visits immediately invoked function expressions and arrows. When a function directly returns an
-object literal, calls inside its methods, accessors, and function-valued properties belong to the enclosing indexed symbol. These edges can
-represent calls that happen when a consumer uses the returned object. Calls inside nested function declarations and local variables that
-directly hold functions belong to the enclosing indexed symbol. Calls outside indexed declarations belong to the file, including calls
-inside supported callbacks at startup and in test files. Stored callbacks in other object literals and nested class bodies remain outside
-the call analysis.
+functions assigned directly to indexed class fields. Calls in accessor bodies belong to the indexed property and also to the class for class
+accessors. Calls in enum member initializers belong to both the member and the enum. The resolver also visits top-level variable
+initializers, including the bodies and parameter defaults of directly assigned arrow and function expressions. Calls in directly
+default-exported arrows and function expressions belong to the file. Calls in indexed object-literal methods, accessors, and property
+initializers belong to both the member and its variable. This includes the bodies and parameter defaults of functions assigned directly to
+those properties. A call in a shared destructuring initializer belongs to each binding. Calls in a binding's computed key or default belong
+to the bindings it supplies. The resolver visits computed object method names and nested class superclass expressions evaluated in those
+scopes. Calls inside inline arrow functions and function expressions passed directly to calls or constructors belong to the enclosing
+indexed symbol. These edges describe static call sites inside callback bodies. The resolver also visits immediately invoked function
+expressions and arrows. When a function directly returns an object literal, calls inside its methods, accessors, and function-valued
+properties belong to the enclosing indexed symbol. These edges can represent calls that happen when a consumer uses the returned object.
+Calls inside nested function declarations and local variables that directly hold functions belong to the enclosing indexed symbol. Calls
+outside indexed declarations belong to the file, including calls inside supported callbacks at startup and in test files. Stored callbacks
+in other object literals and nested class bodies remain outside the call analysis.
 
-Method calls resolve to the method or method signature identified by TypeScript, including inherited methods, calls through `this` and `super`, and
-calls through mapped types such as `Pick` when the property retains one indexed declaration.
-The resolver skips ambiguous receiver types, dynamic method keys, parameters, local variable bindings, and external
-or unresolved targets. Runtime overrides are outside this analysis.
+Method calls resolve to the method or method signature identified by TypeScript, including inherited methods, calls through `this` and
+`super`, and calls through mapped types such as `Pick` when the property retains one indexed declaration. The resolver skips ambiguous
+receiver types, dynamic method keys, parameters, local variable bindings, and external or unresolved targets. Runtime overrides are outside
+this analysis.
 
-Add `-include-unresolved` to `calls` to list invocation sites without a recorded local call edge. Each entry in `unresolvedCalls`
-contains a file, line, column, and reason. `unsupported-scope` identifies sites the call resolver skipped. `no-local-target` identifies
-sites it visited without linking to an indexed target, including external calls and calls with dynamic targets. The inventory covers
-invocation syntax in the compiler program and excludes the `import()` expression itself. The graph records literal dynamic imports.
+Add `-include-unresolved` to `calls` to list invocation sites without a recorded local call edge. Each entry in `unresolvedCalls` contains a
+file, line, column, and reason. `unsupported-scope` identifies sites the call resolver skipped. `no-local-target` identifies sites it
+visited without linking to an indexed target, including external calls and calls with dynamic targets. The inventory covers invocation
+syntax in the compiler program and excludes the `import()` expression itself. The graph records literal dynamic imports.
 
 ### Build the dependency graph
 
@@ -164,8 +211,8 @@ invocation syntax in the compiler program and excludes the `import()` expression
 metalmark -graph
 ```
 
-The JSON report contains `configPath`, `sourceFiles`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report appears as a
-node, including symbols with no edges.
+The JSON report contains `configPath`, `sourceFiles`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report
+appears as a node, including symbols with no edges.
 
 Static literal keys retain their identity through parentheses and type-only syntax such as `["count" as const]`. This applies to computed
 declarations and accesses. An expression such as `[key as "count"]` still uses a runtime key and remains outside this analysis.
@@ -182,20 +229,19 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   external imports and explicit `node:` specifiers recognized by the Node.js runtime running Metalmark. Built-in nodes keep the full
   specifier, such as `package:node:fs/promises`, and their evidence uses `resolution: "node-builtin"`. Calls with computed specifiers and
   calls to shadowed `require` bindings are skipped.
-- `IPC` links Electron endpoints through literal channel nodes. An `ipcRenderer.invoke` call depends on an `ipc-channel:invoke:<name>`
-  node, which links to the matching `ipcMain.handle` or `handleOnce` registration. Each registration has its own `ipc-handler` node.
-  Dependencies inside its callback belong to that handler. A callback passed by a static member access links to its indexed method or
-  callable property when TypeScript resolves it unambiguously. Registrations through a constant wrapper that forwards the channel also
-  retain the dependencies in the shared wrapper. Renderer `send` with main-process `on` or `once` uses `ipc-channel:send:<name>`.
-  Renderer subscriptions to `WebContents.send` use `ipc-channel:event:<name>`. Event endpoints in test files use `ipc-channel:test:event:<name>`
-  so simulated publications stay separate from production events. Metalmark recognizes test directories, common test filename suffixes,
-  and imports from supported test runners. Evidence records the channel literal and endpoint role.
+- `IPC` links Electron endpoints through literal channel nodes. An `ipcRenderer.invoke` call depends on an `ipc-channel:invoke:<name>` node,
+  which links to the matching `ipcMain.handle` or `handleOnce` registration. Each registration has its own `ipc-handler` node. Dependencies
+  inside its callback belong to that handler. A callback passed by a static member access links to its indexed method or callable property
+  when TypeScript resolves it unambiguously. Registrations through a constant wrapper that forwards the channel also retain the dependencies
+  in the shared wrapper. Renderer `send` with main-process `on` or `once` uses `ipc-channel:send:<name>`. Renderer subscriptions to
+  `WebContents.send` use `ipc-channel:event:<name>`. Event endpoints in test files use `ipc-channel:test:event:<name>` so simulated
+  publications stay separate from production events. Metalmark recognizes test directories, common test filename suffixes, and imports from
+  supported test runners. Evidence records the channel literal and endpoint role.
 - `contextBridge.exposeInMainWorld` produces an `ipc-bridge:<name>` node with edges to the exposed binding and its indexed object members.
-  Tracked dependencies inside an inline object are also attributed to its exposure's bridge.
-  Static reads of the corresponding `window` or `globalThis` property depend on that bridge, including reads through destructuring.
-  Write-only accesses are skipped. A read of an application-declared
-  `Window` property can retain a bridge node after its exposure is removed or renamed. Channel and bridge nodes can have endpoints on
-  only one side when the corresponding code is absent from the analyzed sources.
+  Tracked dependencies inside an inline object are also attributed to its exposure's bridge. Static reads of the corresponding `window` or
+  `globalThis` property depend on that bridge, including reads through destructuring. Write-only accesses are skipped. A read of an
+  application-declared `Window` property can retain a bridge node after its exposure is removed or renamed. Channel and bridge nodes can
+  have endpoints on only one side when the corresponding code is absent from the analyzed sources.
 - `REFERENCES` links a symbol to a named function in the selected project when it takes the function as a value. This includes initializers,
   parameter and destructuring defaults, `??` and `||` expressions, the right operand of `&&`, assignments, arguments, returns, object
   properties, JSX props, and destructuring statically named exports from a module namespace. A default in a top-level destructuring
@@ -204,8 +250,8 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   `items.map(Formatter.pad)`. Direct invocations use `CALLS`.
 - `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Tags outside indexed declarations belong to the file, including those in top-level
-  control flow and default export expressions. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
+  default belong to the bindings it supplies. Tags outside indexed declarations belong to the file, including those in top-level control
+  flow and default export expressions. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
   Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence points to the
   start of each opening or self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
@@ -216,30 +262,30 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   TypeScript resolves to the same property declaration share one graph node. A property target requires a static key and an unambiguous
   declaration in the selected project. Reading an enum member by a static key records `READS` edges to the member and its enum. An implicit
   numeric enum member has a `READS` edge to the preceding member in its declaration, with evidence at the implicit member's name. Accessing
-  a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class.
-  An `instanceof` check also records a `READS` edge to the local class it checks against.
+  a static member through a class name, such as `Pricing.base()`, records a `READS` edge to the class. An `instanceof` check also records a
+  `READS` edge to the local class it checks against.
 - `TYPE_DEPENDS_ON` captures explicit type references to local top-level classes, interfaces, type aliases, and enums. A reference such as
   `Mode.Fast` points to both the member and its enum. References in annotations and type arguments, including those in nested callbacks,
   belong to the enclosing top-level symbol. References within an indexed method or property also belong to that member. A destructured
   variable declaration attributes its explicit references to each of its bindings. Explicit type references outside indexed declarations,
-  including global augmentations and inline test annotations, belong to the file. This edge kind also captures local types inferred
-  for individual variable bindings, properties, and unannotated returns from indexed functions, class methods, and variables initialized with
+  including global augmentations and inline test annotations, belong to the file. This edge kind also captures local types inferred for
+  individual variable bindings, properties, and unannotated returns from indexed functions, class methods, and variables initialized with
   inline functions. The analyzer follows union and intersection members, type arguments, properties of anonymous object types, and parameter
   and return types in anonymous call and construct signatures. Evidence for inferred relationships points to the declaration name. Indexed
-  access types such as `Options["retries"]` also link to the indexed member when a string or numeric key resolves to one declaration.
-  A call to an indexed generic function or method can also depend on a member selected by a type such as `WorkerMethods[M]` in the
-  signature. Evidence points to the explicit type argument or to the call argument that selected the key.
+  access types such as `Options["retries"]` also link to the indexed member when a string or numeric key resolves to one declaration. A call
+  to an indexed generic function or method can also depend on a member selected by a type such as `WorkerMethods[M]` in the signature.
+  Evidence points to the explicit type argument or to the call argument that selected the key.
 - `EXTENDS` records direct named bases of top-level classes and interfaces. `IMPLEMENTS` records direct named types in top-level class
   declarations. Both resolve targets in the selected project's local files. A clause such as `extends Base<Options>` produces an `EXTENDS`
   edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
 - `TESTS` links a test file to local functions, callable variables, methods, and classes invoked or constructed in inline `test` or `it`
   callbacks. Metalmark recognizes named and namespace imports from `vitest`, `node:test`, and `@playwright/test`, the default import from
   `node:test`, inline suites (`describe` or Playwright's `test.describe`), and `.only`. Coverage includes tagged templates and immediately
-  invoked function expressions and arrows. For `node:test` and Playwright, it also includes inline callbacks passed to calls or constructors in the test body, such as a callback passed to
-  `assert.throws`. Evidence points to each call site. Include the test files in the selected project, for example by passing a test-specific
-  tsconfig. Playwright coverage also includes local function declarations and function-valued variable initializers inside the test body.
-  Global registrations, hooks, parameterized tests, and named registration callbacks are outside this analysis. The edges record static calls
-  and can guide test selection without runtime coverage data.
+  invoked function expressions and arrows. For `node:test` and Playwright, it also includes inline callbacks passed to calls or constructors
+  in the test body, such as a callback passed to `assert.throws`. Evidence points to each call site. Include the test files in the selected
+  project, for example by passing a test-specific tsconfig. Playwright coverage also includes local function declarations and
+  function-valued variable initializers inside the test body. Global registrations, hooks, parameterized tests, and named registration
+  callbacks are outside this analysis. The edges record static calls and can guide test selection without runtime coverage data.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries
 such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`. Type queries also link to local value
@@ -275,10 +321,10 @@ unchanged.
 metalmark -impact -symbol 'function:src/graph/source-identity.ts#relativeSourcePath'
 ```
 
-Use IDs from `symbols` or `graph`. To find files that directly import Next.js, use
-`-symbol package:next -edge-kind IMPORTS -max-depth 1`. Repeat `-symbol` to query several targets together. The JSON lists the targets
-in `targetIds` and each other reachable node once in `dependents`. A distance of 1 means a direct dependent. Use `-max-depth 1` for direct
-dependents only, or omit the limit to follow all reachable dependencies.
+Use IDs from `symbols` or `graph`. To find files that directly import Next.js, use `-symbol package:next -edge-kind IMPORTS -max-depth 1`.
+Repeat `-symbol` to query several targets together. The JSON lists the targets in `targetIds` and each other reachable node once in
+`dependents`. A distance of 1 means a direct dependent. Use `-max-depth 1` for direct dependents only, or omit the limit to follow all
+reachable dependencies.
 
 Use `-edge-kind TESTS` to find test files that call a selected symbol directly. Combine it with `-edge-kind CALLS` to follow calls through
 helpers or application entry points.
@@ -288,16 +334,16 @@ ordered from the dependent to that target. If a hop has more than one relationsh
 between the same two symbols, each with its own evidence. For example, a JSX component binding can have both a `READS` and a `RENDERS` edge
 on a single hop. When several paths are equally short, Metalmark picks one using the sorted target IDs and graph edge order.
 
-An empty impact set means the selected traversal found no dependents in the recorded graph. Use `calls -include-unresolved` to see
-unlinked invocation sites in the selected TypeScript project. The impact report describes dependencies recorded by the graph.
+An empty impact set means the selected traversal found no dependents in the recorded graph. Use `calls -include-unresolved` to see unlinked
+invocation sites in the selected TypeScript project. The impact report describes dependencies recorded by the graph.
 
 - Repeat `-edge-kind <kind>` to traverse only the selected relationship kinds. For example, use
   `-edge-kind CALLS -edge-kind TYPE_DEPENDS_ON` to include both kinds. The report lists the selected kinds in `edgeKinds`. Distances, path
   evidence, and parallel edges reflect that selection.
 - Use `-per-target` to get a `byTarget` array with one `{ targetId, dependents }` group per selected node. Each group has its own shortest
   paths and distances. Selected nodes can appear along a path and are excluded from the dependent lists.
-- Use `-no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report small for long chains
-  of dependents.
+- Use `-no-paths` to omit `path` from each dependent and report its ID, distance, and target. This keeps the report small for long chains of
+  dependents.
 
 These options can be combined with one another and with `-max-depth`.
 
@@ -311,18 +357,18 @@ metalmark -diff -base main -head candidate
 metalmark -diff -base HEAD -patch ./proposal.patch
 ```
 
-The default comparison is HEAD to the working tree. `INDEX` includes staged changes. `WORKTREE` includes staged, unstaged, and
-non-ignored untracked source changes. Two Git revisions are compared at their named endpoints. Metalmark applies proposed patches to
-isolated Git state and uses the currently installed dependencies when analysing both snapshots.
+The default comparison is HEAD to the working tree. `INDEX` includes staged changes. `WORKTREE` includes staged, unstaged, and non-ignored
+untracked source changes. Two Git revisions are compared at their named endpoints. Metalmark applies proposed patches to isolated Git state
+and uses the currently installed dependencies when analysing both snapshots.
 
-The JSON report lists added, modified, and deleted declarations in `changes`. Declarations retain their graph IDs, so a renamed or
-moved declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a
-shortest path for each snapshot where it reaches the declaration. Source locations are relative to the project configuration.
+The JSON report lists added, modified, and deleted declarations in `changes`. Declarations retain their graph IDs, so a renamed or moved
+declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a shortest path for
+each snapshot where it reaches the declaration. Source locations are relative to the project configuration.
 
-Metalmark compares parsed declaration syntax and the resolved dependency targets in source order. Redirecting an import can mark
-its caller as modified even when the caller's text stays the same. This applies to relationships that the graph resolves.
-Ordinary comments and spacing between tokens are ignored. Changes to literal text, statement boundaries and TypeScript suppression
-directives can still count. Check `diagnostics.baseline` and `diagnostics.head` for problems in either snapshot.
+Metalmark compares parsed declaration syntax and the resolved dependency targets in source order. Redirecting an import can mark its caller
+as modified even when the caller's text stays the same. This applies to relationships that the graph resolves. Ordinary comments and spacing
+between tokens are ignored. Changes to literal text, statement boundaries and TypeScript suppression directives can still count. Check
+`diagnostics.baseline` and `diagnostics.head` for problems in either snapshot.
 
 ### Detect circular dependencies
 
@@ -330,8 +376,8 @@ directives can still count. Check `diagnostics.baseline` and `diagnostics.head` 
 metalmark -cycles
 ```
 
-Each entry in `cycles` lists the member IDs of one strongly connected component and the relationship kinds internal to it.
-Self-dependencies appear as one-member components.
+Each entry in `cycles` lists the member IDs of one strongly connected component and the relationship kinds internal to it. Self-dependencies
+appear as one-member components.
 
 ### Open the local dashboard
 
@@ -341,23 +387,23 @@ From a TypeScript project, run
 metalmark -visualiser
 ```
 
-Open the URL printed in the terminal, normally [http://127.0.0.1:3000](http://127.0.0.1:3000). The explorer opens for the
-current project even if the working tree is clean or the project has no Git repository.
+Open the URL printed in the terminal, normally [http://127.0.0.1:3000](http://127.0.0.1:3000). The explorer opens for the current project
+even if the working tree is clean or the project has no Git repository.
 
-- **Explorer** shows the source files loaded from the selected tsconfig. Expand a folder and file or search for a symbol,
-  file path or kind. Select a declaration to focus its graph. Select File dependencies to see module relationships.
-- **Dependencies** follows outgoing edges. **Dependents** follows incoming edges. **Both** shows the two traversals together.
-  Depth starts at one hop. Choose a higher depth or All to follow longer paths. Arrows point towards dependencies.
-- Select a graph node to inspect its shortest path and source locations. Choose Explore in the inspector to centre the graph
-  on that node. Back and Forward revisit earlier selections and views.
+- **Explorer** shows the source files loaded from the selected tsconfig. Expand a folder and file or search for a symbol, file path or kind.
+  Select a declaration to focus its graph. Select File dependencies to see module relationships.
+- **Dependencies** follows outgoing edges. **Dependents** follows incoming edges. **Both** shows the two traversals together. Depth starts
+  at one hop. Choose a higher depth or All to follow longer paths. Arrows point towards dependencies.
+- Select a graph node to inspect its shortest path and source locations. Choose Explore in the inspector to centre the graph on that node.
+  Back and Forward revisit earlier selections and views.
 - **Cycles** lists circular dependencies across the whole project. Select a member to explore it.
-- **Changes** compares HEAD with the working tree when Git has at least one commit. A, M and D indicate added, modified
-  and deleted declarations. Select a change to inspect its impact or switch to Git diff. Deleted declarations remain in Changes.
+- **Changes** compares HEAD with the working tree when Git has at least one commit. A, M and D indicate added, modified and deleted
+  declarations. Select a change to inspect its impact or switch to Git diff. Deleted declarations remain in Changes.
 
-Metalmark serves the prebuilt interface on `127.0.0.1`. Its local API analyses the project selected at startup.
-The graph loads first so you can explore while the Git comparison runs. Reload the page to analyse the latest files. Expand diagnostic notices to inspect errors and warnings. Press Ctrl+C to stop the server.
-Use `metalmark -visualiser -project ./desktop/tsconfig.json -port 4000` to choose a project and port.
-Run `metalmark -visualiser -sample` for the demo.
+Metalmark serves the prebuilt interface on `127.0.0.1`. Its local API analyses the project selected at startup. The graph loads first so you
+can explore while the Git comparison runs. Reload the page to analyse the latest files. Expand diagnostic notices to inspect errors and
+warnings. Press Ctrl+C to stop the server. Use `metalmark -visualiser -project ./desktop/tsconfig.json -port 4000` to choose a project and
+port. Run `metalmark -visualiser -sample` for the demo.
 
 ### Try a source transformation
 
@@ -368,8 +414,8 @@ metalmark -experiment \
 
 Use the ID from `symbols` and supply a TypeScript return type in the selected function's scope. The command accepts top-level TypeScript
 function declarations with a single signature. It replaces the existing annotation or inserts one when the return type is inferred.
-Metalmark typechecks the edit in memory without writing to disk. If the selected configuration enables `noCheck`, the command exits
-with status 1 and asks you to enable semantic checking.
+Metalmark typechecks the edit in memory without writing to disk. If the selected configuration enables `noCheck`, the command exits with
+status 1 and asks you to enable semantic checking.
 
 The JSON report includes `configPath` and transformation details, along with `introducedDiagnostics`, `resolvedDiagnostics`, and
 `graphDelta`. Introduced diagnostics use positions from the edited snapshot. Resolved diagnostics use positions from the baseline.
@@ -379,24 +425,24 @@ report, including when the proposed change introduces compiler errors.
 
 Select one transformation for each `experiment` invocation.
 
-| Options                                                            | Effect                                                                                                                                                                 |
-| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `-symbol <id> -return-type <type>`                               | Add or replace the return annotation of a top-level TypeScript function with a single declaration.                                                                     |
-| `-symbol <id> -delete-function`                                  | Delete a top-level TypeScript function with a single declaration.                                                                                                      |
-| `-symbol <id> -parameters <list>`                                | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `-parameters ''` for an empty list.                                           |
+| Options                                                         | Effect                                                                                                                                                                 |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `-symbol <id> -return-type <type>`                              | Add or replace the return annotation of a top-level TypeScript function with a single declaration.                                                                     |
+| `-symbol <id> -delete-function`                                 | Delete a top-level TypeScript function with a single declaration.                                                                                                      |
+| `-symbol <id> -parameters <list>`                               | Replace a function's parameters. Supply the list without the enclosing parentheses. Use `-parameters ''` for an empty list.                                            |
 | `-symbol <id> -interface-property <name> -property-type <type>` | Add a required property to a top-level interface or change the type of an existing property. An existing property's optional and readonly modifiers are preserved.     |
-| `-remove-import <file>:<line>:<column>`                           | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory.                                           |
+| `-remove-import <file>:<line>:<column>`                         | Remove the static ES import starting at the given one-based position. Paths are relative to the selected tsconfig directory.                                           |
 | `-symbol <id> -rename <name> [-mode <mode>]`                    | Rename a named top-level function. Coordinated mode updates statically resolved references, named imports, and re-exports while preserving explicit aliases.           |
 | `-symbol <id> -move-to <file> [-mode <mode>]`                   | Move a directly exported named function with a body into an existing TypeScript module in the selected project. Paths are relative to the selected tsconfig directory. |
 
-Rename and move default to `-mode isolated`. Add `-mode coordinated` to update references along with the declaration. The target
-declaration must be in TypeScript. Coordinated experiments can also edit JavaScript consumers included in the compiler program through
-`allowJs`. Coordinated moves redirect direct named imports and re-exports while retaining runtime imports of the original module for
-initialization. They carry referenced imports to the destination and leave the original module forwarding the export for namespace imports
-and other indirect consumers. They reject moves with private module dependencies, conflicting destination bindings, merged function declarations, or
+Rename and move default to `-mode isolated`. Add `-mode coordinated` to update references along with the declaration. The target declaration
+must be in TypeScript. Coordinated experiments can also edit JavaScript consumers included in the compiler program through `allowJs`.
+Coordinated moves redirect direct named imports and re-exports while retaining runtime imports of the original module for initialization.
+They carry referenced imports to the destination and leave the original module forwarding the export for namespace imports and other
+indirect consumers. They reject moves with private module dependencies, conflicting destination bindings, merged function declarations, or
 `import.meta` references. They also reject references to the CommonJS `__filename` global anywhere and module-relative imports,
-`require.resolve()`, or `__dirname` when changing directories. A coordinated rename that would change a reference's binding exits with
-an error.
+`require.resolve()`, or `__dirname` when changing directories. A coordinated rename that would change a reference's binding exits with an
+error.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
 alongside the diagnostic and graph changes. Run `npm run audit -- phase-ii` to check the experiments against the pinned compiler and
@@ -404,8 +450,8 @@ dependency graphs from manually edited fixtures.
 
 ## Build from source
 
-The repository pins Node.js 26.15.0 in `.nvmrc` for development and testing. Run `nvm use` in the repository root to select
-that version, then install the dependencies and build once.
+The repository pins Node.js 26.15.0 in `.nvmrc` for development and testing. Run `nvm use` in the repository root to select that version,
+then install the dependencies and build once.
 
 ```sh
 npm ci
@@ -414,16 +460,16 @@ npm run build
 ./dist/metalmark -help
 ```
 
-The build produces `dist/metalmark`. To run it from any project, put the absolute path to `dist` on your PATH or link the
-executable into an existing PATH directory. For example, on Linux with `~/.local/bin` on PATH, run this once from the Metalmark checkout.
+The build produces `dist/metalmark`. To run it from any project, put the absolute path to `dist` on your PATH or link the executable into an
+existing PATH directory. For example, on Linux with `~/.local/bin` on PATH, run this once from the Metalmark checkout.
 
 ```sh
 ln -s "$PWD/dist/metalmark" "$HOME/.local/bin/metalmark"
 ```
 
 Rebuilding updates the linked command. Keep the checkout and its dependencies in place. The full build exports the Next.js dashboard to
-`dist/visualiser`. For CLI-only development, skip the visualiser dependency installation and use `npm run build:cli`.
-From any TypeScript project, run
+`dist/visualiser`. For CLI-only development, skip the visualiser dependency installation and use `npm run build:cli`. From any TypeScript
+project, run
 
 ```sh
 metalmark -inspect
@@ -435,15 +481,15 @@ metalmark -help
 
 Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts -help` to run the CLI directly from source.
 
-Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`,
-or `phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
+Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`, or
+`phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
 [acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
 
-Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for
-Next.js hot reload with the sample report. See the [visualiser guide](https://github.com/NickChach/metalmark/blob/main/visualiser/README.md) for the production workflow.
-`npm pack` runs a clean build before packaging the CLI and dashboard.
+Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for Next.js hot reload
+with the sample report. See the [visualiser guide](https://github.com/NickChach/metalmark/blob/main/visualiser/README.md) for the production
+workflow. `npm pack` runs a clean build before packaging the CLI and dashboard.
 
 ## Licences
 
-Metalmark uses the [MIT licence](LICENSE). The [third-party notices](THIRD_PARTY_NOTICES.txt) cover the libraries and fonts
-bundled with the visualiser.
+Metalmark uses the [MIT licence](LICENSE). The [third-party notices](THIRD_PARTY_NOTICES.txt) cover the libraries and fonts bundled with the
+visualiser.
