@@ -35,7 +35,7 @@
 		"whitepaper.md"
 	],
 	"engines": {
-		"node": "26.15.0"
+		"node": ">=26.15.0 <27"
 	},
 	"scripts": {
 		"build": "npm run build --prefix visualiser && node scripts/build-cli.mjs --with-visualiser",

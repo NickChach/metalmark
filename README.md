@@ -11,7 +11,7 @@ a minimal example and the result you expected.
 
 ## Requirements
 
-- Use **Node.js 26.15.0** for this preview. With nvm, run `nvm use 26.15.0` if you already have that version installed.
+- Use **Node.js 26.x** starting with 26.15.0 (`>=26.15.0 <27`).
 - Keep npm optional dependencies enabled. Metalmark uses TypeScript `7.1.0-beta`, which loads a native compiler for your platform.
 - Git comparisons require Git and a repository with at least one commit. You can explore a project without Git.
 
@@ -41,7 +41,7 @@ npx metalmark@preview -inspect
 
 | Symptom | What to check |
 | --- | --- |
-| npm reports `EBADENGINE` | Run `node --version` and switch to Node.js `26.15.0`. |
+| npm reports `EBADENGINE` | Run `node --version` and check that your Node.js version satisfies `>=26.15.0 <27`. |
 | TypeScript cannot resolve `@typescript/typescript-…` or find its executable | Check that TypeScript supports your OS and CPU. If you omitted optional dependencies, reinstall with `--include=optional`. For npx, try `npx --include=optional metalmark@preview -inspect` in your project. |
 | Metalmark cannot find `tsconfig.json` | Run from the project directory or pass `-project ./path/to/tsconfig.json`. |
 | The dashboard port is busy (`EADDRINUSE`) | Add `-port 0` to let the system choose an available port, then open the printed URL. |
@@ -401,7 +401,8 @@ dependency graphs from manually edited fixtures.
 
 ## Build from source
 
-Use Node.js 26.15.0. If you use nvm, run `nvm use` in the repository root. Install the dependencies and build once.
+The repository pins Node.js 26.15.0 in `.nvmrc` for development and testing. Run `nvm use` in the repository root to select
+that version, then install the dependencies and build once.
 
 ```sh
 npm ci
