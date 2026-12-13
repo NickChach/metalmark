@@ -1,5 +1,9 @@
 # Metalmark
 
+[![npm version](https://img.shields.io/npm/v/metalmark)](https://www.npmjs.com/package/metalmark)
+[![npm downloads](https://img.shields.io/npm/dm/metalmark)](https://www.npmjs.com/package/metalmark)
+[![License](https://img.shields.io/github/license/NickChach/metalmark)](LICENSE)
+
 Metalmark helps developers and [AI coding agents](#using-metalmark-with-ai-coding-agents) trace how a change to a TypeScript symbol could
 affect the rest of a project. You can try a change in memory and see which compiler errors it would introduce before editing a file.
 
