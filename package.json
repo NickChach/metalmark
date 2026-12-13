@@ -6,6 +6,10 @@
 		"tag": "preview"
 	},
 	"description": "Symbol-level change impact analysis for TypeScript projects",
+	"author": {
+		"name": "Nikolaos Chachlioutis",
+		"url": "https://github.com/NickChach"
+	},
 	"repository": {
 		"type": "git",
 		"url": "git+https://github.com/NickChach/metalmark.git"
@@ -25,7 +29,7 @@
 	"type": "module",
 	"license": "MIT",
 	"bin": {
-		"metalmark": "./dist/metalmark"
+		"metalmark": "dist/metalmark"
 	},
 	"files": [
 		"dist/metalmark",
