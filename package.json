@@ -38,6 +38,9 @@
 		"THIRD_PARTY_NOTICES.txt",
 		"whitepaper.md"
 	],
+	"os": [
+		"linux"
+	],
 	"engines": {
 		"node": ">=26.15.0 <27"
 	},

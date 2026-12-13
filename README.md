@@ -5,6 +5,8 @@ Metalmark is a static analysis tool for tracing how changes to TypeScript symbol
 
 ## Public preview
 
+The current preview is available on **Linux only**.
+
 CLI options and JSON reports may change between preview releases. Static analysis can miss dependencies that depend on runtime
 values. If a result looks wrong, [open an issue](https://github.com/NickChach/metalmark/issues) with the command you ran,
 a minimal example and the result you expected.
@@ -41,6 +43,7 @@ npx metalmark@preview -inspect
 
 | Symptom | What to check |
 | --- | --- |
+| npm reports `EBADPLATFORM` for Metalmark | Run the preview on Linux. Windows and macOS are currently unsupported. |
 | npm reports `EBADENGINE` | Run `node --version` and check that your Node.js version satisfies `>=26.15.0 <27`. |
 | TypeScript cannot resolve `@typescript/typescript-…` or find its executable | Check that TypeScript supports your OS and CPU. If you omitted optional dependencies, reinstall with `--include=optional`. For npx, try `npx --include=optional metalmark@preview -inspect` in your project. |
 | Metalmark cannot find `tsconfig.json` | Run from the project directory or pass `-project ./path/to/tsconfig.json`. |
