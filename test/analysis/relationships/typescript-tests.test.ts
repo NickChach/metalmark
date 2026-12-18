@@ -215,3 +215,41 @@ test("tracks Playwright helpers through inline tests and suites", () => {
     ],
   }]);
 });
+
+test("discovers Vitest tables, nested parameterised suites and inline assertions without executing data or skipped bodies", () => {
+  using fixture = createTempDirectory("vitest-tables");
+  const file = "rates.test.ts";
+  const config = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { strict: true, module: "esnext", moduleResolution: "bundler", types: [] },
+  }, {
+    "node_modules/vitest/index.d.ts": [
+      "interface Register {",
+      "  (title: string, run: () => void): void;",
+      "  each(rows: readonly unknown[]): Register; for(rows: readonly unknown[]): Register;",
+      "  only: Register; skip: Register; concurrent: Register; sequential: Register; fails: Register;",
+      "}",
+      "export declare const it: Register, describe: Register;",
+      "export declare function expect(callback: () => void): { toThrow(): void };",
+    ].join("\n"),
+    "rates.ts": "export function read() {} export function unused() {}",
+    [file]: [
+      'import * as runner from "vitest";',
+      'import { read, unused } from "./rates";',
+      'runner.describe.each([1])("rates", () => {',
+      '  runner.it.only.each([unused()])("only", () => read());',
+      '  runner.it.concurrent.for([1])("table", () => read());',
+      '  runner.it.sequential("assertion", () => runner.expect(() => read()).toThrow());',
+      '  runner.it.fails("expected failure", () => read());',
+      '  runner.it["each"]([1])("literal", () => read());',
+      '  runner.it.each`row`("tag", () => read());',
+      '  runner.it.skip.each([1])("skip", () => unused());',
+      '});',
+      'runner.describe.skip.each([1])("skipped", () => runner.it("nested", () => unused()));',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const tests = graph.edges.filter(edge => edge.kind === "TESTS");
+  expect(tests.map(edge => [edge.from, edge.to])).toEqual([["file:rates.test.ts", "function:rates.ts#read"]]);
+  expect(tests[0].evidence.map(site => site.line)).toEqual([4, 5, 6, 7, 8, 9]);
+});

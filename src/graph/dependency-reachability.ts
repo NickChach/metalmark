@@ -13,6 +13,12 @@ export interface ReachedDependent {
   edge: ImpactPathEdge;
 }
 
+export function impactPath(reached: ReadonlyMap<string, ReachedDependent>, from: string) {
+  const path: ImpactPathEdge[] = [];
+  for (let step = reached.get(from); step; step = reached.get(step.edge.to)) path.push(step.edge);
+  return path;
+}
+
 /** Record the first shortest route, with any additional evidence for its selected hops. */
 export function traceDependents(
   { incoming }: IncomingGraph,

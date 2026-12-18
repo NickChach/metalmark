@@ -1,7 +1,7 @@
 import { SyntaxKind, type CallExpression, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
   isArrowFunction, isCallExpression, isFunctionExpression, isIdentifier, isImportDeclaration, isNamedImports, isNamespaceImport,
-  isStringLiteralLikeNode,
+  isStringLiteralLikeNode, isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
@@ -89,10 +89,23 @@ function bindRegistration(callee: Expression, imports: ReadonlyMap<string, TestR
 
 function resolveRegistration(expression: Expression, imports: ReadonlyMap<string, TestRunnerImport>, checker: Checker) {
   let callee = unwrapExpression(expression);
-  const modifier = staticMemberAccess(callee);
-  if (modifier?.key === "only") callee = unwrapExpression(modifier.receiver);
+  // Vitest parameterisation returns a registration function. The outer call supplies
+  // the test body, while data tables and their callbacks are outside that body.
+  let vitestOnly = false;
+  if (isCallExpression(callee) || isTaggedTemplateExpression(callee)) {
+    const factory = staticMemberAccess(unwrapExpression(isCallExpression(callee) ? callee.expression : callee.tag));
+    if (factory?.key !== "each" && factory?.key !== "for") return;
+    vitestOnly = true;
+    callee = unwrapExpression(factory.receiver);
+  }
+  for (let modifier = staticMemberAccess(callee); modifier; modifier = staticMemberAccess(callee)) {
+    if (modifier.key === "concurrent" || modifier.key === "sequential" || modifier.key === "fails") vitestOnly = true;
+    else if (modifier.key !== "only") break;
+    callee = unwrapExpression(modifier.receiver);
+  }
 
   const registration = bindRegistration(callee, imports, checker);
+  if (vitestOnly && registration?.runner !== "vitest") return;
   if (registration) return registration;
 
   const describe = staticMemberAccess(callee);
@@ -144,7 +157,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
             evidence: { file, ...sourceLocation(source, call) },
           });
         }, {
-          includeInlineCallbacks: resolved.runner !== "vitest",
+          includeInlineCallbacks: true,
           includeLocalFunctions: resolved.runner === "@playwright/test",
         });
       });

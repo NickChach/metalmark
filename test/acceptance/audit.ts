@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { auditPhaseI } from "./phase-i/audit.ts";
 import { auditPhaseII } from "./phase-ii/audit.ts";
+import { auditPhaseIV } from "./phase-iv/audit.ts";
 
 export interface AuditStage {
   name: string;
@@ -22,8 +23,11 @@ const audits = new Map<string, (options: AuditOptions) => boolean | Promise<bool
   ["phase-i", auditPhaseI],
   ["phase-ii", auditPhaseII],
   ["phase-iii", auditPhaseIII],
+  ["tests", options => auditPhaseIV(options, true)],
+  ["phase-iv", auditPhaseIV],
 ]);
-const usage = "Usage: npm run audit -- [phase-i | phase-ii | phase-iii] [--json] [--sign-off]";
+const usage = "Usage: npm run audit -- [phase-i | phase-ii | phase-iii | tests | phase-iv] [--json] [--sign-off]\n"
+  + "The release audit runs phases I–III plus test prioritisation and discovery. Full Phase IV is opt-in.";
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 function readCheckout() {
@@ -72,17 +76,17 @@ async function main() {
   }
   const [phase] = positionals;
   if (positionals.length > 1 || (phase !== undefined && !audits.has(phase))) {
-    throw new Error("Choose one audit phase, or omit it to run all phases.");
+    throw new Error("Choose one audit phase, or omit it to run the release audit.");
   }
-  if (values.json && phase !== "phase-i" && phase !== "phase-ii") {
-    throw new Error("--json requires phase-i or phase-ii.");
+  if (values.json && (phase === undefined || phase === "phase-iii")) {
+    throw new Error("--json requires phase-i, phase-ii, tests or phase-iv.");
   }
   if (values["sign-off"] && phase !== "phase-ii") {
     throw new Error("--sign-off requires phase-ii.");
   }
 
   const checkout = readCheckout();
-  const build = phase === "phase-i" || phase === "phase-ii" ? "build:cli" : "build";
+  const build = phase === undefined || phase === "phase-iii" ? "build" : "build:cli";
   const stages = [runStage("typecheck", "typecheck"), runStage("build", build)];
   const options: AuditOptions = {
     stages, json: values.json, signOff: values["sign-off"], checkout,
@@ -93,7 +97,7 @@ async function main() {
     },
   };
   for (const [name, audit] of audits) {
-    if (phase !== undefined && name !== phase) continue;
+    if (phase === undefined ? name === "phase-iv" : name !== phase) continue;
     if (phase === undefined) console.log(`Running ${name} audit`);
     try {
       if (!await audit(options)) process.exitCode = 1;

@@ -29,9 +29,12 @@ interface GitDependent {
   head?: SnapshotImpact;
 }
 
-interface GitChange extends TopLevelSymbol {
+interface DeclarationChange extends TopLevelSymbol {
   status: "added" | "modified" | "deleted";
   baselineLine?: number;
+}
+
+interface GitChange extends DeclarationChange {
   dependents: GitDependent[];
   edges: DependencyEdge[];
   cycles: (DependencyCycle & { snapshot: SnapshotName | "both" })[];
@@ -40,7 +43,7 @@ interface GitChange extends TopLevelSymbol {
 function analyzeSnapshot(configPath: string, snapshot: Snapshot) {
   if (snapshot.read(configPath) === undefined) {
     const graph = buildDependencyGraph<ReturnType<typeof collectTypeScriptGraph>["nodes"][number]>([], []);
-    return { graph, declarations: new Map<string, string[]>(), diagnostics: [], cycles: [] as DependencyCycle[] };
+    return { graph, declarations: new Map<string, string[]>(), diagnostics: [] };
   }
   return withTypeScriptProject(configPath, context => {
     const graph = collectTypeScriptGraph(context, {
@@ -50,7 +53,6 @@ function analyzeSnapshot(configPath: string, snapshot: Snapshot) {
       graph,
       declarations: graph.declarationTexts ?? new Map<string, string[]>(),
       diagnostics: mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics),
-      cycles: findDependencyCycles(graph),
     };
   }, createFileSystemLayer([]), snapshot.host);
 }
@@ -70,14 +72,14 @@ function sameSequence(before: string[], after: string[]) {
   return before.length === after.length && before.every((value, index) => value === after[index]);
 }
 
-export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
+/** Share snapshot selection and declaration identity without building a full diff for every consumer. */
+export function compareGitDeclarations(configFile: string, comparison: GitComparison, scratch: string) {
   const { root, configPath } = openGitProject(configFile);
-  using scratch = mkdtempDisposableSync(join(tmpdir(), "metalmark-diff-"));
   const snapshots = gitSnapshots(root);
   const baseTree = snapshots.tree(comparison.base);
   const baseline = snapshots.revision(baseTree);
   const head = "patch" in comparison
-    ? snapshots.patch(baseTree, comparison.patch, scratch.path)
+    ? snapshots.patch(baseTree, comparison.patch, scratch)
     : comparison.head === "INDEX" ? snapshots.index()
     : comparison.head === "WORKTREE" ? snapshots.worktree()
     : snapshots.revision(snapshots.tree(comparison.head));
@@ -91,9 +93,7 @@ export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
   const nodes = new Map(baselineNodes);
   for (const node of after.graph.nodes) nodes.set(node.id, node);
   const declarations = new Set([...before.declarations.keys(), ...after.declarations.keys()]);
-  const changes: GitChange[] = [];
-  const relatedIds = new Set<string>();
-  const paths = new Set<string>();
+  const declarationsChanged: DeclarationChange[] = [];
   for (const id of [...declarations].sort()) {
     const oldTexts = before.declarations.get(id);
     const newTexts = after.declarations.get(id);
@@ -104,13 +104,29 @@ export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
     const previous = baselineNodes.get(id);
     const baselineLine = previous && "line" in previous ? previous.line : undefined;
     const status = !oldTexts ? "added" : !newTexts ? "deleted" : "modified";
-    const impact = compareImpact(id, before, after);
+    const { name, kind, file, line, column } = node;
+    declarationsChanged.push({ id, name, kind, file, line, column, baselineLine, status });
+  }
+  return { root, configPath, baseline, head, before, after, nodes, declarationsChanged };
+}
+
+export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), "metalmark-diff-"));
+  const { root, configPath, baseline, head, before, after, nodes, declarationsChanged } =
+    compareGitDeclarations(configFile, comparison, scratch.path);
+  const baselineImpact = { graph: before.graph, cycles: findDependencyCycles(before.graph) };
+  const headImpact = { graph: after.graph, cycles: findDependencyCycles(after.graph) };
+  const changes: GitChange[] = [];
+  const relatedIds = new Set<string>();
+  const paths = new Set<string>();
+  for (const change of declarationsChanged) {
+    const { id } = change;
+    const impact = compareImpact(id, baselineImpact, headImpact);
     relatedIds.add(id);
     for (const { id } of impact.dependents) relatedIds.add(id);
     for (const { members } of impact.cycles) for (const member of members) relatedIds.add(member);
-    const { name, kind, file, line, column } = node;
-    changes.push({ id, name, kind, file, line, column, baselineLine, status, ...impact });
-    paths.add(node.file);
+    changes.push({ ...change, ...impact });
+    paths.add(change.file);
   }
 
   const files = [...paths].sort().map(path => {
@@ -131,7 +147,12 @@ export function analyzeGitDiff(configFile: string, comparison: GitComparison) {
 
 export type GitDiffReport = ReturnType<typeof analyzeGitDiff>;
 
-function compareImpact(target: string, before: SnapshotAnalysis, after: SnapshotAnalysis) {
+interface ImpactSnapshot {
+  graph: SnapshotAnalysis["graph"];
+  cycles: DependencyCycle[];
+}
+
+function compareImpact(target: string, before: ImpactSnapshot, after: ImpactSnapshot) {
   const dependents = new Map<string, GitDependent>();
   const edges = new Map<string, DependencyEdge>();
   const cycles = new Map<string, GitChange["cycles"][number]>();
@@ -144,7 +165,7 @@ function compareImpact(target: string, before: SnapshotAnalysis, after: Snapshot
     cycles: [...cycles.values()],
   };
 
-  function collect(snapshot: SnapshotName, { graph, cycles: components }: SnapshotAnalysis) {
+  function collect(snapshot: SnapshotName, { graph, cycles: components }: ImpactSnapshot) {
     if (!graph.incoming.has(target)) return;
     const scope = new Set([target]);
     for (const { id, distance, path } of findDependents(graph, [target]).dependents) {

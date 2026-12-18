@@ -1,8 +1,10 @@
 import { basename } from "node:path";
 import { run } from "node:test";
 
-export async function* nodeCases(files: string[], onSuiteFailure: (message: string) => void) {
-  for await (const event of run({ files, isolation: "none" })) {
+export async function* nodeCases(
+  files: string[], onSuiteFailure: (message: string) => void, isolation: "none" | "process" = "none",
+) {
+  for await (const event of run({ files, isolation, concurrency: 1 })) {
     if (event.type !== "test:pass" && event.type !== "test:fail") continue;
     const { file, name, skip, todo, details } = event.data;
     const status = skip ? "skipped" : todo ? "todo" : event.type === "test:pass" ? "passed" : "failed";

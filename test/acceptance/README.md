@@ -10,7 +10,7 @@ It uses a separate checkout because packaging rebuilds `dist`.
 
 # Phase I acceptance audit
 
-Run `npm run audit` from the repository root with the Node version in `.nvmrc` and the locked dependencies to run all three phases. It typechecks the source and tests and builds the CLI once. Install the visualiser dependencies and Chromium for the browser checks.
+Run `npm run audit` from the repository root with the Node version in `.nvmrc` and the locked dependencies to run the release checks for Phases I–III and test prioritisation. It typechecks the source and tests and builds the CLI once. Install the visualiser dependencies and Chromium for the browser checks.
 
 ```sh
 npm ci --prefix visualiser
@@ -146,3 +146,91 @@ The [roadmap](../../whitepaper.md#phase-iii--interactive-analysis) defines the b
 - The built CLI starts the local dashboard with `-visualiser` in the fixture directory. The explorer loads the project graph independently of the optional HEAD to working tree comparison.
 - The built CLI receives `diff --project tsconfig.json --base <revision> --head <revision|INDEX|WORKTREE>` or `--patch <path>` in place of `--head`. The assertions read `changes[]` with declaration `id`, `status` (added, modified or deleted), and per-declaration `dependents[]` with `id` and minimum `distance`. Branch comparisons in this suite use the two named endpoints. A replaced declaration can be represented as a deletion and an addition.
 - The built CLI receives `cycles --project tsconfig.json`. The assertions compare `cycles[]` with the member IDs and internal relationship kinds of each cyclic component. Component and member order are immaterial.
+
+## Phase IV acceptance
+
+Run the development audit from the repository root with the pinned Node version, root dependencies and Git.
+It typechecks the project and builds the CLI. The fixtures use disposable local projects, Git repositories and cache directories.
+No browser, remote repository or package installation is needed during the run.
+
+```sh
+npm run audit -- phase-iv
+npm run --silent audit -- phase-iv --json > /tmp/metalmark-phase-iv.json
+```
+
+The audit exits nonzero while any required behaviour is missing. The [inventory](phase-iv/contract.ts) is maintained separately
+from test registration. Each case must run once and pass. The runner also rejects unregistered observations, suite errors,
+skips and TODOs. JSON reports include the checkout, build stages, case results and failures.
+The release audit includes the [test prioritisation](phase-iv/prioritisation.ts) and [discovery](phase-iv/discovery.ts)
+cases from this inventory. The other Phase IV areas remain opt-in during development.
+
+For a focused run after building the CLI, use a suite path from the inventory.
+
+```sh
+node --test --test-isolation=none test/acceptance/phase-iv/prioritisation.ts
+```
+
+### Test prioritisation and accuracy
+
+```sh
+npm run audit -- tests
+npm run --silent audit -- tests --json > /tmp/metalmark-tests.json
+npm run --silent benchmark:accuracy
+```
+
+The first two commands run the v0.6.0 checks, including the benchmark. The last runs only the
+[accuracy benchmark](../benchmarks/accuracy.ts) and prints JSON. It measures the following separately.
+
+- Direct test files for `findDependents` in this checkout, using the test tsconfig and manually reviewed call sites.
+  Update the reference list after inspecting any new, removed or renamed direct tests.
+- File and distance pairs for a labelled Vitest and Playwright fixture, including aliases, skipped registrations and shadowing.
+- Files that actually fail after changing each of two functions in a disposable Node project. The benchmark first checks
+  that every generated test passes, predicts from the unmodified source, then executes all five files after each independent
+  edit. Only this benchmark executes the fixed fixture tests. Metalmark itself never runs the target project's tests.
+
+Precision divides correct predictions by all predictions. Recall divides correct predictions by expected results.
+An empty denominator gives `null`. Each case lists missed and unexpected predictions, and any mismatch fails the run.
+These small cases guard against regressions. Their results cannot establish accuracy on arbitrary projects.
+
+### Phase IV interfaces
+
+The [roadmap](../../whitepaper.md#phase-iv--advanced-intelligence) defines the six deliverables. The
+[root README](../../README.md#cli-reference) documents implemented commands, including `-tests`. Other interfaces,
+scoring rules and framework choices below are proposals encoded in the tests.
+
+| Deliverable | Interface under test | Acceptance evidence |
+| --- | --- | --- |
+| [Historical instability](phase-iv/history.ts) | `-history -base <commit> -head <commit>` | Count semantic edits, reversions, additions and deletions. Compare commit evidence, distinct dependents across modules and file pairs changed together. Exclude line shifts, changes outside the range and pending edits. |
+| [Structural Exposure Index](phase-iv/exposure.ts) | `-exposure` with optional `-base`, `-head` and `-coverage <file>` | Check exact component values and normalised scores on a diamond, repeated calls, cycles, an isolated symbol and a singleton. Check missing, measured and invalid coverage. |
+| [Test prioritisation](phase-iv/prioritisation.ts) | `-tests -symbol <id>` or `-tests -base HEAD -head INDEX\|WORKTREE` | Rank direct and indirect tests, preserve each target and source location, and distinguish added paths from deleted ones. Keep diagnostics visible when analysis is incomplete. |
+| [Incremental graph updates](phase-iv/incremental.ts) | `-graph -cache-dir <directory>` | Compare every graph field against a fresh process without a cache. Check reuse, same-size edits with restored timestamps, exported type changes, recovery, file creation and deletion, inherited path mappings, external declarations and distinct project roots. |
+| [CI/CD integration](phase-iv/ci.ts) | `-ci -base <ref> -head <ref>` with optional `-fail-on new-errors` | Check JSON output and process status for clean, dirty, failing and invalid comparisons. Include impact and recommended tests. Existing or shifted errors must not break the build. Preserve the checkout. |
+| [Framework-specific analysers](phase-iv/frameworks.ts) | `-graph`, `-impact` and proposed `-graph -framework next` | Exercise JSX aliases and shadowing, Electron channels, MDX source mapping, parameterised Vitest registrations and inferred Next.js App Router layout dependencies across route groups. Include unrelated and dynamic controls. |
+
+### Interpreting the reports
+
+- **History** uses a linear range from the exclusive base through the inclusive head. Each changed symbol lists the full commit IDs
+  in chronological order and its distinct direct and indirect dependents at the head. File pairs are unordered, with sorted paths
+  and at most one observation per commit. The tests compare consecutive edits even when the endpoint contents are identical.
+- **Test recommendations** are advisory. Each file appears once, ordered by minimum distance then path. Reasons identify the
+  target and explain the shortest path with typed edges and source locations. A deleted path uses the baseline, a new one the head.
+  An empty result gives no guarantee that a change is safe.
+- **Incremental reports** add an `incremental` object. Its `reusedFiles` and `rebuiltFiles` lists partition the current source files.
+  The warm run must reuse files and a local edit must leave an unrelated file reusable. Cache work is checked independently
+  of elapsed time. The remaining fields must equal the uncached graph, including diagnostics.
+- **CI** writes a single JSON report with changes, dependents, tests, introduced diagnostics and an outcome. By default an analysis
+  that completes exits 0. With the new-error policy a violation exits 2 and still emits the report. An invalid revision exits 1
+  with an explanation on stderr and no report. All comparisons run locally.
+
+### Provisional exposure calculation
+
+The fixtures use the [whitepaper weights](../../whitepaper.md#84-structural-exposure-index) and a graph of function declarations.
+For a project with N functions, count each other reachable dependent once at its shortest reverse distance. Direct dependents
+have distance one. Indirect dependents have distance two or more. Divide each count by N − 1. Incoming harmonic centrality is the
+sum of reciprocal distances divided by N − 1. All three terms are zero for a singleton.
+
+The proposed score is the weighted mean of normalised direct count (25), indirect count (25), centrality (20), fraction of commits
+changing the symbol (15) and one minus observed coverage (15). Coverage input is a JSON object mapping symbol IDs to fractions
+between zero and one. Missing history or coverage is reported as `null` and its weight is omitted from both numerator and denominator.
+Measured zero coverage retains its weight. Compare scores to within 0.000001. These weights still require empirical calibration.
+The score measures relative structural exposure and carries no probability of regression.

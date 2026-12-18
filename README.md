@@ -67,6 +67,7 @@ changing a function's return type, the agent can find its callers and check whic
 | Where does one function call another?                | [`-calls`](#resolve-calls)                                                     |
 | What depends on this symbol, directly or indirectly? | [`-impact -symbol <id>`](#find-affected-symbols-or-files)                      |
 | Which test files call it directly?                   | [`-impact -symbol <id> -edge-kind TESTS`](#find-affected-symbols-or-files)     |
+| Which tests should I run first for my edits?        | [`-tests -base HEAD -head WORKTREE`](#prioritise-tests)                        |
 | Would a new return type introduce compiler errors?   | [`-experiment -symbol <id> -return-type <type>`](#try-a-source-transformation) |
 | Which declarations changed and who depends on them?  | [`-diff -base HEAD -head WORKTREE`](#compare-git-snapshots)                    |
 | Which dependencies form cycles?                      | [`-cycles`](#detect-circular-dependencies)                                     |
@@ -78,7 +79,8 @@ changing a function's return type, the agent can find its callers and check whic
    experiment produced a report. The proposed edit can still introduce errors.
 3. **Implement.** Read the affected code, then edit the declaration and any callers that need to change.
 4. **Review.** Compare `HEAD` with `WORKTREE` using `-diff`. Check for unexpected changes and affected dependents.
-5. **Validate.** Run the project's typecheck and relevant tests. Static analysis can miss dependencies resolved at runtime.
+5. **Validate.** Use `-tests` with a config that includes the tests. Review the paths and warnings, then run the project's typecheck
+   and tests. Static analysis can miss dependencies resolved at runtime.
 
 ### Example from Metalmark itself
 
@@ -289,11 +291,11 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
 - `TESTS` links a test file to local functions, callable variables, methods, and classes invoked or constructed in inline `test` or `it`
   callbacks. Metalmark recognizes named and namespace imports from `vitest`, `node:test`, and `@playwright/test`, the default import from
   `node:test`, inline suites (`describe` or Playwright's `test.describe`), and `.only`. Coverage includes tagged templates and immediately
-  invoked function expressions and arrows. For `node:test` and Playwright, it also includes inline callbacks passed to calls or constructors
-  in the test body, such as a callback passed to `assert.throws`. Evidence points to each call site. Include the test files in the selected
-  project, for example by passing a test-specific tsconfig. Playwright coverage also includes local function declarations and
-  function-valued variable initializers inside the test body. Global registrations, hooks, parameterized tests, and named registration
-  callbacks are outside this analysis. The edges record static calls and can guide test selection without runtime coverage data.
+  invoked function expressions and arrows. All three runners support inline callbacks passed to calls or constructors in a test,
+  such as `expect(() => run()).toThrow()`. Vitest supports parameterised tests and suites using `.each` and `.for`, including tagged
+  tables, and the modifiers `.concurrent`, `.sequential` and `.fails`. One table call site produces one location regardless of row count.
+  Playwright also includes local function declarations and function-valued variable initializers inside the test body.
+  Global registrations, hooks, skipped registrations and named registration callbacks are outside this analysis.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries
 such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`. Type queries also link to local value
@@ -354,6 +356,32 @@ invocation sites in the selected TypeScript project. The impact report describes
   dependents.
 
 These options can be combined with one another and with `-max-depth`.
+
+### Prioritise tests
+
+Use a project that includes both application and test sources. For example, from Metalmark's repository root, run
+
+```sh
+metalmark -tests -project test/tsconfig.json -symbol 'function:../src/graph/dependency-traversal.ts#findDependents'
+metalmark -tests -project test/tsconfig.json
+metalmark -tests -project test/tsconfig.json -base HEAD -head INDEX
+```
+
+Repeat `-symbol` to investigate multiple targets without Git. Copy IDs from `-symbols` using the same project config.
+Without `-symbol`, Metalmark compares HEAD with the working tree by default. It accepts the same `-base`, `-head` and `-patch`
+options as [Git comparisons](#compare-git-snapshots). Choose either symbols or a Git comparison.
+
+The JSON report lists the selected or changed declarations in `targetIds`. Each entry in `tests` has a config-relative `file`,
+minimum `distance` and one reason per reachable target in `reasons`. Direct tests come first, followed by tests through helpers
+or other dependencies. Equal distances are ordered by file path. Each reason includes a shortest `path` beginning with a
+recognised `TESTS` edge, with evidence for every hop. An import or a call in a skipped test alone cannot qualify a file.
+
+In Git mode, `snapshot` identifies where each reason was found. The shorter path wins and ties favour the head.
+Baseline evidence can identify a path or test file that has since been deleted. Check `diagnostics.baseline` and
+`diagnostics.head` for problems in either snapshot. Symbol queries report diagnostics in a single array.
+
+Metalmark ranks files without executing tests. Review `warnings` if the config excludes tests or the analysis is incomplete.
+The report is always `advisory`. Empty results and missing files give no assurance that other tests can safely be skipped.
 
 ### Compare Git snapshots
 
@@ -489,8 +517,11 @@ metalmark -help
 
 Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts -help` to run the CLI directly from source.
 
-Run `npm run audit` for all three acceptance suites, including the full Vitest suite. To run one phase, pass `phase-i`, `phase-ii`, or
-`phase-iii` after `--`. The full audit and Phase III require the visualiser dependencies and Chromium. See the
+Run `npm run audit` for the full Vitest suite, Phases I–III and the v0.6.0 test prioritisation and discovery checks.
+Run one group with `npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests`. The release audit and Phase III require
+the visualiser dependencies and Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON.
+Run `npm run audit -- phase-iv` separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance).
+Unimplemented features fail their cases. See the
 [acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
 
 Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for Next.js hot reload

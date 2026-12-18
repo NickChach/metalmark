@@ -6,6 +6,7 @@ import { cyclesCommand } from "./cli/cycles-command.ts";
 import { diffCommand } from "./cli/diff-command.ts";
 import { experimentCommand } from "./cli/experiment-command.ts";
 import { impactCommand } from "./cli/impact-command.ts";
+import { testsCommand } from "./cli/tests-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { visualiserCommand } from "./cli/visualiser-command.ts";
 import { graphReport } from "./analysis/graph/typescript-graph.ts";
@@ -21,6 +22,7 @@ const commands = new Map<string, ProjectCommand>([
   ["calls", callsCommand],
   ["graph", projectCommand("Build the symbol dependency graph with source locations.", graphReport)],
   ["impact", impactCommand],
+  ["tests", testsCommand],
   ["cycles", cyclesCommand],
   ["diff", diffCommand],
   ["experiment", experimentCommand],

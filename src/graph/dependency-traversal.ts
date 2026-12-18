@@ -1,5 +1,5 @@
 import type { DependencyKind } from "./dependency-graph.ts";
-import { traceDependents, type ImpactPathEdge, type IncomingGraph, type ReachedDependent } from "./dependency-reachability.ts";
+import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } from "./dependency-reachability.ts";
 
 interface ImpactOptions {
   edgeKinds?: ReadonlySet<DependencyKind>;
@@ -58,13 +58,7 @@ function collectDependents(
     const { id, distance, targetId } = step;
     if (exclude?.has(id)) continue;
     const dependent: ImpactDependent = { id, distance, targetId };
-    if (includePaths) {
-      const path: ImpactPathEdge[] = [];
-      for (let current: ReachedDependent | undefined = step; current; current = reached.get(current.edge.to)) {
-        path.push(current.edge);
-      }
-      dependent.path = path;
-    }
+    if (includePaths) dependent.path = impactPath(reached, id);
     dependents.push(dependent);
   }
   return dependents;

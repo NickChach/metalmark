@@ -1,6 +1,6 @@
 {
 	"name": "metalmark",
-	"version": "0.5.1",
+	"version": "0.6.0",
 	"private": false,
 	"publishConfig": {
 		"tag": "preview"
@@ -49,6 +49,7 @@
 		"prepack": "npm run build 1>&2",
 		"build:cli": "node scripts/build-cli.mjs",
 		"audit": "node test/acceptance/audit.ts",
+		"benchmark:accuracy": "npm run --silent build:cli 1>&2 && node test/benchmarks/accuracy.ts",
 		"typecheck": "tsc -p test/tsconfig.json",
 		"test": "vitest run --maxWorkers=2",
 		"test:install": "node test/acceptance/fresh-install.mjs",
