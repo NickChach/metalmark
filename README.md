@@ -27,7 +27,7 @@ result you expected.
 ## Requirements
 
 - Use **Node.js 26.x** starting with 26.15.0 (`>=26.15.0 <27`).
-- Keep npm optional dependencies enabled. Metalmark uses TypeScript `7.1.0-beta`, which loads a native compiler for your platform.
+- Keep npm optional dependencies enabled. Metalmark uses TypeScript `7.1.2`, which loads a native compiler for your platform.
 - Git comparisons require Git and a repository with at least one commit. You can explore a project without Git.
 
 ## Quick start
