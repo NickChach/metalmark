@@ -26,7 +26,7 @@ result you expected.
 
 ## Requirements
 
-- Use **Node.js 26.x** starting with 26.15.0 (`>=26.15.0 <27`).
+- Use **Node.js 26.x** starting with 26.15.1 (`>=26.15.1 <27`).
 - Keep npm optional dependencies enabled. Metalmark uses TypeScript `7.1.2`, which loads a native compiler for your platform.
 - Git comparisons require Git and a repository with at least one commit. You can explore a project without Git.
 
@@ -100,7 +100,7 @@ in the Git diff code. The set accepts only strings, so the agent needs to check 
 | Symptom                                                                     | What to check                                                                                                                                                                                                |
 | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | npm reports `EBADPLATFORM` for Metalmark                                    | Run the preview on Linux. Windows and macOS are currently unsupported.                                                                                                                                       |
-| npm reports `EBADENGINE`                                                    | Run `node --version` and check that your Node.js version satisfies `>=26.15.0 <27`.                                                                                                                          |
+| npm reports `EBADENGINE`                                                    | Run `node --version` and check that your Node.js version satisfies `>=26.15.1 <27`.                                                                                                                          |
 | TypeScript cannot resolve `@typescript/typescript-…` or find its executable | Check that TypeScript supports your OS and CPU. If you omitted optional dependencies, reinstall with `--include=optional`. For npx, try `npx --include=optional metalmark@preview -inspect` in your project. |
 | Metalmark cannot find `tsconfig.json`                                       | Run from the project directory or pass `-project ./path/to/tsconfig.json`.                                                                                                                                   |
 | The dashboard port is busy (`EADDRINUSE`)                                   | Add `-port 0` to let the system choose an available port, then open the printed URL.                                                                                                                         |
@@ -458,7 +458,7 @@ dependency graphs from manually edited fixtures.
 
 ## Build from source
 
-The repository pins Node.js 26.15.0 in `.nvmrc` for development and testing. Run `nvm use` in the repository root to select that version,
+The repository pins Node.js 26.15.1 in `.nvmrc` for development and testing. Run `nvm use` in the repository root to select that version,
 then install the dependencies and build once.
 
 ```sh
