@@ -8,6 +8,7 @@ export const testCases = {
     "tests / includes a newly added target and test using only head evidence",
     "tests / rejects conflicting modes and unknown targets",
     "tests / supports Git revisions and isolated patches without changing the checkout",
+    "tests / detects a local dependency moving between call sites without a change to the caller text",
     "tests / keeps genuine helper paths when a skipped registration calls the target directly",
   ],
   "discovery.ts": [

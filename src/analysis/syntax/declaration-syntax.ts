@@ -5,7 +5,7 @@ import { walkTypeScriptNodes } from "./typescript-ast.ts";
 const directive = /@(?:ts-(?:expect-error|ignore|check|nocheck)|jsx\w*|type|param|returns?|template|satisfies|typedef|overload)\b[^\r\n]*/gu;
 
 /** Compare parsed structure and token spellings without source positions or ordinary trivia. */
-export function declarationSyntax(source: SourceFile, declaration: Node): string {
+export function declarationSyntax(source: SourceFile, declaration: Node, dependencyCounts?: ReadonlyMap<number, number>): string {
   const parts: (number | string)[] = [];
   const statement = declaration.parent?.parent;
   const variable = isVariableDeclaration(declaration) && statement && isVariableStatement(statement) ? statement : undefined;
@@ -21,6 +21,9 @@ export function declarationSyntax(source: SourceFile, declaration: Node): string
       // Suppression directives and JSDoc type annotations can affect checking.
       for (const match of trivia.matchAll(directive)) parts.push(match[0]);
       parts.push(source.text.slice(start, node.end).replaceAll("\r\n", "\n"));
+      // The ordered targets alone cannot distinguish a local call swapping places with an external one.
+      // Anchor each group of targets to its token without retaining absolute offsets.
+      parts.push(dependencyCounts?.get(start) ?? 0);
       return [];
     }
     // A line break can change statement boundaries even when every token stays the same.

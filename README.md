@@ -290,12 +290,14 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
 - `TESTS` links a test file to local functions, callable variables, methods, and classes invoked or constructed in inline `test` or `it`
   callbacks. Metalmark recognizes named and namespace imports from `vitest`, `node:test`, and `@playwright/test`, the default import from
-  `node:test`, inline suites (`describe` or Playwright's `test.describe`), and `.only`. Coverage includes tagged templates and immediately
+  `node:test`, inline suites (`describe` or `test.describe` in Node and Playwright), and `.only`. Coverage includes tagged templates and immediately
   invoked function expressions and arrows. All three runners support inline callbacks passed to calls or constructors in a test,
   such as `expect(() => run()).toThrow()`. Vitest supports parameterised tests and suites using `.each` and `.for`, including tagged
   tables, and the modifiers `.concurrent`, `.sequential` and `.fails`. One table call site produces one location regardless of row count.
   Playwright also includes local function declarations and function-valued variable initializers inside the test body.
-  Global registrations, hooks, skipped registrations and named registration callbacks are outside this analysis.
+  Metalmark excludes `.skip` registrations and inline `{ skip: true }` options in Vitest and Node, including nonempty string reasons
+  in Node. When the skip setting is dynamic or could be overridden by a later spread, the test remains eligible.
+  Global registrations, hooks and named registration callbacks are outside this analysis.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries
 such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`. Type queries also link to local value
@@ -401,7 +403,7 @@ The JSON report lists added, modified, and deleted declarations in `changes`. De
 declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a shortest path for
 each snapshot where it reaches the declaration. Source locations are relative to the project configuration.
 
-Metalmark compares parsed declaration syntax and the resolved dependency targets in source order. Redirecting an import can mark its caller
+Metalmark compares parsed declaration syntax and the dependencies resolved at each token. Redirecting an import can mark its caller
 as modified even when the caller's text stays the same. This applies to relationships that the graph resolves. Ordinary comments and spacing
 between tokens are ignored. Changes to literal text, statement boundaries and TypeScript suppression directives can still count. Check
 `diagnostics.baseline` and `diagnostics.head` for problems in either snapshot.

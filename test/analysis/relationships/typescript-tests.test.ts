@@ -135,6 +135,82 @@ test("recognizes default and namespace node:test imports without treating hooks 
   }]);
 });
 
+test("discovers suites on a node:test default import and ignores a shadowed binding", () => {
+  using fixture = createTempDirectory("node-default-suite");
+  const config = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "Node16", types: [] },
+  }, {
+    "ambient.d.ts": [
+      'declare module "node:test" {',
+      "  type Register = (name: string, callback: () => void) => void;",
+      "  const test: Register & { describe: Register & { only: Register } };",
+      "  export default test;",
+      "}",
+    ].join("\n"),
+    "suite.test.ts": [
+      'import check from "node:test";',
+      "function run() {}",
+      'check.describe("suite", () => check("nested", () => run()));',
+      'check.describe.only("only", () => check("nested", () => run()));',
+      'import register from "node:test";',
+      '{ const check = { describe(_name: string, _fn: () => void) {} };',
+      '  check.describe("local", () => register("ignored", () => run())); }',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(edge => edge.kind === "TESTS").map(edge =>
+    [edge.to, edge.evidence.map(site => site.line)])).toEqual([["function:suite.test.ts#run", [3, 4]]]);
+});
+
+test("excludes literal skip options on tests, suites, Node subtests and Vitest tables", () => {
+  using fixture = createTempDirectory("skip-options");
+  const config = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "esnext", moduleResolution: "bundler", types: [], strict: true },
+  }, {
+    "ambient.d.ts": [
+      'declare module "node:test" {',
+      "  type Run = (t: { test: Register }) => void;",
+      "  type Options = { skip?: boolean | string };",
+      "  interface Register { (title: string, fn: Run): void; (title: string, opts: Options, fn: Run): void; (opts: Options, fn: Run): void; }",
+      "  export const test: Register, describe: Register;",
+      "}",
+    ].join("\n"),
+    "node.test.ts": [
+      'import { test, describe } from "node:test";',
+      "function run() {}",
+      'test("disabled", { skip: true }, () => run());',
+      'test({ skip: "reason" }, () => run());',
+      'describe("disabled", { skip: "reason" }, () => test("nested", () => run()));',
+      'test("parent", t => t.test("disabled", { skip: true }, () => run()));',
+      'test("enabled", { skip: false }, () => run());',
+    ].join("\n"),
+    "node_modules/vitest/index.d.ts": [
+      "interface Register { (title: string, fn: () => void): void;",
+      "  (title: string, opts: { skip?: boolean }, fn: () => void): void;",
+      "  each(rows: number[]): Register; }",
+      "export declare const test: Register, describe: Register;",
+    ].join("\n"),
+    "vitest.test.ts": [
+      'import { test, describe } from "vitest";',
+      "function run() {}",
+      'test("disabled", { skip: true }, () => run());',
+      'describe("disabled", { skip: true }, () => test("nested", () => run()));',
+      'test.each([1])("disabled", { ["skip"]: true as const }, () => run());',
+      'test("enabled", { skip: false }, () => run());',
+      'declare const options: { skip?: boolean };',
+      'test("unknown", { skip: true, ...options }, () => run());',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.edges.filter(edge => edge.kind === "TESTS").map(edge =>
+    [edge.to, edge.evidence.map(site => site.line)])).toEqual([
+    ["function:node.test.ts#run", [7]],
+    ["function:vitest.test.ts#run", [6, 8]],
+  ]);
+});
+
 test("tracks callback-only node:test registrations through impact", () => {
   using fixture = createTempDirectory("node-test-callback-only");
   const testPath = "format.test.ts";

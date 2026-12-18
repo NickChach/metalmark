@@ -7,7 +7,7 @@ import { collectTypeScriptTypeRelationships } from "../relationships/types/types
 import { collectTypeScriptRenderRelationships } from "../relationships/typescript-jsx-dependencies.ts";
 import { collectTypeScriptTests } from "../relationships/typescript-tests.ts";
 import { collectTypeScriptValueRelationships } from "../relationships/values/typescript-value-dependencies.ts";
-import { indexTypeScriptDeclarations } from "../symbols/typescript-declaration-index.ts";
+import { indexTypeScriptDeclarations, type SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
 } from "../symbols/typescript-inferred-types.ts";
@@ -49,15 +49,31 @@ export function collectGraphInputs(
   return {
     symbols, moduleNodes, relationships, relocateHandler: ipc.relocateHandler,
     parameterSignatures: includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined,
-    declarationTexts: includeDeclarationTexts ? collectDeclarationTexts(index) : undefined,
+    declarationTexts: includeDeclarationTexts ? collectDeclarationTexts(index, relationships) : undefined,
   };
 }
 
-function collectDeclarationTexts(index: ReturnType<typeof indexTypeScriptDeclarations>) {
+function collectDeclarationTexts(
+  index: ReturnType<typeof indexTypeScriptDeclarations>, relationships: readonly DependencyRelationship[],
+) {
+  const owners = new Map<string, SourceDeclarations>();
+  for (const entry of index.sourceFiles()) {
+    for (const { symbol } of entry.symbolDeclarations) owners.set(symbol.id, entry);
+  }
+  const sites = new Map<string, Map<number, number>>();
+  for (const { from, evidence: { file, line, column } } of relationships) {
+    const owner = owners.get(from);
+    if (owner?.file !== file) continue;
+    const offset = owner.source.getPositionOfLineAndCharacter(line - 1, column - 1);
+    const counts = sites.get(from) ?? new Map<number, number>();
+    counts.set(offset, (counts.get(offset) ?? 0) + 1);
+    sites.set(from, counts);
+  }
+
   const declarations = new Map<string, string[]>();
   for (const { source, symbolDeclarations } of index.sourceFiles()) {
     for (const { symbol, node } of symbolDeclarations) {
-      const text = declarationSyntax(source, node);
+      const text = declarationSyntax(source, node, sites.get(symbol.id));
       const texts = declarations.get(symbol.id);
       if (texts) texts.push(text);
       else declarations.set(symbol.id, [text]);

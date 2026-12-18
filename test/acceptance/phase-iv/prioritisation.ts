@@ -190,6 +190,36 @@ test("tests / supports Git revisions and isolated patches without changing the c
   assert.deepEqual(pending.tests.map(t => t.file), ["other.test.ts"]);
 });
 
+test("tests / detects a local dependency moving between call sites without a change to the caller text", () => {
+  using dir = createTempDirectory("call-sites");
+  const app = (local: string, builtin: string) => [
+    'import { basename as ' + local + ' } from "./custom";',
+    'import { basename as ' + builtin + ' } from "node:path";',
+    'export function label(s: string) { return first(s) + "|" + second(s); }',
+  ].join("\n");
+  project(dir.path, {
+    "runner.d.ts": runner + '\ndeclare module "node:path" { export function basename(s: string): string; }',
+    "custom.ts": "export function basename(s: string) { return s; }",
+    "app.ts": app("second", "first"),
+    "app.test.ts": [
+      'import { test } from "node:test";',
+      'import { label } from "./app";',
+      'test("label", () => { if (label("a/b") !== "b|a/b") throw Error(); });',
+    ].join("\n"),
+  });
+  commitBaseline(dir.path);
+  writeFixtureFiles(dir.path, { "app.ts": app("second", "first").replace("second(s)", "\n /* local */ second(s)") });
+  assert.deepEqual(recommendations(dir.path).tests, []);
+  writeFixtureFiles(dir.path, { "app.ts": app("first", "second") });
+  const diff = report<{ changes: { id: string; status: string }[]; diagnostics: unknown }>(dir.path, "-diff");
+  assert.deepEqual(diff.diagnostics, { baseline: [], head: [] });
+  const target = "function:app.ts#label";
+  assert.deepEqual(diff.changes.map(c => [c.id, c.status]), [[target, "modified"]]);
+  const result = recommendations(dir.path);
+  assert.deepEqual(result.tests.map(t => [t.file, t.reasons.map(r => [r.targetId, r.distance])]),
+    [["app.test.ts", [[target, 1]]]]);
+});
+
 test("tests / keeps genuine helper paths when a skipped registration calls the target directly", () => {
   using dir = createTempDirectory("skip");
   project(dir.path, {

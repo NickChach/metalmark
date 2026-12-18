@@ -1,12 +1,12 @@
 import { SyntaxKind, type CallExpression, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
   isArrowFunction, isCallExpression, isFunctionExpression, isIdentifier, isImportDeclaration, isNamedImports, isNamespaceImport,
-  isStringLiteralLikeNode, isTaggedTemplateExpression,
+  isObjectLiteralExpression, isPropertyAssignment, isSpreadAssignment, isStringLiteralLikeNode, isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
-import { sourceLocation, staticMemberAccess, unwrapExpression } from "../syntax/typescript-ast.ts";
+import { sourceLocation, staticMemberAccess, staticPropertyName, unwrapExpression } from "../syntax/typescript-ast.ts";
 import { walkCallsInExecutionScope } from "./calls/typescript-call-scope.ts";
 import { resolveTypeScriptCall } from "./calls/typescript-call-targets.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
@@ -111,9 +111,31 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
   const describe = staticMemberAccess(callee);
   if (describe?.key !== "describe") return;
   const owner = bindRegistration(unwrapExpression(describe.receiver), imports, checker);
-  if (owner?.runner === "@playwright/test" && owner.kind === "test") {
+  if (owner?.kind === "test" && (owner.runner === "@playwright/test" || owner.runner === "node:test")) {
     return { kind: "suite" as const, runner: owner.runner };
   }
+}
+
+function skippedByOptions(call: CallExpression, runner: TestRunner): boolean {
+  if (runner === "@playwright/test") return false;
+  // Node also accepts (options, callback) without a title.
+  const argument = runner === "node:test" ? call.arguments.at(-2) : call.arguments[1];
+  if (!argument) return false;
+  const options = unwrapExpression(argument);
+  if (!isObjectLiteralExpression(options)) return false;
+  for (let i = options.properties.length - 1; i >= 0; i--) {
+    const property = options.properties[i];
+    // A later spread or computed key could override an earlier skip flag.
+    if (isSpreadAssignment(property)) return false;
+    const name = staticPropertyName(property.name);
+    if (!name) return false;
+    if (name.key !== "skip") continue;
+    if (!isPropertyAssignment(property)) return false;
+    const value = unwrapExpression(property.initializer);
+    return value.kind === SyntaxKind.TrueKeyword
+      || (runner === "node:test" && isStringLiteralLikeNode(value) && value.text.length > 0);
+  }
+  return false;
 }
 
 function inlineCallback(call: CallExpression, runner: TestRunner) {
@@ -121,6 +143,17 @@ function inlineCallback(call: CallExpression, runner: TestRunner) {
   for (const argument of call.arguments.slice(runner === "node:test" ? 0 : 1, 3)) {
     const callback = unwrapExpression(argument);
     if (isArrowFunction(callback) || isFunctionExpression(callback)) return callback;
+  }
+}
+
+// Subtests are also inline callbacks. Check the context binding before suppressing
+// a callback so unrelated methods named "test" still get the usual traversal.
+function skippedNodeSubtest(call: CallExpression, context: Node, checker: Checker) {
+  const member = staticMemberAccess(unwrapExpression(call.expression));
+  if (member?.key !== "test" || !skippedByOptions(call, "node:test")) return;
+  const receiver = unwrapExpression(member.receiver);
+  if (isIdentifier(receiver) && checker.getSymbolAtLocation(receiver)?.valueDeclaration?.resolve() === context) {
+    return inlineCallback(call, "node:test");
   }
 }
 
@@ -139,7 +172,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
       walkCallsInExecutionScope(roots, registration => {
         if (!isCallExpression(registration)) return;
         const resolved = resolveRegistration(registration.expression, imports, checker);
-        if (!resolved) return;
+        if (!resolved || skippedByOptions(registration, resolved.runner)) return;
         const callback = inlineCallback(registration, resolved.runner);
         if (!callback) return;
         if (resolved.kind === "suite") {
@@ -147,7 +180,13 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
           return;
         }
 
+        const context = resolved.runner === "node:test" ? callback.parameters[0] : undefined;
+        const skippedCallbacks = context && new Map<Node, CallExpression>();
         walkCallsInExecutionScope([...callback.parameters, callback.body], call => {
+          if (context && skippedCallbacks && isCallExpression(call)) {
+            const nested = skippedNodeSubtest(call, context, checker);
+            if (nested) skippedCallbacks.set(nested, call);
+          }
           const target = resolveTypeScriptCall(call, checker, index);
           if (!target) return;
           relationships.push({
@@ -157,6 +196,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
             evidence: { file, ...sourceLocation(source, call) },
           });
         }, {
+          skipDeclarations: skippedCallbacks,
           includeInlineCallbacks: true,
           includeLocalFunctions: resolved.runner === "@playwright/test",
         });
