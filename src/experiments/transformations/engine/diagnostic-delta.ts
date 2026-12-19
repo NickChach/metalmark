@@ -1,5 +1,5 @@
 import { dirname, resolve } from "node:path";
-import { isMapperFailure } from "../../../project/content-mappers.ts";
+import { isMapperFailure } from "../../../project/content-mappers/mapper-diagnostics.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
 import { baselineOffset, type EditedFile } from "./source-edits.ts";

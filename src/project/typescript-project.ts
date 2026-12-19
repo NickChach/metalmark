@@ -5,7 +5,8 @@ import {
   type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
-import { inspectMappers, mapperRegistrations } from "./content-mappers.ts";
+import { inspectMappers } from "./content-mappers/mapped-sources.ts";
+import { mapperRegistrations } from "./content-mappers/registrations.ts";
 import { projectFiles } from "./project-files.ts";
 import { projectRequest, type ProjectInput } from "./project-input.ts";
 import { projectReportMetadata, type ProjectReportMetadata } from "./typescript-project-diagnostics.ts";

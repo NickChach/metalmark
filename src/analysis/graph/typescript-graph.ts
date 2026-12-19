@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
 import { relativeSourcePath } from "../../graph/source-identity.ts";
-import { additionalMapperDiagnostics } from "../../project/content-mappers.ts";
+import { additionalMapperDiagnostics } from "../../project/content-mappers/mapper-diagnostics.ts";
 import type { ProjectInput } from "../../project/project-input.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";

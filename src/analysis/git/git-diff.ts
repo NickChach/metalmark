@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { createFileSystemLayer } from "typescript/fs";
 import { API } from "typescript/sync";
-import { mapperRegistrations } from "../../project/content-mappers.ts";
+import { mapperRegistrations } from "../../project/content-mappers/registrations.ts";
 import { findDependencyCycles, type DependencyCycle } from "../../graph/dependency-cycles.ts";
 import { buildDependencyGraph, dependencyKey, type DependencyEdge } from "../../graph/dependency-graph.ts";
 import type { ImpactPathEdge } from "../../graph/dependency-reachability.ts";

@@ -1,7 +1,8 @@
 import { dirname } from "node:path";
 import type { Project } from "typescript/sync";
-import { relativeSourcePath } from "../graph/source-identity.ts";
-import { formatProjectDiagnostics, type ProjectDiagnostic, type ProjectReportMetadata } from "./typescript-project-diagnostics.ts";
+import { relativeSourcePath } from "../../graph/source-identity.ts";
+import type { ProjectReportMetadata } from "../typescript-project-diagnostics.ts";
+import { mapperRegistrations } from "./registrations.ts";
 
 interface MapperInspection {
   package: string;
@@ -10,23 +11,6 @@ interface MapperInspection {
   mappedSourceCount: number;
   mappedFiles: string[];
   incompleteFiles: string[];
-}
-
-// TypeScript merges inherited registrations into raw, separately from compilerOptions.
-export function mapperRegistrations(raw: unknown) {
-  if (!raw || typeof raw !== "object" || !("contentMappers" in raw) || !Array.isArray(raw.contentMappers)) return [];
-  return raw.contentMappers.filter((entry): entry is { package: string } => typeof entry?.package === "string");
-}
-
-export function isMapperFailure({ code }: ProjectDiagnostic) {
-  return code === "TS18068" || code === "TS18069";
-}
-
-// An MDX import can bring a mapped file into the augmented program for the first time.
-export function additionalMapperDiagnostics({ program, parsedCommandLine }: Project, directory: string) {
-  if (!mapperRegistrations(parsedCommandLine.raw).length) return [];
-  const diagnostics = [...program.getProgramDiagnostics(), ...program.getSyntacticDiagnostics()];
-  return formatProjectDiagnostics(directory, diagnostics).filter(isMapperFailure);
 }
 
 export function inspectMappers(
