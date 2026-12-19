@@ -28,21 +28,23 @@ export function project(files: Record<string, string> = {}) {
   const temp = createTempDirectory("mapper");
   const dir = join(temp.path, "app");
   const log = join(temp.path, "events");
-  function mapper(name: string, extension: string) {
-    return {
+  function installMapper(name: string, extension: string, manifestName = name, version = "1.2.3") {
+    writeFixtureFiles(dir, {
       [`node_modules/${name}/package.json`]: JSON.stringify({
-        name, version: "1.2.3",
+        name: manifestName, version,
         typescript: { contentMapper: { exec: ["node", "mapper.mjs", log, name], extensions: [extension] } },
       }),
       [`node_modules/${name}/mapper.mjs`]: readFileSync(join(import.meta.dirname, "mapper.mjs"), "utf8"),
-    };
+    });
   }
+  installMapper("panel-mapper", ".panel");
+  installMapper("other-mapper", ".other");
   writeFixtureFiles(dir, {
     ".gitignore": "node_modules/\n",
     "tsconfig.json": JSON.stringify(config),
     "src/money.ts": "export function price(value: number) { return String(value) }\n",
     [panel]: valid + 'export const incorrect: number = "wrong"\n',
-    ...mapper("panel-mapper", ".panel"), ...mapper("other-mapper", ".other"), ...files,
+    ...files,
   });
   const events = (): Event[] => existsSync(log) ? readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line)) : [];
   function transforms() {
@@ -50,7 +52,7 @@ export function project(files: Record<string, string> = {}) {
       name: event.name, file: relative(dir, event.file!), options: event.options,
     }));
   }
-  return { dir, events, transforms, [Symbol.dispose]: () => temp[Symbol.dispose]() };
+  return { dir, events, transforms, installMapper, [Symbol.dispose]: () => temp[Symbol.dispose]() };
 }
 
 export function invoke(dir: string, ...args: string[]) {

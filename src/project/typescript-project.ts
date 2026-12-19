@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { createFileSystemLayer, type FileSystemCallbacks, type RequestFileEntries } from "typescript/fs";
 import {
-  formatDiagnostics,
+  formatDiagnostics, ModuleKind, ModuleResolutionKind,
   type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
@@ -28,6 +28,7 @@ export interface TypeScriptProjectContext {
   readonly reportMetadata: ProjectReportMetadata;
   readonly files: ReturnType<typeof projectFiles>;
   resolveModule(specifier: string, containingDirectory: string, mode: ResolutionMode): ResolvedModule | undefined;
+  resolveMapperIdentity(packageName: string): string | undefined;
   withAdditionalSources<T>(files: RequestFileEntries, query: TypeScriptProjectQuery<T>): T;
 }
 
@@ -95,6 +96,7 @@ export function withTypeScriptProject<T>(
     const compilerOptions = selected.program.getCompilerOptions();
     using resources = new DisposableStack();
     let resolver: ModuleResolver | undefined;
+    let mapperResolver: ModuleResolver | undefined;
     let metadata: ProjectReportMetadata | undefined;
     // Experiment hosts already resolve edits through aliases. Reapplying raw paths would reintroduce symlinks.
     const inputs = projectFiles(dirname(configPath), hostFileSystem, hostIncludesLayer ? undefined : fileSystem);
@@ -108,6 +110,24 @@ export function withTypeScriptProject<T>(
       resolveModule(specifier, containingDirectory, mode) {
         resolver ??= resources.use(api.createModuleResolver(compilerOptions));
         return resolver.resolveModuleName(specifier, containingDirectory, mode, { snapshot: view }).resolvedModule;
+      },
+      resolveMapperIdentity(packageName) {
+        // Mapper manifests are package metadata, independent of application import aliases and exports.
+        mapperResolver ??= resources.use(api.createModuleResolver({
+          moduleResolution: ModuleResolutionKind.Bundler, resolveJsonModule: true, resolvePackageJsonExports: false,
+        }));
+        const { resolvedModule } = mapperResolver.resolveModuleName(
+          packageName + "/package.json", dirname(configPath), ModuleKind.None, { snapshot: view },
+        );
+        if (!resolvedModule) return;
+        const { packageId, resolvedFileName } = resolvedModule;
+        if (packageId) return packageId.name + "@" + packageId.version;
+        // Relative packages outside node_modules have no compiler package ID.
+        const text = inputs.readFile(resolvedFileName);
+        if (text === undefined) return;
+        const { config } = api.parseConfigFileTextToJson(resolvedFileName, text);
+        if (!config || typeof config !== "object" || !("name" in config) || typeof config.name !== "string") return;
+        return "version" in config && typeof config.version === "string" ? config.name + "@" + config.version : config.name;
       },
       withAdditionalSources<Output>(files: RequestFileEntries, collectAdditional: TypeScriptProjectQuery<Output>) {
         const rootFiles = [...selected.parsedCommandLine.fileNames, ...files.map(([path]) => path)];
@@ -146,11 +166,10 @@ export function withTypeScriptProject<T>(
   }
 }
 
-export function collectTypeScriptProjectInspection({
-  configPath, project, sourceFiles, reportMetadata, runExternalCode = false,
-}: TypeScriptProjectContext): ProjectInspection {
+export function collectTypeScriptProjectInspection(context: TypeScriptProjectContext): ProjectInspection {
+  const { configPath, project, sourceFiles, reportMetadata } = context;
   const { program, parsedCommandLine } = project;
-  const contentMappers = inspectMappers(project, sourceFiles, reportMetadata, runExternalCode);
+  const contentMappers = inspectMappers(context);
   const projectDirectory = dirname(configPath);
   const relativePaths = (paths: readonly string[]) => paths.map(path => relativeSourcePath(projectDirectory, path)).sort();
 

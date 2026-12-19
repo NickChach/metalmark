@@ -25,6 +25,10 @@ export const requiredCases = {
     "CM-CONFIG / active and disabled inspections are independent",
     "CM-CONFIG / compiler control verifies inherited eligibility and options",
     "CM-CONFIG / multiple mappers preserve options, exclusions and import-only sources",
+    ...["scoped first", "unscoped first", "package alias"].flatMap(scenario =>
+      ["active", "disabled", "failed"].map(status => `CM-CONFIG / mapper identity with ${scenario} when ${status}`)),
+    "CM-CONFIG / mapper identity distinguishes versions of the same package by relative path",
+    "CM-CONFIG / ambiguous mapper identity fails inspection without guessing",
     "CM-CONFIG / mapper include narrows the project glob",
     "CM-CONFIG / child registrations replace inherited mappers",
     "CM-CONFIG / solution reference and selected project remain separate",

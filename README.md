@@ -162,7 +162,8 @@ metalmark -graph -project ./tsconfig.app.json -run-external-code
 For registered mappers, `-inspect` includes a `contentMappers` array with the package, version when available, status
 (`active`, `disabled` or `failed`), `mappedSourceCount`, `mappedFiles` and `incompleteFiles`. The lists use original paths relative to
 the selected config. A type error in a successfully transformed file still counts as a mapped source. A missing or invalid mapper
-can stop the command with a configuration error.
+can stop the command with a configuration error. Inspection keeps the configured package name for aliases. If multiple registrations
+share the same mapper name and version and TypeScript cannot distinguish them, inspection reports an ambiguity error.
 
 This preview loads mapped sources alongside TypeScript and MDX. Symbols and graph locations can still reflect compiler-generated
 code. Vue-specific template relationships and direct edits to mapped files are unsupported. Experiments on native files refuse to

@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, readFileSync } from "node:fs";
+import { mkdtempDisposableSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../../feasibility/vue/fixture.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
 import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 import {
-  checkMapper, config, id, optIn, panel, project, report, tsc, valid, vueDependencies, type Diagnostic, type Inspection,
+  checkMapper, config, id, invoke, optIn, panel, project, report, tsc, valid, vueDependencies, type Diagnostic, type Inspection,
 } from "./project.ts";
 
 test("CM-CONFIG / disabled files are listed but never counted as mapped", () => {
@@ -72,6 +72,59 @@ test("CM-CONFIG / multiple mappers preserve options, exclusions and import-only 
   checkMapper(result, "panel-mapper", "active", [panel, "shared/Widget.panel"], [], "1.2.3");
   checkMapper(result, "other-mapper", "active", ["src/Tile.tile"], [], "1.2.3");
   verifySelection(p);
+});
+
+for (const scenario of ["scoped first", "unscoped first", "package alias"]) {
+  for (const status of ["active", "disabled", "failed"]) {
+    test(`CM-CONFIG / mapper identity with ${scenario} when ${status}`, () => {
+      const other = scenario === "package alias" ? "other-mapper" : "@fixture/panel-mapper";
+      const tile = "src/Tile.other";
+      const registrations = [{ package: "panel-mapper", options: { crash: status === "failed" } }, { package: other }];
+      if (scenario === "scoped first") registrations.reverse();
+      using p = project({
+        "tsconfig.json": JSON.stringify({ ...config, contentMappers: registrations }),
+        [panel]: valid, [tile]: "export const tile = true",
+      });
+      p.installMapper(other, ".other", other, "2.0.0");
+      if (scenario === "package alias") p.installMapper("panel-mapper", ".panel", "@fixture/original-mapper");
+
+      const disabled = status === "disabled";
+      const result = report<Inspection>(p.dir, "-inspect", ...(disabled ? [] : [optIn]));
+      if (disabled) assert.deepEqual(p.events(), []);
+      else assert.deepEqual(p.transforms().map(t => [t.file, t.name]).sort(), [[panel, "panel-mapper"], [tile, other]]);
+      const expectedCodes = disabled ? ["TS18068"] : status === "failed" ? ["TS18069"] : [];
+      assert.deepEqual(result.diagnostics?.map(d => d.code) ?? [], expectedCodes);
+      assert.equal(result.contentMappers?.length, 2);
+      const active = status === "active";
+      checkMapper(result, "panel-mapper", status, active ? [panel] : [], active ? [] : [panel], "1.2.3");
+      checkMapper(result, other, disabled ? "disabled" : "active", disabled ? [] : [tile], disabled ? [tile] : [], "2.0.0");
+    });
+  }
+}
+
+test("CM-CONFIG / mapper identity distinguishes versions of the same package by relative path", () => {
+  const contentMappers = [{ package: "panel-mapper" }, { package: "./local" }];
+  using p = project({
+    "tsconfig.json": JSON.stringify({ ...config, contentMappers }),
+    "src/Tile.other": "export const tile = true",
+  });
+  p.installMapper("other-mapper", ".other", "panel-mapper", "2.0.0");
+  renameSync(join(p.dir, "node_modules/other-mapper"), join(p.dir, "local"));
+  const result = report<Inspection>(p.dir, "-inspect");
+  assert.deepEqual(p.events(), []);
+  assert.equal(result.contentMappers?.length, 2);
+  checkMapper(result, "panel-mapper", "disabled", [], [panel], "1.2.3");
+  checkMapper(result, "./local", "disabled", [], ["src/Tile.other"], "2.0.0");
+});
+
+test("CM-CONFIG / ambiguous mapper identity fails inspection without guessing", () => {
+  const contentMappers = [{ package: "panel-mapper" }, { package: "other-mapper" }];
+  using p = project({ "tsconfig.json": JSON.stringify({ ...config, contentMappers }) });
+  p.installMapper("other-mapper", ".other", "panel-mapper");
+  const result = invoke(p.dir, "-inspect");
+  assert.deepEqual(p.events(), []);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Cannot uniquely match content mapper 'panel-mapper@1\.2\.3'/);
 });
 
 test("CM-CONFIG / mapper include narrows the project glob", () => {
