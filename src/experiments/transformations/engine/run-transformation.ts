@@ -1,5 +1,6 @@
 import { collectTypeScriptGraph } from "../../../analysis/graph/typescript-graph.ts";
 import { compareDependencyGraphs, dependencyKey } from "../../../graph/dependency-graph.ts";
+import type { ProjectInput } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { createTypeScriptExperimentRunner } from "../../typescript-experiments.ts";
 import { compareDiagnostics, locateDiagnostics } from "./diagnostic-delta.ts";
@@ -13,7 +14,7 @@ interface Transformation {
 }
 
 export function runSourceTransformation(
-  configFile: string,
+  configFile: ProjectInput,
   plan: (context: TypeScriptProjectContext) => Transformation,
 ) {
   const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
@@ -23,6 +24,9 @@ export function runSourceTransformation(
       throw new Error("Experiments require semantic checking. Set compilerOptions.noCheck to false in the selected project.");
     }
     const { edits, validate } = plan(context);
+    if (edits.some(({ source }) => source.contentMapper || source.canonicalSourceFileName)) {
+      throw new Error("Experiments cannot edit content-mapped sources.");
+    }
     const files = applySourceEdits(edits, realpath);
     const graph = collectTypeScriptGraph(context, graphOptions);
     return {

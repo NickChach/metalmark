@@ -1,6 +1,7 @@
 import { indexTypeScriptDeclarations } from "./typescript-declaration-index.ts";
 import { collectInferredSymbolTypes, formatInferredSymbolTypes, type ReportedSymbol } from "./typescript-inferred-types.ts";
 import { collectParameterSignatures, type ParameterSignature } from "./typescript-parameters.ts";
+import type { ProjectInput } from "../../project/project-input.ts";
 import { withTypeScriptProject } from "../../project/typescript-project.ts";
 import type { ProjectReportMetadata } from "../../project/typescript-project-diagnostics.ts";
 
@@ -9,7 +10,7 @@ interface SymbolReport extends ProjectReportMetadata {
   parameterSignatures: ParameterSignature[];
 }
 
-export function listTypeScriptSymbols(configFile: string): SymbolReport {
+export function listTypeScriptSymbols(configFile: ProjectInput): SymbolReport {
   return withTypeScriptProject(configFile, context => {
     const index = indexTypeScriptDeclarations(context);
     const { checker } = context.project;

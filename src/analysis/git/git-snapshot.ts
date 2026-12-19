@@ -174,6 +174,12 @@ function snapshotFileSystem(root: string, files: ReadonlyMap<string, SnapshotEnt
 
   return {
     host,
+    hasDependencyOverrides() {
+      for (const path of files.keys()) {
+        if (relative(root, path).split(sep).includes("node_modules")) return true;
+      }
+      return false;
+    },
     read(path: string) {
       // Reports compare repository content. Host fallback is only for compilation.
       return readSnapshot(follow(path));

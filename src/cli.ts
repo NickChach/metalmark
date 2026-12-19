@@ -31,7 +31,7 @@ const commands = new Map<string, ProjectCommand>([
 
 function commandUsage(name: string, entry: ProjectCommand) {
   const options = entry.extraUsage?.replaceAll("--", "-") ?? "";
-  return `metalmark -${name} [-project <tsconfig.json>]${options}`;
+  return `metalmark -${name} [-project <tsconfig.json>] [-run-external-code]${options}`;
 }
 
 const usage = [
@@ -41,6 +41,7 @@ const usage = [
   "",
   "The project defaults to ./tsconfig.json. Bare commands and double-dash options also work.",
   "",
+  "Use -run-external-code only for trusted projects. It permits configured content mappers to execute external programs.",
   ...Array.from(commands, ([name, { description }]) => `${name}  ${description}`),
 ].join("\n");
 

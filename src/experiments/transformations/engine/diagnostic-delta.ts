@@ -1,4 +1,5 @@
 import { dirname, resolve } from "node:path";
+import { isMapperFailure } from "../../../project/content-mappers.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
 import { baselineOffset, type EditedFile } from "./source-edits.ts";
@@ -13,6 +14,9 @@ export function locateDiagnostics(
   const directory = dirname(context.configPath);
   const keys = new Set<string>();
   const entries = [...(context.reportMetadata.diagnostics ?? []), ...additional].map(diagnostic => {
+    if (isMapperFailure(diagnostic)) {
+      throw new Error(`Cannot compare experiments with incomplete mapper coverage. ${diagnostic.message}`);
+    }
     const key = diagnosticKey(diagnostic);
     if (key !== undefined) keys.add(key);
     return { diagnostic, key };

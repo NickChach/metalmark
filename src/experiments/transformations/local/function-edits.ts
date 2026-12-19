@@ -1,9 +1,10 @@
 import { SyntaxKind } from "typescript/ast";
 import { isFunctionDeclaration } from "typescript/ast/is";
+import type { ProjectInput } from "../../../project/project-input.ts";
 import { runSourceTransformation } from "../engine/run-transformation.ts";
 import { findEditedDeclaration, findFunction, token } from "../transformation-targets.ts";
 
-export function deleteTypeScriptFunction(configFile: string, symbolId: string) {
+export function deleteTypeScriptFunction(configFile: ProjectInput, symbolId: string) {
   const report = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     return { edits: [{ source, start: node.getStart(source, true), end: node.end, replacement: "" }] };
@@ -11,7 +12,7 @@ export function deleteTypeScriptFunction(configFile: string, symbolId: string) {
   return { ...report, operation: "delete-function", symbolId };
 }
 
-export function replaceTypeScriptParameters(configFile: string, symbolId: string, parameters: string) {
+export function replaceTypeScriptParameters(configFile: ProjectInput, symbolId: string, parameters: string) {
   const report = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     const start = token(node, source, SyntaxKind.OpenParenToken)?.end;

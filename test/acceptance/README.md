@@ -234,3 +234,49 @@ changing the symbol (15) and one minus observed coverage (15). Coverage input is
 between zero and one. Missing history or coverage is reported as `null` and its weight is omitted from both numerator and denominator.
 Measured zero coverage retains its weight. Compare scores to within 0.000001. These weights still require empirical calibration.
 The score measures relative structural exposure and carries no probability of regression.
+
+## Content mapper acceptance (M2)
+
+Run the opt-in [M2 suite](content-mappers/contract.ts) against the built CLI with the pinned Node version,
+Git, a free loopback port and the [prepared M1 dependencies](../feasibility/vue/README.md#reproduce).
+Set `METALMARK_VUE_DEPS` to the trusted temporary directory containing `node_modules`. The suite checks
+Vue 3.5.48, `@vue/content-mapper` 4.0.0-alpha.14 and the link to Metalmark's TypeScript installation.
+Running this audit executes those packages and the controlled test mapper. It never installs dependencies.
+
+```sh
+export METALMARK_VUE_DEPS="$deps"
+npm run audit -- content-mappers
+npm run --silent audit -- content-mappers --json > /tmp/metalmark-m2.json
+```
+
+The [proposal](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion)
+defines the scope. The audit typechecks and builds the CLI, then checks each required case exactly once.
+Missing dependencies, failed, missing, duplicate, skipped or unregistered cases and TODOs fail the audit.
+The default release audit excludes M2 while the feature is in development. To validate just the fixture
+expectations with the pinned compiler, run the following command.
+
+```sh
+node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/execution.ts test/acceptance/content-mappers/ingestion.ts
+```
+
+| Area | Required evidence |
+| --- | --- |
+| [Execution policy](content-mappers/execution.ts) | The fixture records process startup before any protocol request. Each CLI path must leave that record empty by default and actually transform a file when explicitly enabled. Tests cover both test-selection modes, both Git endpoints and an experiment on a native declaration. |
+| [Failure handling](content-mappers/execution.ts) | Missing packages, invalid manifests and a process that exits during transformation must produce attributable failures. Unsupported CLI options cannot satisfy negative cases. A project setting or a Git patch cannot expand execution permission. |
+| [Project ingestion](content-mappers/ingestion.ts) | Check package defaults, custom extensions, options, inherited and replaced registrations, original roots, imported non-roots, exclusions, solution references, native reports, and Vue with standalone MDX. Verify resolved dependencies in the augmented graph and unchanged fixture contents. |
+| [Visualiser](content-mappers/dashboard.mjs) | Launch the built CLI with a temporary static index, query the real project and comparison workers over loopback, and try to elevate permissions through a request. No browser build is required. |
+
+### M2 report contract
+
+- Use `-run-external-code` or `--run-external-code` per invocation. Disabled mapper diagnostics should
+  name the Metalmark flag. An experiment may instead explicitly refuse an incomplete comparison.
+- With registered mappers, `-inspect` exposes a `contentMappers` array. Each entry identifies the
+  `package`, its `version` when available, `status` (`active`, `disabled` or `failed`), `mappedSourceCount`,
+  `mappedFiles` and `incompleteFiles`. File lists use original project-relative paths. Only successfully
+  transformed inputs count. A source-level type error alone does not make the mapper fail.
+- A mapper failure must identify the package in diagnostics or fail the command with an actionable
+  error. A native project retains its existing reports. TypeScript's own `--runExternalCode` flag is
+  used only for the independent compiler controls.
+
+The suite checks ingestion and permission propagation. Vue template semantics, remapping generated
+declarations, editing mapped files and full historical comparisons belong to later milestones.

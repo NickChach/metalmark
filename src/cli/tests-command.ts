@@ -11,7 +11,7 @@ export const testsCommand: ProjectCommand = {
       args,
       options: { ...comparisonOptions, symbol: { type: "string", multiple: true } },
     });
-    const config = requireProject(command, values.project);
+    const config = requireProject(command, values);
     if (values.symbol) {
       if (values.base !== undefined || values.head !== undefined || values.patch !== undefined) {
         throw new Error("Specify either --symbol or Git comparison options.");

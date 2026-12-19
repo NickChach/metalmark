@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { dependencyKinds } from "../graph/dependency-graph.ts";
 import { findDependents, findDependentsByTarget, UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
-import { requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 import { buildTypeScriptGraph } from "../analysis/graph/typescript-graph.ts";
 
 export const impactCommand: ProjectCommand = {
@@ -11,7 +11,7 @@ export const impactCommand: ProjectCommand = {
     const { values } = parseArgs({
       args,
       options: {
-        project: { type: "string" },
+        ...projectOptions,
         symbol: { type: "string", multiple: true },
         "max-depth": { type: "string" },
         "edge-kind": { type: "string", multiple: true },
@@ -19,7 +19,7 @@ export const impactCommand: ProjectCommand = {
         "no-paths": { type: "boolean" },
       },
     });
-    const configFile = requireProject(command, values.project);
+    const configFile = requireProject(command, values);
     if (!values.symbol?.length) throw new Error("The impact command requires --symbol <id>.");
 
     const depth = values["max-depth"];

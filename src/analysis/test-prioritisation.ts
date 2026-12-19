@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { dependencyKinds, type DependencyEdge, type DependencyKind } from "../graph/dependency-graph.ts";
 import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } from "../graph/dependency-reachability.ts";
 import { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
+import type { ProjectInput } from "../project/project-input.ts";
 import { compareGitDeclarations, type GitComparison } from "./git/git-diff.ts";
 import { buildTypeScriptGraph } from "./graph/typescript-graph.ts";
 
@@ -69,7 +70,7 @@ export function prioritiseTests(targetIds: readonly string[], snapshots: readonl
   }).sort((a, b) => a.distance - b.distance || compareText(a.file, b.file));
 }
 
-export function testsForSymbols(configFile: string, requestedIds: readonly string[]) {
+export function testsForSymbols(configFile: ProjectInput, requestedIds: readonly string[]) {
   const graph = buildTypeScriptGraph(configFile, {
     includeDiagnostics: true, includeParameterSignatures: false, includeInferredTypes: false,
   });
@@ -84,7 +85,7 @@ export function testsForSymbols(configFile: string, requestedIds: readonly strin
   };
 }
 
-export function testsForChanges(configFile: string, comparison: GitComparison) {
+export function testsForChanges(configFile: ProjectInput, comparison: GitComparison) {
   using scratch = mkdtempDisposableSync(join(tmpdir(), "metalmark-tests-"));
   const { configPath, before, after, declarationsChanged } = compareGitDeclarations(configFile, comparison, scratch.path);
   const targetIds = declarationsChanged.map(change => change.id);

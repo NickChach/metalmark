@@ -6,7 +6,7 @@ import { removeTypeScriptImport } from "../experiments/transformations/local/rem
 import { experimentWithTypeScriptReturnType } from "../experiments/transformations/local/return-type.ts";
 import { moveTypeScriptFunction } from "../experiments/transformations/move/move-function.ts";
 import { renameTypeScriptFunction } from "../experiments/transformations/rename/rename-function.ts";
-import { requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
 const transformationFlags = {
   "return-type": { type: "string", usage: " <type>" },
@@ -29,18 +29,18 @@ type ExperimentOperation =
     | { kind: "rename" | "move-to"; target: string; mode: TransformationMode }
   ));
 
-function parseExperiment(command: string, args: string[]): { configFile: string; operation: ExperimentOperation } {
+function parseExperiment(command: string, args: string[]): { configFile: ReturnType<typeof requireProject>; operation: ExperimentOperation } {
   const { values } = parseArgs({
     args,
     options: {
-      project: { type: "string" },
+      ...projectOptions,
       symbol: { type: "string" },
       "property-type": { type: "string" },
       mode: { type: "string" },
       ...transformationFlags,
     },
   });
-  const configFile = requireProject(command, values.project);
+  const configFile = requireProject(command, values);
   const selected = transformationNames.filter(name => values[name] !== undefined);
   if (selected.length !== 1) {
     throw new Error("Select exactly one experiment transformation. See metalmark --help.");

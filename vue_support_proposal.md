@@ -1,5 +1,9 @@
 # Metalmark — Content Mapper Support Implementation Plan
 
+December 2026
+
+---
+
 ## 1. Objective
 
 Extend Metalmark's compiler-backed analysis engine to support projects containing non-native TypeScript source formats through TypeScript

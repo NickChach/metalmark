@@ -1,6 +1,8 @@
 import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
 import { relativeSourcePath } from "../../graph/source-identity.ts";
+import { additionalMapperDiagnostics } from "../../project/content-mappers.ts";
+import type { ProjectInput } from "../../project/project-input.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
@@ -16,6 +18,12 @@ export function collectTypeScriptGraph(
   const documents = collectMdxDocuments(context);
   const { projections, diagnostics } = documents;
   const collect = (view: TypeScriptProjectContext) => {
+    if (view !== context) {
+      for (const diagnostic of additionalMapperDiagnostics(view.project, dirname(context.configPath))) {
+        const reported = context.reportMetadata.diagnostics?.some(d => d.code === diagnostic.code && d.file === diagnostic.file);
+        if (!reported) diagnostics.push(diagnostic);
+      }
+    }
     if (includeMdxSemanticDiagnostics && projections.length) {
       diagnostics.push(...collectMdxSemanticDiagnostics(view.project.program, projections));
     }
@@ -35,7 +43,7 @@ export function collectTypeScriptGraph(
 }
 
 export function buildTypeScriptGraph(
-  configFile: string,
+  configFile: ProjectInput,
   { includeDiagnostics = false, ...options }: GraphOptions & { includeDiagnostics?: boolean } = {},
 ) {
   return withTypeScriptProject(configFile, context => {
@@ -56,7 +64,7 @@ export function buildTypeScriptGraph(
 }
 
 /** Project the graph onto the JSON fields exposed by the graph command. */
-export function graphReport(configFile: string) {
+export function graphReport(configFile: ProjectInput) {
   const { configPath, diagnostics, sourceFiles, nodes, edges, parameterSignatures } =
     buildTypeScriptGraph(configFile, { includeDiagnostics: true });
   return { configPath, diagnostics, sourceFiles, nodes, edges, parameterSignatures };

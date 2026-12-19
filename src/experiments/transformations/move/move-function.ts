@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import { ScriptKind, SyntaxKind } from "typescript/ast";
 import { isExternalModule } from "typescript/ast/utils";
+import type { ProjectInput } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { runSourceTransformation, type TransformationMode } from "../engine/run-transformation.ts";
 import type { SourceEdit } from "../engine/source-edits.ts";
@@ -18,7 +19,7 @@ function findDestination(context: TypeScriptProjectContext, file: string) {
 }
 
 export function moveTypeScriptFunction(
-  configFile: string, symbolId: string, destinationFile: string, mode: TransformationMode,
+  configFile: ProjectInput, symbolId: string, destinationFile: string, mode: TransformationMode,
 ) {
   if (!destinationFile.trim()) throw new Error("--move-to requires a destination file.");
 

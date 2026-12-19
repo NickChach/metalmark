@@ -45,13 +45,21 @@ export function projectReportMetadata(
       for (const diagnostic of program.getDeclarationDiagnostics()) compilerDiagnostics.push(diagnostic);
     }
   }
+  diagnostics.push(...formatProjectDiagnostics(directory, compilerDiagnostics));
+  return diagnostics.length ? { configPath, diagnostics } : { configPath };
+}
+
+export function formatProjectDiagnostics(directory: string, compilerDiagnostics: readonly Diagnostic[]) {
+  const diagnostics: ProjectDiagnostic[] = [];
   const seenDiagnostics = new Set<string>();
-  for (const { category, code, text, fileName, startPosition } of compilerDiagnostics) {
+  for (const { category, code, text, fileName, startPosition, source } of compilerDiagnostics) {
     if (category !== DiagnosticCategory.Error && category !== DiagnosticCategory.Warning) continue;
     const diagnostic: ProjectDiagnostic = {
-      code: `TS${code}`,
+      code: `${source || "TS"}${code}`,
       severity: category === DiagnosticCategory.Error ? "error" : "warning",
-      message: text,
+      message: code === 18068 && !source
+        ? "Content mappers are disabled. Analysis is incomplete. Use -run-external-code only if you trust the project and its mappers."
+        : text,
       ...(fileName && { file: relativeSourcePath(directory, fileName) }),
       ...(startPosition && { line: startPosition.line + 1, column: startPosition.character + 1 }),
     };
@@ -60,5 +68,5 @@ export function projectReportMetadata(
     seenDiagnostics.add(key);
     diagnostics.push(diagnostic);
   }
-  return diagnostics.length ? { configPath, diagnostics } : { configPath };
+  return diagnostics;
 }

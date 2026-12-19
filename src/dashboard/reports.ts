@@ -3,21 +3,22 @@ import { analyzeGitDiff, type GitDiffReport } from "../analysis/git/git-diff.ts"
 import { runGit } from "../analysis/git/git-repository.ts";
 import { graphReport } from "../analysis/graph/typescript-graph.ts";
 import { fileNode } from "../graph/source-identity.ts";
+import type { ProjectRequest } from "../project/project-input.ts";
 
-export function projectReport(config: string) {
+export function projectReport(config: ProjectRequest) {
   const { sourceFiles, nodes, edges, diagnostics = [] } = graphReport(config);
   // A file without imports or declarations may have no graph node.
   const ids = new Set(nodes.map(node => node.id));
   const files = sourceFiles.map(fileNode).filter(node => !ids.has(node.id));
-  return { name: basename(dirname(config)), nodes: [...nodes, ...files], edges, diagnostics };
+  return { name: basename(dirname(config.configFile)), nodes: [...nodes, ...files], edges, diagnostics };
 }
 
 export type ComparisonReport = Omit<GitDiffReport, "configPath">;
 export type ComparisonResponse = ComparisonReport | { unavailable: string };
 
-export function comparisonReport(config: string): ComparisonResponse {
+export function comparisonReport(config: ProjectRequest): ComparisonResponse {
   try {
-    runGit(dirname(config), ["rev-parse", "--verify", "HEAD"]);
+    runGit(dirname(config.configFile), ["rev-parse", "--verify", "HEAD"]);
   } catch {
     return { unavailable: "Git changes require a repository with at least one commit." };
   }
@@ -31,6 +32,6 @@ export interface DashboardResponses {
 }
 
 export interface ReportRequest {
-  project: string;
+  project: ProjectRequest;
   resource: keyof DashboardResponses;
 }

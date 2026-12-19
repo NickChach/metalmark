@@ -1,5 +1,11 @@
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
+import type { ProjectRequest } from "../project/project-input.ts";
+
+export const projectOptions = {
+  project: { type: "string" },
+  "run-external-code": { type: "boolean" },
+} as const;
 
 interface CommandResult {
   report: unknown;
@@ -12,18 +18,20 @@ export interface ProjectCommand {
   run: (command: string, args: string[]) => CommandResult | Promise<void>;
 }
 
-export function requireProject(command: string, configFile: string | undefined): string {
-  if (configFile === undefined && existsSync("tsconfig.json")) return "tsconfig.json";
+export function requireProject(
+  command: string, values: { project?: string; "run-external-code"?: boolean },
+): ProjectRequest {
+  const configFile = values.project ?? (existsSync("tsconfig.json") ? "tsconfig.json" : undefined);
   if (!configFile) throw new Error(`Run metalmark -${command} in a directory with tsconfig.json or specify -project <tsconfig.json>.`);
-  return configFile;
+  return { configFile, runExternalCode: values["run-external-code"] === true };
 }
 
-export function projectCommand(description: string, query: (configFile: string) => unknown): ProjectCommand {
+export function projectCommand(description: string, query: (project: ProjectRequest) => unknown): ProjectCommand {
   return {
     description,
     run(command, args) {
-      const { values } = parseArgs({ args, options: { project: { type: "string" } } });
-      return { report: query(requireProject(command, values.project)) };
+      const { values } = parseArgs({ args, options: projectOptions });
+      return { report: query(requireProject(command, values)) };
     },
   };
 }

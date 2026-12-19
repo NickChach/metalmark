@@ -13,6 +13,7 @@ import { isInvocation, resolveTypeScriptCall, type Invocation } from "./typescri
 import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "../../symbols/typescript-declaration-index.ts";
+import type { ProjectInput } from "../../../project/project-input.ts";
 import { withTypeScriptProject } from "../../../project/typescript-project.ts";
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
 import { collectElectronIpc } from "../electron-ipc.ts";
@@ -101,7 +102,7 @@ export function collectTypeScriptCalls(
   return { nodes, relationships, ...(includeUnresolved && { unresolvedCalls }) };
 }
 
-export function resolveTypeScriptCalls(configFile: string, { includeUnresolved = false } = {}) {
+export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnresolved = false } = {}) {
   return withTypeScriptProject(configFile, context => {
     const { program, checker } = context.project;
     const index = indexTypeScriptDeclarations(context);

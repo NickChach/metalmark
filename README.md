@@ -136,6 +136,38 @@ reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of thos
 target is unknown and diagnostics are available, the CLI returns them in JSON alongside an `UNKNOWN_SYMBOL_ID` error and exits with
 status 1.
 
+### Use a TypeScript content mapper
+
+Metalmark leaves external code execution disabled by default. A mapped file may still appear in `sourceFiles` when its contents have
+not been analyzed. Check `diagnostics` for incomplete coverage. Use `-run-external-code` on any project command **only if you trust the
+project and its installed mappers**. The flag permits TypeScript to launch external programs with your user permissions. Metalmark's
+in-memory edits and Git snapshots do not sandbox a mapper or restrict its own access to the filesystem. The dashboard takes this
+permission at startup. Browser requests cannot enable it.
+
+For example, a Vue 3.5 project with `@vue/content-mapper` already installed can register it at the top level of its tsconfig.
+Make sure the project's file selection includes the Vue sources. Metalmark never installs a mapper.
+
+```json
+{
+  "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"], "options": { "target": 3.5 } }],
+  "include": ["src/**/*"]
+}
+```
+
+```sh
+metalmark -inspect -project ./tsconfig.app.json -run-external-code
+metalmark -graph -project ./tsconfig.app.json -run-external-code
+```
+
+For registered mappers, `-inspect` includes a `contentMappers` array with the package, version when available, status
+(`active`, `disabled` or `failed`), `mappedSourceCount`, `mappedFiles` and `incompleteFiles`. The lists use original paths relative to
+the selected config. A type error in a successfully transformed file still counts as a mapped source. A missing or invalid mapper
+can stop the command with a configuration error.
+
+This preview loads mapped sources alongside TypeScript and MDX. Symbols and graph locations can still reflect compiler-generated
+code. Vue-specific template relationships and direct edits to mapped files are unsupported. Experiments on native files refuse to
+compare results if mapper execution is disabled or fails for a required source.
+
 ### List symbols
 
 ```sh
@@ -318,7 +350,7 @@ Metalmark parses MDX and analyzes its module declarations, JSX, and embedded exp
 value dependencies with locations in the original document. Markdown prose and fenced examples are ignored. If a runtime import resolves to
 a per-file declaration such as `guide.d.mdx.ts`, Metalmark also links it to the discovered document with `resolution: "mdx-declaration"`.
 Invalid documents retain their file node and produce an `MDX_PARSE_ERROR` diagnostic. Compiler diagnostics come from the original TypeScript
-project.
+project. The graph also reports mapper failures for sources reached only through MDX imports.
 
 The MDX analysis uses static bindings and does not execute content or load repository plugins. Framework-provided components, layouts, and
 routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program. Experiments
@@ -398,6 +430,10 @@ metalmark -diff -base HEAD -patch ./proposal.patch
 The default comparison is HEAD to the working tree. `INDEX` includes staged changes. `WORKTREE` includes staged, unstaged, and non-ignored
 untracked source changes. Two Git revisions are compared at their named endpoints. Metalmark applies proposed patches to isolated Git state
 and uses the currently installed dependencies when analysing both snapshots.
+
+With `-run-external-code`, Metalmark checks both snapshots before running a mapper. Mapper registrations, including inherited options,
+must match the selected local project's registrations. Mapper-enabled snapshots require package names and locally installed dependencies.
+Metalmark refuses path-based mapper registrations and snapshots supplying their own `node_modules` files.
 
 The JSON report lists added, modified, and deleted declarations in `changes`. Declarations retain their graph IDs, so a renamed or moved
 declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a shortest path for
@@ -523,7 +559,8 @@ Run `npm run audit` for the full Vitest suite, Phases I–III and the v0.6.0 tes
 Run one group with `npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests`. The release audit and Phase III require
 the visualiser dependencies and Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON.
 Run `npm run audit -- phase-iv` separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance).
-Unimplemented features fail their cases. See the
+Unimplemented features fail their cases. Run `npm run audit -- content-mappers` with the
+[prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance-m2) to verify mapper execution and coverage. See the
 [acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
 
 Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for Next.js hot reload

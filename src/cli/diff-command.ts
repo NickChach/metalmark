@@ -1,10 +1,10 @@
 import { parseArgs } from "node:util";
 import { analyzeGitDiff, type GitComparison } from "../analysis/git/git-diff.ts";
-import { requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const comparisonUsage = "[--base <revision>] [--head <revision|INDEX|WORKTREE> | --patch <path>]";
 export const comparisonOptions = {
-  project: { type: "string" },
+  ...projectOptions,
   base: { type: "string" },
   head: { type: "string" },
   patch: { type: "string" },
@@ -21,6 +21,6 @@ export const diffCommand: ProjectCommand = {
   extraUsage: " " + comparisonUsage,
   run(command, args) {
     const { values } = parseArgs({ args, options: comparisonOptions });
-    return { report: analyzeGitDiff(requireProject(command, values.project), gitComparison(values)) };
+    return { report: analyzeGitDiff(requireProject(command, values), gitComparison(values)) };
   },
 };

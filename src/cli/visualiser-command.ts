@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectRequest } from "../project/project-input.ts";
 import { serveDashboard } from "../dashboard/server.ts";
 
 export const visualiserCommand: ProjectCommand = {
@@ -11,7 +12,7 @@ export const visualiserCommand: ProjectCommand = {
     const { values } = parseArgs({
       args,
       options: {
-        project: { type: "string" },
+        ...projectOptions,
         sample: { type: "boolean" },
         port: { type: "string" },
       },
@@ -21,8 +22,8 @@ export const visualiserCommand: ProjectCommand = {
       throw new Error("-port must be an integer between 0 and 65535.");
     }
 
-    const project = values.sample ? undefined : resolve(requireProject(command, values.project));
-    if (project && !existsSync(project)) throw new Error(`Project configuration not found: ${project}`);
+    const project = values.sample ? undefined : projectRequest(requireProject(command, values));
+    if (project && !existsSync(project.configFile)) throw new Error(`Project configuration not found: ${project.configFile}`);
     const directory = join(import.meta.dirname, "../../dist/visualiser");
     await serveDashboard(directory, project, Number(values.port ?? 3000));
   },
