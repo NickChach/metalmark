@@ -1,12 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempDisposableSync, readFileSync, renameSync } from "node:fs";
+import { readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../../feasibility/vue/fixture.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
-import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 import {
-  checkMapper, config, id, invoke, optIn, panel, project, report, tsc, valid, vueDependencies, type Diagnostic, type Inspection,
+  checkMapper, config, id, invoke, optIn, panel, project, report, tsc, valid, vueProject, type Diagnostic, type Inspection,
 } from "./project.ts";
 
 test("CM-CONFIG / disabled files are listed but never counted as mapped", () => {
@@ -204,12 +203,6 @@ test("CM-MDX / augmentation preserves inherited aliases, explicit roots and mapp
 });
 
 const components = Object.keys(fixture).filter(file => file.endsWith(".vue"));
-function vueProject() {
-  const { directory } = vueDependencies();
-  const temp = mkdtempDisposableSync(join(directory, "m2-"));
-  writeFixtureFiles(temp.path, fixture);
-  return temp;
-}
 
 test("CM-CONFIG / real Vue compiler control locates the intentional template error", () => {
   using p = vueProject();

@@ -235,9 +235,9 @@ between zero and one. Missing history or coverage is reported as `null` and its 
 Measured zero coverage retains its weight. Compare scores to within 0.000001. These weights still require empirical calibration.
 The score measures relative structural exposure and carries no probability of regression.
 
-## Content mapper acceptance (M2)
+## Content mapper acceptance
 
-Run the opt-in [M2 suite](content-mappers/contract.ts) against the built CLI with the pinned Node version,
+Run the opt-in [content mapper suite](content-mappers/contract.ts) against the built CLI with the pinned Node version,
 Git, a free loopback port and the [prepared M1 dependencies](../feasibility/vue/README.md#reproduce).
 Set `METALMARK_VUE_DEPS` to the trusted temporary directory containing `node_modules`. The suite checks
 Vue 3.5.48, `@vue/content-mapper` 4.0.0-alpha.14 and the link to Metalmark's TypeScript installation.
@@ -246,17 +246,18 @@ Running this audit executes those packages and the controlled test mapper. It ne
 ```sh
 export METALMARK_VUE_DEPS="$deps"
 npm run audit -- content-mappers
-npm run --silent audit -- content-mappers --json > /tmp/metalmark-m2.json
+npm run --silent audit -- content-mappers --json > /tmp/metalmark-content-mappers.json
 ```
 
-The [proposal](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion)
-defines the scope. The audit typechecks and builds the CLI, then checks each required case exactly once.
+The audit covers [execution and ingestion](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion)
+and [generic source mapping](../../vue_support_proposal.md#phase-3--generic-source-mapping-infrastructure).
+It typechecks and builds the CLI, then checks each required case exactly once.
 Missing dependencies, failed, missing, duplicate, skipped or unregistered cases and TODOs fail the audit.
-The default release audit excludes M2 while the feature is in development. To validate just the fixture
+The default release audit excludes content mappers. To validate just the fixture
 expectations with the pinned compiler, run the following command.
 
 ```sh
-node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/execution.ts test/acceptance/content-mappers/ingestion.ts
+node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping}.ts
 ```
 
 | Area | Required evidence |
@@ -278,5 +279,31 @@ node --test --test-isolation=none --test-name-pattern='compiler control' test/ac
   error. A native project retains its existing reports. TypeScript's own `--runExternalCode` flag is
   used only for the independent compiler controls.
 
-The suite checks ingestion and permission propagation. Vue template semantics, remapping generated
-declarations, editing mapped files and full historical comparisons belong to later milestones.
+### Phase 3 — Generic source mapping
+
+Run [Phase 3 alone](content-mappers/mapping.ts) with the same prepared Vue dependencies.
+
+```sh
+npm run build:cli
+node --test --test-isolation=none test/acceptance/content-mappers/mapping.ts
+```
+
+The [controlled mapper fixture](content-mappers/mapping-project.ts) supplies generated TypeScript and
+span tuples to the real compiler. The compiler control verifies the projections independently. The
+assertions use one-based UTF-16 locations recorded against the original documents.
+
+- `Card.panel` mixes LF, CRLF and an emoji. Its authored function has a helper-like name. Its generated
+  prefix and suffix introduce ordinary-looking helpers, a wrapper and a resolvable package import.
+  A second live snapshot shifts the original by three lines while compiler coordinates stay fixed.
+- `Repeat.panel` has three calls. The first is emitted twice in the main output and once in a
+  supplemental file. The third exists only in that file. Both reports must retain exactly three sites.
+- `Fidelity.panel` contrasts a verified alias with competing whole-token targets, a split identifier,
+  disabled capabilities and a mapped reference used in a generated invocation. Without independent
+  evidence of ownership, the ambiguous and split tokens must not introduce dependencies.
+- Empty and fully generated documents remain canonical inputs. An out-of-bounds mapping must report a
+  failure on the original file. Native TypeScript locations remain unchanged.
+- The real Vue fixture checks the named script export and explicit imports in `ProductCard.vue`.
+
+These cases exercise observable mapping behaviour without prescribing a registry API. The rename
+control requires refusal for a disabled feature. Direct mapped edits, template semantics and full
+historical comparisons belong to later phases. Missing behaviour fails the opt-in audit.

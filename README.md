@@ -561,7 +561,7 @@ Run one group with `npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests
 the visualiser dependencies and Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON.
 Run `npm run audit -- phase-iv` separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance).
 Unimplemented features fail their cases. Run `npm run audit -- content-mappers` with the
-[prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance-m2) to verify mapper execution and coverage. See the
+[prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance) to check mapper execution, ingestion and source mapping. See the
 [acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
 
 Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for Next.js hot reload

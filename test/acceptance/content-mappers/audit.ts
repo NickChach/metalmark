@@ -33,7 +33,7 @@ export async function auditContentMappers({ json, stages, checkout }: AuditOptio
       else if (result?.error) console.error(item.name, result.error);
     }
     for (const failure of failures) console.error("FAIL", failure);
-    console.log(cases.filter(c => c.status === "passed").length + "/" + required.length + " M2 acceptance cases passed.");
+    console.log(cases.filter(c => c.status === "passed").length + "/" + required.length + " content mapper acceptance cases passed.");
   }
   return passed;
 }

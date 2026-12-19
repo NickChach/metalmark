@@ -21,6 +21,8 @@ function handle(method, params) {
       record({ method, file: params.fileName, options });
       if (options?.crash) process.exit(23);
       const text = params.content;
+      // Exact input keys let two snapshots of the same path receive different projections.
+      if (options?.outputs && Object.hasOwn(options.outputs, "input:" + text)) return options.outputs["input:" + text];
       return { text, extension: ".ts", mappings: [[0, text.length, 0, text.length, 0]] };
     }
     default:

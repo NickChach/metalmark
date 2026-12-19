@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, mkdtempDisposableSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative } from "node:path";
+import { fixture } from "../../feasibility/vue/fixture.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
 import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
@@ -100,4 +101,11 @@ export function vueDependencies() {
   assert.deepEqual(versions, { vue: "3.5.48", mapper: "4.0.0-alpha.14" });
   assert.equal(realpathSync(join(modules, "typescript")), realpathSync(join(root, "node_modules/typescript")));
   return { directory, versions };
+}
+
+export function vueProject() {
+  const { directory } = vueDependencies();
+  const temp = mkdtempDisposableSync(join(directory, "vue-"));
+  writeFixtureFiles(temp.path, fixture);
+  return temp;
 }
