@@ -283,6 +283,29 @@ test("keeps test event publications out of production subscription impact", () =
     .toEqual(["ipc-channel:test:event:progress", "function:simulation.e2e.ts#observe"]);
 });
 
+test("only runtime runner imports put Electron events in test scope", () => {
+  using fixture = createTempDirectory("ipc-runner-imports");
+  const publish = 'import type { WebContents } from "electron"; export function publish(c: WebContents) { c.send("sync"); }';
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions }, {
+    ...electron,
+    "node_modules/vitest/package.json": '{"name":"vitest","types":"./index.d.ts"}',
+    "node_modules/vitest/index.d.ts": "export type Options = {}; export function test(): void;",
+    "types.ts": 'import type { Options } from "vitest"; ' + publish,
+    "inline.ts": 'import { type Options } from "vitest"; ' + publish,
+    "mixed.ts": 'import { test, type Options } from "vitest"; ' + publish,
+    "side.ts": 'import "vitest"; ' + publish,
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  for (const file of ["types", "inline", "mixed", "side"]) {
+    const runner = graph.outgoing.get(`file:${file}.ts`)?.find(edge => edge.to === "package:vitest");
+    const typeOnly = file === "types" || file === "inline";
+    expect(runner?.evidence[0].import?.kind).toBe(typeOnly ? "type-only" : file === "side" ? "side-effect" : "runtime");
+    const channels = graph.incoming.get(`function:${file}.ts#publish`)?.map(edge => edge.from);
+    expect(channels).toEqual([typeOnly ? "ipc-channel:event:sync" : "ipc-channel:test:event:sync"]);
+  }
+});
+
 test("isolates event publications in a Vitest setup file without treating hooks as tests", () => {
   using fixture = createTempDirectory("ipc-setup");
   const config = writeTypeScriptProject(fixture.path, { compilerOptions }, {

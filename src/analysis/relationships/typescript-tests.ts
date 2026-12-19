@@ -7,6 +7,7 @@ import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import { sourceLocation, staticMemberAccess, staticPropertyName, unwrapExpression } from "../syntax/typescript-ast.ts";
+import { isTypeOnlyImport } from "../syntax/typescript-imports.ts";
 import { walkCallsInExecutionScope } from "./calls/typescript-call-scope.ts";
 import { resolveTypeScriptCall } from "./calls/typescript-call-targets.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
@@ -22,16 +23,11 @@ function* runnerImports(source: SourceFile, program: Program) {
   for (const statement of source.statements) {
     if (!isImportDeclaration(statement) || !isStringLiteralLikeNode(statement.moduleSpecifier)) continue;
     const runner = statement.moduleSpecifier.text;
-    if (!isTestRunner(runner)) continue;
-    const clause = statement.importClause;
-    if (clause?.phaseModifier === SyntaxKind.TypeKeyword) continue;
-    const named = clause?.namedBindings;
-    if (!clause?.name && named && isNamedImports(named) && named.elements.length
-      && named.elements.every(binding => binding.isTypeOnly)) continue;
+    if (!isTestRunner(runner) || isTypeOnlyImport(statement)) continue;
     // Node's built-in test runner is described by ambient module declarations.
     if (runner !== "node:test" && !program.getResolvedModuleFromModuleSpecifier(statement.moduleSpecifier)?.isExternalLibraryImport) continue;
 
-    yield { runner, clause };
+    yield { runner, clause: statement.importClause };
   }
 }
 

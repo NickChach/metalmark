@@ -2,7 +2,7 @@ import { SyntaxKind } from "typescript/ast";
 import { isFunctionDeclaration } from "typescript/ast/is";
 import type { ProjectInput } from "../../../project/project-input.ts";
 import { runSourceTransformation } from "../engine/run-transformation.ts";
-import { findEditedDeclaration, findFunction, token } from "../transformation-targets.ts";
+import { editedDeclarationSpan, findEditedDeclaration, findFunction, token } from "../transformation-targets.ts";
 
 export function deleteTypeScriptFunction(configFile: ProjectInput, symbolId: string) {
   const report = runSourceTransformation(configFile, context => {
@@ -19,17 +19,13 @@ export function replaceTypeScriptParameters(configFile: ProjectInput, symbolId: 
     const end = token(node, source, SyntaxKind.CloseParenToken)?.getStart(source);
     if (start === undefined || end === undefined) throw new Error("The selected function requires a complete parameter list.");
 
-    const declarationStart = node.getStart(source);
     const replacementEnd = start + parameters.length;
-    const declarationEnd = node.end + replacementEnd - end;
-    const path = source.fileName;
+    const edit = { source, start, end, replacement: parameters };
+    const span = editedDeclarationSpan(node, edit);
     return {
-      edits: [{ source, start, end, replacement: parameters }],
+      edits: [edit],
       validate({ project: { program } }) {
-        const edited = findEditedDeclaration(
-          program, { path, start: declarationStart, end: declarationEnd }, { start, end: replacementEnd },
-          isFunctionDeclaration,
-        );
+        const edited = findEditedDeclaration(program, span, { start, end: replacementEnd }, isFunctionDeclaration);
         const closeParen = edited && token(edited.declaration, edited.source, SyntaxKind.CloseParenToken);
         if (!edited || closeParen?.getStart(edited.source) !== replacementEnd) {
           throw new Error("--parameters must be a TypeScript parameter list without the enclosing parentheses.");

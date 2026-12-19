@@ -6,7 +6,7 @@ import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } 
 import { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import type { ProjectInput } from "../project/project-input.ts";
 import { compareGitDeclarations, type GitComparison } from "./git/git-diff.ts";
-import { buildTypeScriptGraph } from "./graph/typescript-graph.ts";
+import { buildTypeScriptGraph, dependencyGraphOptions } from "./graph/typescript-graph.ts";
 
 interface TestReason {
   targetId: string;
@@ -71,9 +71,7 @@ export function prioritiseTests(targetIds: readonly string[], snapshots: readonl
 }
 
 export function testsForSymbols(configFile: ProjectInput, requestedIds: readonly string[]) {
-  const graph = buildTypeScriptGraph(configFile, {
-    includeDiagnostics: true, includeParameterSignatures: false, includeInferredTypes: false,
-  });
+  const graph = buildTypeScriptGraph(configFile, { ...dependencyGraphOptions, includeDiagnostics: true });
   const targetIds = [...new Set(requestedIds)].sort();
   for (const id of targetIds) {
     if (!graph.incoming.has(id)) throw new UnknownSymbolIdError(id);

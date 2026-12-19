@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { createFileSystemLayer, type FileSystemCallbacks, type RequestFileEntries } from "typescript/fs";
 import {
-  API, formatDiagnostics,
+  formatDiagnostics,
   type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
@@ -9,6 +9,7 @@ import { inspectMappers } from "./content-mappers/mapped-sources.ts";
 import { mapperRegistrations } from "./content-mappers/registrations.ts";
 import { projectFiles } from "./project-files.ts";
 import { projectRequest, type ProjectInput } from "./project-input.ts";
+import { startCompiler } from "./typescript-compiler.ts";
 import { projectReportMetadata, type ProjectReportMetadata } from "./typescript-project-diagnostics.ts";
 
 interface ProjectInspection extends ProjectReportMetadata {
@@ -34,21 +35,12 @@ export type TypeScriptProjectQuery<T> = (context: TypeScriptProjectContext) => T
   Extract<T, PromiseLike<unknown>> extends never ? T : never
 );
 
-function startCompiler(runExternalCode: boolean, fs?: FileSystemCallbacks) {
-  try {
-    return new API({ runExternalCode, fs });
-  } catch (error) {
-    const platform = `${process.platform}-${process.arch}`;
-    if (error instanceof Error && (error.message.startsWith(`Unable to resolve @typescript/typescript-${platform}.`)
-      || error.message.startsWith("Executable not found: "))) {
-      throw new Error(
-        `${error.message}\nMetalmark could not find the native TypeScript compiler for ${platform}. ` +
-        "Check that TypeScript supports this platform and reinstall with npm optional dependencies enabled (--include=optional).",
-        { cause: error },
-      );
-    }
-    throw error;
-  }
+interface ProjectLoadOptions {
+  fileSystem?: CreateSnapshotParams["fileSystem"];
+  hostFileSystem?: FileSystemCallbacks;
+  hostIncludesLayer?: boolean;
+  // Graph queries can discover MDX after loading. Comparisons can also lose configured roots.
+  inputPolicy?: "strict" | "allow-empty" | "partial";
 }
 
 /**
@@ -58,9 +50,7 @@ function startCompiler(runExternalCode: boolean, fs?: FileSystemCallbacks) {
 export function withTypeScriptProject<T>(
   configFile: ProjectInput,
   query: TypeScriptProjectQuery<T>,
-  fileSystem?: CreateSnapshotParams["fileSystem"],
-  hostFileSystem?: FileSystemCallbacks,
-  { allowNoInputs = false, hostIncludesLayer = false } = {},
+  { fileSystem, hostFileSystem, hostIncludesLayer = false, inputPolicy = "strict" }: ProjectLoadOptions = {},
 ): T {
   const { configFile: configPath, runExternalCode } = projectRequest(configFile);
 
@@ -74,7 +64,7 @@ export function withTypeScriptProject<T>(
   const { program } = project;
   const configDiagnostics = program.getConfigFileParsingDiagnostics();
   // Removing the last matching source in a virtual snapshot can leave an empty program.
-  const fatalConfigDiagnostics = fileSystem || allowNoInputs
+  const fatalConfigDiagnostics = inputPolicy !== "strict"
     ? configDiagnostics.filter(({ code }) => code !== 18003) // No inputs found.
     : configDiagnostics;
   if (fatalConfigDiagnostics.length > 0) {
@@ -82,7 +72,7 @@ export function withTypeScriptProject<T>(
   }
 
   const programDiagnostics = program.getProgramDiagnostics();
-  if (!fileSystem) {
+  if (inputPolicy !== "partial") {
     const missingFileDiagnostics = programDiagnostics.filter(({ code }) =>
       code === 6053 || code === 6231, // File not found or path could not be resolved.
     );

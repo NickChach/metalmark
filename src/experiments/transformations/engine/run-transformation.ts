@@ -1,4 +1,4 @@
-import { collectTypeScriptGraph } from "../../../analysis/graph/typescript-graph.ts";
+import { collectTypeScriptGraph, dependencyGraphOptions } from "../../../analysis/graph/typescript-graph.ts";
 import { compareDependencyGraphs, dependencyKey } from "../../../graph/dependency-graph.ts";
 import type { ProjectInput } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
@@ -18,7 +18,7 @@ export function runSourceTransformation(
   plan: (context: TypeScriptProjectContext) => Transformation,
 ) {
   const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
-  const graphOptions = { includeParameterSignatures: false, includeInferredTypes: false, includeMdxSemanticDiagnostics: true };
+  const graphOptions = { ...dependencyGraphOptions, includeMdxSemanticDiagnostics: true };
   const baseline = analyze(context => {
     if (context.project.program.getCompilerOptions().noCheck) {
       throw new Error("Experiments require semantic checking. Set compilerOptions.noCheck to false in the selected project.");

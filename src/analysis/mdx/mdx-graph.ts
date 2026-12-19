@@ -27,8 +27,7 @@ export function remapMdxGraph(
     return [{ ...symbol, ...identity, ...location }];
   };
   const graphSymbols = symbols.flatMap(remapSymbol);
-  const graphFiles = new Map<string, typeof moduleNodes[number]>(nodes.map(node => [node.id, node]));
-  for (const node of moduleNodes) {
+  const relocatedModules = moduleNodes.map(node => {
     const projection = "file" in node ? projectedFiles.get(node.file) : undefined;
     let relocated = node;
     if (projection && node.kind === "file") relocated = fileNode(projection.file);
@@ -37,8 +36,8 @@ export function remapMdxGraph(
       if (site) relocated = { ...site, id: relocateHandler(node.id, projection.file) };
     }
     if (relocated !== node) relocatedIds.set(node.id, relocated.id);
-    graphFiles.set(relocated.id, relocated);
-  }
+    return relocated;
+  });
   const relocateId = (id: string) => relocatedIds.get(id) ?? id;
   const graphRelationships = relationships.flatMap<DependencyRelationship>(relationship => {
     const { evidence, from, to } = relationship;
@@ -65,7 +64,8 @@ export function remapMdxGraph(
     return relocated.startsWith("file:") ? [] : [[relocated, text] as const];
   }));
   return {
-    nodes: [...graphSymbols, ...graphFiles.values()],
+    symbols: graphSymbols,
+    moduleNodes: [...nodes, ...relocatedModules],
     relationships: graphRelationships,
     parameterSignatures: signatures,
     declarationTexts: texts,

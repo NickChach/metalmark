@@ -27,12 +27,18 @@ export function createTypeScriptExperimentRunner(configFile: ProjectInput, { all
   function analyze<T>(query: TypeScriptProjectQuery<T>, experiment?: TypeScriptExperiment): T {
     host.verify();
     try {
-      if (!experiment) return withTypeScriptProject<T>(request, query, undefined, host.fs, { allowNoInputs });
+      if (!experiment) {
+        return withTypeScriptProject<T>(request, query, {
+          hostFileSystem: host.fs, inputPolicy: allowNoInputs ? "allow-empty" : "strict",
+        });
+      }
 
       const changes = Array.from(experiment.files ?? [], ([path, content]) => [resolve(directory, path), content] as const);
       const removals = new Set(Array.from(experiment.removedPaths ?? [], path => resolve(directory, path)));
       const fileSystem = createFileSystemLayer(changes, { removedPaths: [...removals] });
-      return withTypeScriptProject<T>(request, query, fileSystem, withExperimentOverlay(host, changes, removals), { hostIncludesLayer: true });
+      return withTypeScriptProject<T>(request, query, {
+        fileSystem, hostFileSystem: withExperimentOverlay(host, changes, removals), hostIncludesLayer: true, inputPolicy: "partial",
+      });
     } finally {
       host.verify();
     }

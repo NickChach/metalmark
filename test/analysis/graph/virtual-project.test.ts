@@ -8,6 +8,17 @@ import { withTypeScriptProject } from "../../../src/project/typescript-project.t
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
+test("missing configured roots depend on the input policy even with an empty overlay", () => {
+  using fixture = createTempDirectory("missing-root-policy");
+  const config = writeTypeScriptProject(fixture.path, { files: ["missing.ts"] }, {});
+  const fileSystem = createFileSystemLayer([]);
+  for (const inputPolicy of ["strict", "allow-empty"] as const) {
+    expect(() => withTypeScriptProject(config, collectTypeScriptGraph, { fileSystem, inputPolicy })).toThrow(/TS6053/);
+  }
+  const diagnostics = withTypeScriptProject(config, context => context.reportMetadata.diagnostics, { inputPolicy: "partial" });
+  expect(diagnostics).toContainEqual(expect.objectContaining({ code: "TS6053" }));
+});
+
 test("builds a detached graph from an in-memory configured project", () => {
   using fixture = createTempDirectory("memory-graph");
   const configPath = join(fixture.path, "tsconfig.json");
@@ -25,7 +36,7 @@ test("builds a detached graph from an in-memory configured project", () => {
       "function checkout() { return price(); }",
     ].join("\n")],
   ]);
-  const graph = withTypeScriptProject(configPath, collectTypeScriptGraph, fileSystem);
+  const graph = withTypeScriptProject(configPath, collectTypeScriptGraph, { fileSystem });
 
   expect(graph.configPath).toBe(configPath);
   const quote = "interface:quote.ts#Quote";
@@ -62,7 +73,7 @@ test("returns a partial graph and diagnostics after virtual removal of a configu
   const baseline = buildTypeScriptGraph(configPath, { includeDiagnostics: true });
   const { graph, diagnostics } = withTypeScriptProject(configPath, context => ({
     graph: collectTypeScriptGraph(context), diagnostics: context.reportMetadata.diagnostics,
-  }), fileSystem);
+  }), { fileSystem, inputPolicy: "partial" });
 
   const quoteId = "function:quote.ts#quote";
   const checkoutId = "function:entry.ts#checkout";
@@ -91,7 +102,7 @@ test.each([
   const fileSystem = createFileSystemLayer([], { removedPaths: [sourcePath] });
   const { graph, diagnostics } = withTypeScriptProject(configPath, context => ({
     graph: collectTypeScriptGraph(context), diagnostics: context.reportMetadata.diagnostics,
-  }), fileSystem);
+  }), { fileSystem, inputPolicy: "partial" });
 
   expect(graph.nodes).toEqual([]);
   expect(graph.edges).toEqual([]);

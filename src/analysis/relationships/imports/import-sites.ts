@@ -1,13 +1,14 @@
 import { SyntaxKind, type ExportDeclaration, type Node, type ImportDeclaration, type SourceFile, type StringLiteralLikeNode } from "typescript/ast";
 import {
   isCallExpression, isExportDeclaration, isExternalModuleReference, isImportDeclaration,
-  isImportEqualsDeclaration, isNamedExports, isNamedImports, isStringLiteralLikeNode,
+  isImportEqualsDeclaration, isNamedExports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
 import type { ImportEvidence } from "../../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { requireBinding } from "../../syntax/require-binding.ts";
 import { unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { isTypeOnlyImport } from "../../syntax/typescript-imports.ts";
 
 interface ImportSite {
   specifierNode: StringLiteralLikeNode;
@@ -17,13 +18,8 @@ interface ImportSite {
 
 function importKind(statement: ImportDeclaration | ExportDeclaration): ImportEvidence["kind"] {
   if (isImportDeclaration(statement)) {
-    const clause = statement.importClause;
-    if (!clause) return "side-effect";
-    if (clause.phaseModifier === SyntaxKind.TypeKeyword) return "type-only";
-    const bindings = clause.namedBindings;
-    if (!clause.name && bindings && isNamedImports(bindings)
-      && bindings.elements.length && bindings.elements.every(element => element.isTypeOnly)) return "type-only";
-    return "runtime";
+    if (!statement.importClause) return "side-effect";
+    return isTypeOnlyImport(statement) ? "type-only" : "runtime";
   }
   if (statement.isTypeOnly) return "type-only";
   const bindings = statement.exportClause;

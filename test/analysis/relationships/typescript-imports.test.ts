@@ -41,7 +41,7 @@ test("tracks package subpaths, local files, and import evidence through file-lev
     "node_modules/@vendor/ui/react.d.ts": "export function widget(): void;",
   };
   const fileSystem = createFileSystemWithLib(Object.entries(files).map(([file, source]) => [join(fixture.path, file), source]));
-  const graph = withTypeScriptProject(configPath, collectTypeScriptGraph, fileSystem);
+  const graph = withTypeScriptProject(configPath, collectTypeScriptGraph, { fileSystem });
 
   const importer = "file:page.tsx";
   const vendor = "package:@vendor/ui";
@@ -162,7 +162,7 @@ test("resolves literal dynamic imports and CommonJS loads in the project snapsho
     "node_modules/@vendor/pkg/feature.d.cts": "export declare const id: number;",
   };
   const fileSystem = createFileSystemWithLib(Object.entries(files).map(([name, source]) => [join(fixture.path, name), source]));
-  const graph = withTypeScriptProject(join(fixture.path, "tsconfig.json"), collectTypeScriptGraph, fileSystem);
+  const graph = withTypeScriptProject(join(fixture.path, "tsconfig.json"), collectTypeScriptGraph, { fileSystem });
   const target = "file:lib/module.ts";
   expect(graph.edges.filter(({ kind }) => kind === "IMPORTS").map(({ from, to, evidence }) => [
     from, to, evidence.map(({ line, import: detail }) => [line, detail?.kind, detail?.resolution]),

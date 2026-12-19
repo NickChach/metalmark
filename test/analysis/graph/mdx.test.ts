@@ -82,6 +82,14 @@ test("reports invalid MDX with source evidence and supports MDX-only projects", 
   })]);
 });
 
+test("retains an invalid MDX document when there are no successful projections", () => {
+  using fixture = createTempDirectory("mdx-invalid-only");
+  const config = writeTypeScriptProject(fixture.path, {}, { "broken.mdx": "<Broken>" });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.nodes.map(node => node.id)).toEqual(["file:broken.mdx"]);
+  expect(graph.diagnostics?.map(diagnostic => diagnostic.code)).toEqual(["MDX_PARSE_ERROR"]);
+});
+
 test("connects an import resolved to a per-file TypeScript declaration to the MDX document", () => {
   using fixture = createTempDirectory("mdx-declaration");
   const config = writeTypeScriptProject(fixture.path, {
@@ -130,7 +138,7 @@ test("projects MDX in a fully in-memory filesystem", () => {
     [join(fixture.path, "guide.mdx"), 'import { Card } from "./Card"\n\n<Card />'],
   ]);
 
-  const graph = withTypeScriptProject(config, collectTypeScriptGraph, fileSystem);
+  const graph = withTypeScriptProject(config, collectTypeScriptGraph, { fileSystem });
   expect(graph.edges).toContainEqual(expect.objectContaining({
     from: "file:guide.mdx", kind: "RENDERS", to: "function:Card.tsx#Card",
   }));

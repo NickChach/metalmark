@@ -1,6 +1,6 @@
 import { findDependencyCycles } from "../../src/graph/dependency-cycles";
 import type { DependencyEdge } from "../../src/graph/dependency-graph";
-import { traceDependents, type ImpactPathEdge } from "../../src/graph/dependency-reachability";
+import { impactPath, traceDependents } from "../../src/graph/dependency-reachability";
 import type { ProjectNode, ProjectReport } from "./report";
 
 export type Direction = "Dependencies" | "Dependents" | "Both";
@@ -42,13 +42,10 @@ export function neighbourhood(index: ProjectIndex, root: string, direction: Dire
 
 	function pathTo(id: string) {
 		const forward = (levels.get(id) ?? 0) < 0;
-		const reached = forward ? dependencies : dependents;
-		const path: ImpactPathEdge[] = [];
-		for (let step = reached.get(id); step; step = reached.get(step.edge.to)) {
-			const { edge } = step;
-			path.push(forward ? { ...reverse(edge), parallelEdges: edge.parallelEdges?.map(reverse) } : edge);
-		}
-		return forward ? path.reverse() : path;
+		if (!forward) return impactPath(dependents, id);
+		return impactPath(dependencies, id).reverse().map(edge => ({
+			...reverse(edge), parallelEdges: edge.parallelEdges?.map(reverse),
+		}));
 	}
 
 	return { levels, edges, pathTo };

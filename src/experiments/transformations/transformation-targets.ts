@@ -5,6 +5,7 @@ import type { Program } from "typescript/sync";
 import { indexTypeScriptDeclarations } from "../../analysis/symbols/typescript-declaration-index.ts";
 import { UnknownSymbolIdError } from "../../graph/dependency-traversal.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import type { SourceEdit } from "./engine/source-edits.ts";
 
 export function findProjectSource({ configPath, sourceFiles, project }: TypeScriptProjectContext, file: string) {
   const path = resolve(dirname(configPath), file);
@@ -52,6 +53,11 @@ export function findInterface(context: TypeScriptProjectContext, symbolId: strin
 interface TextSpan {
   start: number;
   end: number;
+}
+
+/** Capture the bounds after a single edit within the declaration, before the baseline is disposed. */
+export function editedDeclarationSpan(node: Node, { source, start, end, replacement }: SourceEdit) {
+  return { path: source.fileName, start: node.getStart(source), end: node.end + replacement.length - (end - start) };
 }
 
 export function findEditedDeclaration<T extends Node>(

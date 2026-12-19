@@ -10,6 +10,12 @@ import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
 import { remapMdxGraph } from "../mdx/mdx-graph.ts";
 import { collectGraphInputs, type GraphOptions } from "./graph-inputs.ts";
 
+// Omit report details while retaining the inferred types needed for dependency edges.
+export const dependencyGraphOptions = {
+  includeParameterSignatures: false,
+  includeInferredTypes: false,
+} as const satisfies GraphOptions;
+
 /** Analyze a live project and return a graph detached from the compiler snapshot. */
 export function collectTypeScriptGraph(
   context: TypeScriptProjectContext,
@@ -32,10 +38,15 @@ export function collectTypeScriptGraph(
   const inputs = projections.length
     ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
     : collect(context);
-  const { nodes, relationships, parameterSignatures, declarationTexts } = remapMdxGraph(inputs, documents, dirname(context.configPath));
+  // Even an unparseable document contributes a file node and can be an import target.
+  const { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts } = documents.nodes.length
+    ? remapMdxGraph(inputs, documents, dirname(context.configPath))
+    : inputs;
+  // Collectors can share module nodes. Duplicate declaration IDs must still fail graph validation.
+  const modules = new Map(moduleNodes.map(node => [node.id, node]));
   return {
     configPath: context.configPath,
-    ...buildDependencyGraph(nodes, relationships),
+    ...buildDependencyGraph([...symbols, ...modules.values()], relationships),
     ...(parameterSignatures && { parameterSignatures }),
     ...(declarationTexts && { declarationTexts }),
     ...(diagnostics.length > 0 && { diagnostics }),
@@ -60,7 +71,7 @@ export function buildTypeScriptGraph(
     if (!includeDiagnostics) return graph;
     const diagnostics = mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics);
     return { ...graph, ...(diagnostics.length > 0 && { diagnostics }) };
-  }, undefined, undefined, { allowNoInputs: true });
+  }, { inputPolicy: "allow-empty" });
 }
 
 /** Project the graph onto the JSON fields exposed by the graph command. */

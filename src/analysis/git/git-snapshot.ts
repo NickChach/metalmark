@@ -81,6 +81,8 @@ export function gitSnapshots(root: string) {
   };
 }
 
+export type GitSnapshot = ReturnType<typeof snapshotFileSystem>;
+
 function snapshotFileSystem(root: string, files: ReadonlyMap<string, SnapshotEntry>) {
   const directories = new Map<string, Set<string>>([[root, new Set()]]);
   for (const path of files.keys()) {

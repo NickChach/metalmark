@@ -1,25 +1,21 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { isDeepStrictEqual } from "node:util";
-import { createFileSystemLayer } from "typescript/fs";
-import { API } from "typescript/sync";
-import { mapperRegistrations } from "../../project/content-mappers/registrations.ts";
 import { findDependencyCycles, type DependencyCycle } from "../../graph/dependency-cycles.ts";
 import { buildDependencyGraph, dependencyKey, type DependencyEdge } from "../../graph/dependency-graph.ts";
 import type { ImpactPathEdge } from "../../graph/dependency-reachability.ts";
 import { findDependents } from "../../graph/dependency-traversal.ts";
 import { projectRequest, type ProjectInput } from "../../project/project-input.ts";
 import { withTypeScriptProject } from "../../project/typescript-project.ts";
-import { collectTypeScriptGraph, mergeGraphDiagnostics } from "../graph/typescript-graph.ts";
+import { collectTypeScriptGraph, dependencyGraphOptions, mergeGraphDiagnostics } from "../graph/typescript-graph.ts";
 import type { TopLevelSymbol } from "../symbols/typescript-declaration-index.ts";
 import { diffLines } from "./diff-lines.ts";
+import { gitMapperPermissions } from "./git-mapper-permissions.ts";
 import { openGitProject } from "./git-repository.ts";
-import { gitSnapshots } from "./git-snapshot.ts";
+import { gitSnapshots, type GitSnapshot } from "./git-snapshot.ts";
 
 export type GitComparison = { base: string } & ({ head: string } | { patch: string });
 type SnapshotName = "baseline" | "head";
-type Snapshot = ReturnType<ReturnType<typeof gitSnapshots>["revision"]>;
 
 interface SnapshotImpact {
   distance: number;
@@ -44,41 +40,21 @@ interface GitChange extends DeclarationChange {
   cycles: (DependencyCycle & { snapshot: SnapshotName | "both" })[];
 }
 
-// A Git endpoint supplies source text, never permission to execute a new mapper.
-// Compare the effective registrations (including inherited options) before enabling either endpoint.
-function mapperPermission(configPath: string, snapshot: Snapshot) {
-  if (snapshot.read(configPath) === undefined) return false;
-  using candidate = new API({ fs: snapshot.host, runExternalCode: false });
-  const registrations = mapperRegistrations(candidate.parseConfigFile(configPath).raw);
-  if (!registrations.length) return false;
-  using local = new API({ runExternalCode: false });
-  const trusted = mapperRegistrations(local.parseConfigFile(configPath).raw);
-  if (!isDeepStrictEqual(registrations, trusted)) {
-    throw new Error("Cannot run content mappers with Git registrations that differ from the local project.");
-  }
-  // A relative package could point at a manifest supplied by the patch itself.
-  const packageName = /^(?:@[\w~-][\w.~-]*\/)?[\w~-][\w.~-]*$/u;
-  if (registrations.some(entry => !packageName.test(entry.package)) || snapshot.hasDependencyOverrides()) {
-    throw new Error("Git comparisons require content mappers registered by package name and locally installed node_modules.");
-  }
-  return true;
-}
-
-function analyzeSnapshot(configPath: string, snapshot: Snapshot, runExternalCode: boolean) {
+function analyzeSnapshot(configPath: string, snapshot: GitSnapshot, runExternalCode: boolean) {
   if (snapshot.read(configPath) === undefined) {
     const graph = buildDependencyGraph<ReturnType<typeof collectTypeScriptGraph>["nodes"][number]>([], []);
     return { graph, declarations: new Map<string, string[]>(), diagnostics: [] };
   }
   return withTypeScriptProject({ configFile: configPath, runExternalCode }, context => {
     const graph = collectTypeScriptGraph(context, {
-      includeParameterSignatures: false, includeInferredTypes: false, includeDeclarationTexts: true,
+      ...dependencyGraphOptions, includeDeclarationTexts: true,
     });
     return {
       graph,
       declarations: graph.declarationTexts ?? new Map<string, string[]>(),
       diagnostics: mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics),
     };
-  }, createFileSystemLayer([]), snapshot.host);
+  }, { hostFileSystem: snapshot.host, inputPolicy: "partial" });
 }
 
 type SnapshotAnalysis = ReturnType<typeof analyzeSnapshot>;
@@ -112,10 +88,9 @@ export function compareGitDeclarations(configFile: ProjectInput, comparison: Git
     throw new Error(`The selected snapshots do not contain the project configuration at ${configPath}.`);
   }
 
-  const allowBase = request.runExternalCode && mapperPermission(configPath, baseline);
-  const allowHead = request.runExternalCode && mapperPermission(configPath, head);
-  const before = analyzeSnapshot(configPath, baseline, allowBase);
-  const after = analyzeSnapshot(configPath, head, allowHead);
+  const permissions = gitMapperPermissions(configPath, baseline, head, request.runExternalCode);
+  const before = analyzeSnapshot(configPath, baseline, permissions.baseline);
+  const after = analyzeSnapshot(configPath, head, permissions.head);
   const baselineNodes = new Map(before.graph.nodes.map(node => [node.id, node]));
   const nodes = new Map(baselineNodes);
   for (const node of after.graph.nodes) nodes.set(node.id, node);

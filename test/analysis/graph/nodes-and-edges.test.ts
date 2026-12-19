@@ -2,8 +2,27 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import type { DependencyEdge } from "../../../src/graph/dependency-graph.ts";
-import { buildTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
+import { buildTypeScriptGraph, dependencyGraphOptions } from "../../../src/analysis/graph/typescript-graph.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
+import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
+
+test("multiple collectors share a file node and retain the same edges without report details", () => {
+  using fixture = createTempDirectory("shared-file-node");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: { module: "esnext", moduleResolution: "bundler" } }, {
+    "entry.ts": 'import { create } from "./model"; create(); export const item = create();',
+    "model.ts": "export interface Item { id: number } export function create(): Item { return { id: 1 }; }",
+  });
+  const full = buildTypeScriptGraph(config);
+  const compact = buildTypeScriptGraph(config, dependencyGraphOptions);
+  expect(compact.nodes.filter(node => node.id === "file:entry.ts")).toHaveLength(1);
+  expect(compact.outgoing.get("file:entry.ts")?.map(edge => edge.kind)).toEqual(["CALLS", "IMPORTS"]);
+  expect(compact.outgoing.get("variable:entry.ts#item")).toContainEqual(expect.objectContaining({
+    kind: "TYPE_DEPENDS_ON", to: "interface:model.ts#Item",
+  }));
+  expect(compact.edges).toEqual(full.edges);
+  expect(compact.parameterSignatures).toBeUndefined();
+  expect(compact.nodes.some(node => "inferredType" in node)).toBe(false);
+});
 
 test("builds one typed edge per dependency and preserves call sites, recursion and isolated symbols", () => {
   using fixture = createTempDirectory("graph");

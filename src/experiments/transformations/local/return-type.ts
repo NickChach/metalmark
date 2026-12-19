@@ -1,7 +1,7 @@
 import { isFunctionDeclaration } from "typescript/ast/is";
 import type { ProjectInput } from "../../../project/project-input.ts";
 import { runSourceTransformation } from "../engine/run-transformation.ts";
-import { findEditedDeclaration, findFunction } from "../transformation-targets.ts";
+import { editedDeclarationSpan, findEditedDeclaration, findFunction } from "../transformation-targets.ts";
 
 export function experimentWithTypeScriptReturnType(configFile: ProjectInput, symbolId: string, proposedType: string) {
   const returnType = proposedType.trim();
@@ -16,16 +16,12 @@ export function experimentWithTypeScriptReturnType(configFile: ProjectInput, sym
     const replacement = node.type ? returnType : `: ${returnType} `;
     const typeStart = start + (node.type ? 0 : 2);
     const typeEnd = typeStart + returnType.length;
-    const declarationEnd = node.end + replacement.length - (end - start);
-    const path = source.fileName;
-    const declarationStart = node.getStart(source);
+    const edit = { source, start, end, replacement };
+    const span = editedDeclarationSpan(node, edit);
     return {
-      edits: [{ source, start, end, replacement }],
+      edits: [edit],
       validate({ project: { program } }) {
-        const edited = findEditedDeclaration(
-          program, { path, start: declarationStart, end: declarationEnd }, { start: typeStart, end: typeEnd },
-          isFunctionDeclaration,
-        );
+        const edited = findEditedDeclaration(program, span, { start: typeStart, end: typeEnd }, isFunctionDeclaration);
         if (!edited || edited.declaration.type?.getStart(edited.source) !== typeStart
           || edited.declaration.type.end !== typeEnd) {
           throw new Error("--return-type must be a single valid TypeScript return type.");

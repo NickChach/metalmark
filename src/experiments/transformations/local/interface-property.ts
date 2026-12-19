@@ -3,7 +3,7 @@ import { isInterfaceDeclaration, isPropertySignatureDeclaration } from "typescri
 import { staticPropertyName } from "../../../analysis/syntax/typescript-ast.ts";
 import type { ProjectInput } from "../../../project/project-input.ts";
 import { runSourceTransformation } from "../engine/run-transformation.ts";
-import { findEditedDeclaration, findInterface, token } from "../transformation-targets.ts";
+import { editedDeclarationSpan, findEditedDeclaration, findInterface, token } from "../transformation-targets.ts";
 
 export function editTypeScriptInterfaceProperty(configFile: ProjectInput, symbolId: string, property: string, propertyType: string) {
   propertyType = propertyType.trim();
@@ -27,17 +27,13 @@ export function editTypeScriptInterfaceProperty(configFile: ProjectInput, symbol
     const replacement = prefix + propertyType + (member ? "" : ";\n");
     const typeStart = start + prefix.length;
     const typeEnd = typeStart + propertyType.length;
-    const declarationStart = node.getStart(source);
-    const declarationEnd = node.end + replacement.length - (end - start);
     const memberCount = node.members.length + (member ? 0 : 1);
-    const path = source.fileName;
+    const edit = { source, start, end, replacement };
+    const span = editedDeclarationSpan(node, edit);
     return {
-      edits: [{ source, start, end, replacement }],
+      edits: [edit],
       validate({ project: { program } }) {
-        const edited = findEditedDeclaration(
-          program, { path, start: declarationStart, end: declarationEnd }, { start: typeStart, end: typeEnd },
-          isInterfaceDeclaration,
-        );
+        const edited = findEditedDeclaration(program, span, { start: typeStart, end: typeEnd }, isInterfaceDeclaration);
         if (edited && edited.declaration.members.length === memberCount) {
           const updated = edited.declaration.members.find(member =>
             "name" in member && staticPropertyName(member.name as Node)?.key === property);
