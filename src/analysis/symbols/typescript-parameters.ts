@@ -1,9 +1,10 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
 import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration, isVariableDeclaration } from "typescript/ast/is";
-import { TypeFormatFlags, type Checker } from "typescript/sync";
+import type { Checker } from "typescript/sync";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
+import { reportedType } from "./typescript-inferred-types.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 interface ParameterType {
@@ -57,7 +58,7 @@ export function collectParameterSignatures(checker: Checker, index: TypeScriptDe
         const type = types[typeIndex++];
         return {
           name: parameter.name.getText(source) || (isIdentifier(parameter.name) ? parameter.name.text : ""),
-          type: type.isErrorType() ? null : checker.typeToString(type, node, TypeFormatFlags.NoTruncation),
+          type: type.isErrorType() ? null : reportedType(checker, index, type, node) ?? null,
           optional: !!parameter.questionToken,
           rest: !!parameter.dotDotDotToken,
           hasDefault: !!parameter.initializer,

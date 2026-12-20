@@ -1,4 +1,4 @@
-import type { DefaultKeyword, Identifier, Node, SourceFile } from "typescript/ast";
+import type { DefaultKeyword, Identifier, Node, SourceFile, Statement } from "typescript/ast";
 import {
   isClassDeclaration, isDefaultKeyword, isEnumDeclaration, isFunctionDeclaration, isInterfaceDeclaration,
   isTypeAliasDeclaration, isVariableStatement,
@@ -29,8 +29,8 @@ interface NamedDeclaration {
   names: Iterable<Identifier | DefaultKeyword>;
 }
 
-function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDeclaration> {
-  for (const node of sourceFile.statements) {
+function* namedTopLevelDeclarations(statements: readonly Statement[]): Iterable<NamedDeclaration> {
+  for (const node of statements) {
     if (isFunctionDeclaration(node) || isClassDeclaration(node)) {
       const name = node.name?.text ? node.name : node.modifiers?.find(isDefaultKeyword);
       if (name) {
@@ -50,7 +50,7 @@ function* namedTopLevelDeclarations(sourceFile: SourceFile): Iterable<NamedDecla
   }
 }
 
-export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iterable<LocatedDeclaration> {
+export function* locatedDeclarations(sourceFile: SourceFile, file: string, statements: readonly Statement[] = sourceFile.statements): Iterable<LocatedDeclaration> {
   function describe(kind: TopLevelDeclaration["kind"], name: string, node: Node, nameNode: Node, hasImplementation = false) {
     return {
       node,
@@ -63,7 +63,7 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string): Iter
     };
   }
 
-  for (const { kind, node, names } of namedTopLevelDeclarations(sourceFile)) {
+  for (const { kind, node, names } of namedTopLevelDeclarations(statements)) {
     const hasImplementation = isFunctionDeclaration(node) && node.body !== undefined;
     for (const name of names) {
       yield describe(kind, isDefaultKeyword(name) ? "default" : name.text, node, name, hasImplementation);

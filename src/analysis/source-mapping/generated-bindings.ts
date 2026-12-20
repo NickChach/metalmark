@@ -1,0 +1,43 @@
+import { NodeFlags, SpanMapFidelity, type Identifier, type Node } from "typescript/ast";
+import { isIdentifier, isVariableDeclaration } from "typescript/ast/is";
+import type { Checker, Symbol } from "typescript/sync";
+import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import { unwrapExpression } from "../syntax/typescript-ast.ts";
+import { resolveAlias } from "../syntax/typescript-bindings.ts";
+import { nodeSpan } from "./source-locations.ts";
+
+export function generatedBindings(checker: Checker) {
+  const hidden = new Set<Node>();
+  const names = new Set<string>();
+  const ids = new Set<string>();
+  const aliases = new Map<Node, Identifier>();
+
+  function record({ source, spans }: MappedSource, node: Node, name: Node, id: string) {
+    ids.add(id);
+    hidden.add(node);
+    if (isIdentifier(name)) names.add(name.text);
+    // Disabled or partially mapped declarations are not transparent aliases.
+    if (!isVariableDeclaration(node) || !isIdentifier(node.name) || !node.initializer
+      || !(node.parent.flags & NodeFlags.Const)
+      || spans?.virtualToOriginalSpan(nodeSpan(source, node)).fidelity !== SpanMapFidelity.None) return;
+    const value = unwrapExpression(node.initializer);
+    if (isIdentifier(value)) aliases.set(node, value);
+  }
+
+  function resolveValue(binding: Symbol | undefined) {
+    if (!aliases.size) return binding;
+    let seen: Set<Node> | undefined;
+    while (binding?.valueDeclaration && isVariableDeclaration.Handle(binding.valueDeclaration) && binding.declarations.length === 1) {
+      const node = binding.valueDeclaration.resolve();
+      const value = node && aliases.get(node);
+      if (!node || !value) break;
+      seen ??= new Set();
+      if (seen.has(node)) return;
+      seen.add(node);
+      binding = resolveAlias(checker, checker.getSymbolAtLocation(value));
+    }
+    return binding;
+  }
+
+  return { hidden, record, resolveValue, names, ids };
+}

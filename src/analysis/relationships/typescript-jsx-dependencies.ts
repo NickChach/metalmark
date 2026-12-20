@@ -50,7 +50,7 @@ export function collectTypeScriptRenderRelationships(
     let hasFileEdges = false;
     const bindings = checker.getSymbolAtLocation(sites.map(({ tag }) => isIdentifier(tag) ? tag : tag.name));
     for (const [position, { tag, owners }] of sites.entries()) {
-      const declaration = resolveAlias(checker, bindings[position])?.valueDeclaration;
+      const declaration = index.resolveValue(resolveAlias(checker, bindings[position]))?.valueDeclaration;
       if (!declaration) continue;
 
       const target = isFunctionDeclaration.Handle(declaration) || isClassDeclaration.Handle(declaration)

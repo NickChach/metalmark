@@ -111,7 +111,9 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     const ownerFile = fileNode(file);
     const references = collectValueReferences(indexedSource, ownerFile);
     let hasFileEdges = false;
-    for (const { reference, target } of bindValueReferences(references, checker)) {
+    for (const { reference, target: binding } of bindValueReferences(references, checker)) {
+      const target = index.resolveValue(binding);
+      if (!target) continue;
       const relationship = resolveValueRelationship(reference, target, checker, index);
       if (!relationship) continue;
       const { kinds, targetIds, location } = relationship;

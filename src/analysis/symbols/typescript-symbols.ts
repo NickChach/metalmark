@@ -18,7 +18,7 @@ export function listTypeScriptSymbols(configFile: ProjectInput): SymbolReport {
     const { checker } = context.project;
     const sources = sourceMappings(context);
     const declarations = sources.mapped.size ? mappedDeclarations(index, sources) : undefined;
-    const symbols = formatInferredSymbolTypes(checker, index.symbols, collectInferredSymbolTypes(checker, index));
+    const symbols = formatInferredSymbolTypes(checker, index, collectInferredSymbolTypes(checker, index));
     const parameterSignatures = collectParameterSignatures(checker, index);
     return {
       ...context.reportMetadata,

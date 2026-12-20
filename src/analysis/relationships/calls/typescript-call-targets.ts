@@ -26,7 +26,8 @@ export function isInvocation(node: Node): node is Invocation {
 
 export function resolveTypeScriptCall(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex) {
   const callee = isTaggedTemplateExpression(call) ? call.tag : call.expression;
-  const { target, member: access } = resolveNamedBinding(unwrapExpression(callee), checker) ?? {};
+  const { target: binding, member: access } = resolveNamedBinding(unwrapExpression(callee), checker) ?? {};
+  const target = index.resolveValue(binding);
   if (!target) return;
   const receiver = access?.receiver;
   const construction = isNewExpression(call);

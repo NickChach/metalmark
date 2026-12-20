@@ -1,0 +1,35 @@
+import { SpanMapFidelity, type Node, type Statement } from "typescript/ast";
+import { isBlock, isStatement, isVariableDeclaration } from "typescript/ast/is";
+import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { nodeSpan, originalSpan } from "./source-locations.ts";
+
+/** A generated function or IIFE can contain a document's top-level script.
+ * Stop at authored scopes, even when their declaration feature is disabled. */
+export function mappedStatements({ source, spans }: MappedSource) {
+  if (!spans) return source.statements;
+  const statements: Statement[] = [];
+  walkTypeScriptNodes(source.statements, node => {
+    if (!isStatement(node)) return;
+    if (node.parent === source || node.parent && isBlock(node.parent)) statements.push(node);
+    const pos = node.getStart(source);
+    if (spans.virtualToOriginalSpan({ pos, end: pos + 1 }).fidelity === SpanMapFidelity.Exact) return [];
+  });
+  return statements;
+}
+
+export function declarationLocation(
+  mapping: MappedSource, { node, nameNode }: { node: Node; nameNode: Node },
+  generated: ReadonlySet<Node>,
+) {
+  // A copied property under a synthetic container cannot establish a qualified application name.
+  for (let parent = node.parent; parent && !isBlock(parent); parent = parent.parent) {
+    if (generated.has(parent)) return;
+  }
+  const { source, declarationFeature } = mapping;
+  const name = nodeSpan(source, nameNode);
+  const start = isVariableDeclaration(node) ? node.parent.getStart(source) : node.getStart(source);
+  // A reference copied into a generated "const" or "function" is not a declaration.
+  const header = originalSpan(mapping, { pos: start, end: name.end }, declarationFeature);
+  if (header?.fidelity === SpanMapFidelity.Exact) return mapping.originalLocation(header.range.pos + name.pos - start);
+}

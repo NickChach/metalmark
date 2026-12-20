@@ -156,3 +156,44 @@ declare function issue(): InternalReceipt
     } }),
   });
 }
+
+export function wrappedProject() {
+  const script = `function quote() {
+  const local = forward(1)
+  return local
+}
+const total = quote()
+const callback = forward
+const uncertain = mutable(2)
+`;
+  const document = "<script>\n" + script + "</script>";
+  const prefix = `import { price } from "./money"
+function quote() { return price(0) }
+const first = price
+const forward = (first)
+let mutable = price
+function setup() {
+`;
+  return project({
+    [panel]: document,
+    "tsconfig.json": mapperConfig({ [document]: projection(document, script, prefix, "}\nquote()\n") }),
+  });
+}
+
+export function inferredProject() {
+  const script = `export const label = "InternalReceipt"
+export const receipt = issue()
+export function display(item = issue()) { return item }
+export const wrap = [issue()]
+export const cb = (issue: string) => issue
+`;
+  const prefix = "export interface InternalReceipt { value: number }\ndeclare function issue(): InternalReceipt\n";
+  return project({
+    [panel]: script,
+    "tsconfig.json": mapperConfig({ [script]: projection(script, script, prefix) }),
+    "src/util.ts": `import { receipt, display } from "./Card.panel"
+export const other = receipt
+export const callback = display
+`,
+  });
+}

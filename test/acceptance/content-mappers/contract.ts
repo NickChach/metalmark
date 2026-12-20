@@ -91,6 +91,8 @@ export const requiredCases = {
     "CM-GENERATED / an immutable generated alias forwards a call to its only application target",
     "CM-GENERATED / a conditional helper cannot invent either target or a public dependency",
     "CM-GENERATED / formatted types hide compiler-only names and retain safe inference",
+    "CM-IDENTITY / generated wrappers preserve shadows and only immutable alias chains forward",
+    "CM-GENERATED / inferred helper types stay private across imports while authored spellings survive",
     "CM-VALUES / references and property accesses use distinct original read and write sites",
     "CM-TYPES / mapped heritage preserves extends and implements as separate relationships",
     "CM-RENDERS / mapped JSX reports the authored component and excludes generated JSX",

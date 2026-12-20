@@ -1,53 +1,32 @@
-import { SpanMapFeature, SpanMapFidelity, type Node } from "typescript/ast";
-import { isVariableDeclaration } from "typescript/ast/is";
+import { SpanMapFeature, SpanMapFidelity } from "typescript/ast";
 import { fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
-import type { MappedSource, SourceMappings } from "../../project/content-mappers/source-mappings.ts";
-import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
+import type { SourceMappings } from "../../project/content-mappers/source-mappings.ts";
+import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import type { ReportedSymbol } from "../symbols/typescript-inferred-types.ts";
 import type { ParameterSignature } from "../symbols/typescript-parameters.ts";
 import { nodeSpan, originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
-
-function declarationLocation(
-  mapping: MappedSource, { node, nameNode }: SourceDeclarations["symbolDeclarations"][number],
-  declarations: SourceDeclarations["declarations"], visible: ReadonlySet<Node>,
-) {
-  // A copied property under a synthetic container cannot establish a qualified application name.
-  for (let parent = node.parent; parent; parent = parent.parent) {
-    if (declarations.has(parent) && !visible.has(parent)) return;
-  }
-  const { source, declarationFeature } = mapping;
-  const name = nodeSpan(source, nameNode);
-  const start = isVariableDeclaration(node) ? node.parent.getStart(source) : node.getStart(source);
-  // A reference copied into a generated "const" or "function" is not a declaration.
-  const header = originalSpan(mapping, { pos: start, end: name.end }, declarationFeature);
-  if (header?.fidelity === SpanMapFidelity.Exact) return mapping.originalLocation(header.range.pos + name.pos - start);
-}
 
 /** Leave compiler declarations available to the checker, even when they have no public identity. */
 export function mappedDeclarations(index: TypeScriptDeclarationIndex, { directory, mapped }: SourceMappings) {
   const relocated = new Map<string, string | undefined>();
   const originals = new Map<string, { symbol: TopLevelSymbol; canInfer: boolean }>();
   const representatives = new Set(index.symbols);
-  for (const { file, declarations, symbolDeclarations } of index.sourceFiles()) {
+  for (const { file, symbolDeclarations } of index.sourceFiles()) {
     const mapping = mapped.get(file);
     if (!mapping) continue;
     relocated.set(fileNode(file).id, fileNode(mapping.file).id);
-    const visible = new Set<Node>();
-    for (const declaration of symbolDeclarations) {
-      const { symbol, node } = declaration;
-      const location = declarationLocation(mapping, declaration, declarations, visible);
-      if (!location) {
-        if (!relocated.has(symbol.id)) relocated.set(symbol.id, undefined);
+    for (const { symbol, node, originalLocation } of symbolDeclarations) {
+      if (!originalLocation) {
+        relocated.set(symbol.id, undefined);
         continue;
       }
-      visible.add(node);
       if (originals.has(symbol.id) && !representatives.has(symbol)) continue;
       const identity = getSymbolIdentity(directory, { ...symbol, file: mapping.path });
       relocated.set(symbol.id, identity.id);
       // A generated initializer or function body can infer a purely synthetic type.
       const span = originalSpan(mapping, nodeSpan(mapping.source, node), SpanMapFeature.References);
       const canInfer = representatives.has(symbol) && span?.fidelity === SpanMapFidelity.Exact;
-      originals.set(symbol.id, { symbol: { ...symbol, ...identity, ...location }, canInfer });
+      originals.set(symbol.id, { symbol: { ...symbol, ...identity, ...originalLocation }, canInfer });
     }
   }
 

@@ -4,6 +4,7 @@ import {
   isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker, type Type } from "typescript/sync";
+import { inferredTypeTargetIds } from "../relationships/types/typescript-type-targets.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
 export interface InferredSymbolType {
@@ -30,7 +31,8 @@ export function collectInferredSymbolTypes(
 ): ReadonlyMap<TopLevelSymbol, InferredSymbolType> {
   const inferredTypes = new Map<TopLevelSymbol, InferredSymbolType>();
   for (const { symbolDeclarations } of index.sourceFiles()) {
-    const candidates = symbolDeclarations.filter(({ node, symbol }) => includeSymbol(symbol) && hasInferredType(node));
+    const candidates = symbolDeclarations.filter(({ node, symbol }) =>
+      !index.generatedIds.has(symbol.id) && includeSymbol(symbol) && hasInferredType(node));
     if (!candidates.length) continue;
     const types = checker.getTypeAtLocation(candidates.map(({ node, nameNode }) => isDefaultKeyword(nameNode) ? node : nameNode));
     for (const [position, { symbol, node }] of candidates.entries()) {
@@ -41,17 +43,30 @@ export function collectInferredSymbolTypes(
   return inferredTypes;
 }
 
+/** The printer can expose compiler-only types through a native consumer, even
+ * with a fully authored initializer. A matching spelling alone proves nothing. */
+export function reportedType(checker: Checker, index: TypeScriptDeclarationIndex, type: Type, declaration: Node) {
+  const text = checker.typeToString(type, declaration, TypeFormatFlags.NoTruncation);
+  if (!index.generatedNames.size) return text;
+  for (const [name] of text.matchAll(/[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/gu)) {
+    if (!index.generatedNames.has(name)) continue;
+    for (const id of inferredTypeTargetIds(type, checker, index)) {
+      if (index.generatedIds.has(id)) return;
+    }
+    break;
+  }
+  return text;
+}
+
 export function formatInferredSymbolTypes(
   checker: Checker,
-  symbols: readonly TopLevelSymbol[],
+  index: TypeScriptDeclarationIndex,
   inferredTypes: ReadonlyMap<TopLevelSymbol, InferredSymbolType>,
 ): ReportedSymbol[] {
-  return symbols.map(symbol => {
+  return index.symbols.map(symbol => {
     const inferred = inferredTypes.get(symbol);
     if (!inferred) return symbol;
-    return {
-      ...symbol,
-      inferredType: checker.typeToString(inferred.type, inferred.declaration, TypeFormatFlags.NoTruncation),
-    };
+    const inferredType = reportedType(checker, index, inferred.type, inferred.declaration);
+    return inferredType === undefined ? symbol : { ...symbol, inferredType };
   });
 }

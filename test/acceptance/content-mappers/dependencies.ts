@@ -13,7 +13,8 @@ import type { findDependents } from "../../../src/graph/dependency-traversal.ts"
 import { runCli } from "../../fixtures/run-cli.ts";
 import { commitBaseline } from "../phase-iii/project.ts";
 import {
-  card, collectorProject, consumerProject, edited, helperProject, money, moved, suite, utility, vueFiles, vueScripts,
+  card, collectorProject, consumerProject, edited, helperProject, inferredProject, money, moved, suite, utility, vueFiles, vueScripts,
+  wrappedProject,
 } from "./dependency-project.ts";
 import { id, optIn, panel, report, tsc } from "./project.ts";
 
@@ -237,6 +238,33 @@ test("CM-GENERATED / formatted types hide compiler-only names and retain safe in
     assert.ok(receipt && amount && "inferredType" in amount);
     assert.equal(amount.inferredType, "42");
     assert.doesNotMatch(JSON.stringify(nodes), /InternalReceipt/);
+  }
+});
+
+test("CM-IDENTITY / generated wrappers preserve shadows and only immutable alias chains forward", () => {
+  const graph = observe<GraphReport>(wrappedProject, "-graph")();
+  const result = observe<Calls>(wrappedProject, "-calls", "-include-unresolved")();
+  const owner = "function:" + panel + "#quote";
+  const variable = "variable:" + panel + "#";
+  assert.deepEqual(graph.nodes.flatMap(n => "line" in n && n.file === panel ? [[n.id, n.line]] : []).sort(), [
+    [owner, 2], [variable + "total", 6], [variable + "callback", 7], [variable + "uncertain", 8],
+  ].sort());
+  checkCalls(result.calls, graph.edges, [call(owner, id, panel, 3, 17), call(variable + "total", owner, panel, 6, 15)]);
+  assert.deepEqual(locations(graph.edges.filter(e => e.kind !== "CALLS")), [
+    [variable + "callback", "REFERENCES", id, panel, 7, 18],
+  ]);
+});
+
+test("CM-GENERATED / inferred helper types stay private across imports while authored spellings survive", () => {
+  for (const result of [observe<GraphReport>(inferredProject, "-graph")(), observe<Symbols>(inferredProject, "-symbols")()]) {
+    const nodes = "nodes" in result ? result.nodes : result.symbols;
+    const types = nodes.flatMap(n => "line" in n && n.file !== utility
+      ? [[n.name, "inferredType" in n ? n.inferredType : null]] : []);
+    assert.deepEqual(types.sort(), [
+      ["label", '"InternalReceipt"'], ["cb", "(issue: string) => string"], ["receipt", null], ["wrap", null],
+      ["display", null], ["other", null], ["callback", null],
+    ].sort());
+    assert.equal(result.parameterSignatures!.find(s => s.name === "display")?.parameters[0].type, null);
   }
 });
 
