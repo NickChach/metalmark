@@ -249,15 +249,16 @@ npm run audit -- content-mappers
 npm run --silent audit -- content-mappers --json > /tmp/metalmark-content-mappers.json
 ```
 
-The audit covers [execution and ingestion](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion)
-and [generic source mapping](../../vue_support_proposal.md#phase-3--generic-source-mapping-infrastructure).
+The audit covers [execution and ingestion](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion),
+[generic source mapping](../../vue_support_proposal.md#phase-3--generic-source-mapping-infrastructure)
+and [generic dependency analysis](../../vue_support_proposal.md#phase-4--generic-dependency-analysis-integration).
 It typechecks and builds the CLI, then checks each required case exactly once.
 Missing dependencies, failed, missing, duplicate, skipped or unregistered cases and TODOs fail the audit.
 The default release audit excludes content mappers. To validate just the fixture
 expectations with the pinned compiler, run the following command.
 
 ```sh
-node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping}.ts
+node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping,dependencies}.ts
 ```
 
 | Area | Required evidence |
@@ -312,3 +313,34 @@ assertions use one-based UTF-16 locations recorded against the original document
 These cases exercise observable mapping behaviour without prescribing a registry API. The rename
 control requires refusal for a disabled feature. Direct mapped edits, template semantics and full
 historical comparisons belong to later phases. Missing behaviour fails the opt-in audit.
+
+### Phase 4 — Generic dependency analysis
+
+Run [Phase 4 alone](content-mappers/dependencies.ts) with the same prepared Vue dependencies and Git.
+
+```sh
+npm run build:cli
+node --test --test-isolation=none test/acceptance/content-mappers/dependencies.ts
+```
+
+The [dependency fixtures](content-mappers/dependency-project.ts) exercise all eleven relationship kinds.
+The compiler controls check that TypeScript accepts each project. Expected IDs, locations and paths come
+from the authored scripts. The tests use Metalmark's existing escaped member IDs, so the interface
+member `Props#item` appears as `Props%23item` after the file separator.
+
+- A real Vue project imports a TypeScript utility and interface and exports a function back to TypeScript.
+  The combined script must retain its setup declarations, signature owners and calls. Reverse impact
+  must reach both the setup variable and the native caller. A shadowing parameter in another component
+  must never link to the utility.
+- A controlled mapper supplies an immutable function alias, a conditional choice, a generated type and
+  a function emitted only in a supplemental file. Only a provable call may cross a hidden alias.
+- A mapped TSX script exercises value access, inheritance, JSX, Electron IPC and cross-file cycles.
+  Generated JSX, a second IPC handler and a recursive helper must contribute no application evidence.
+- A mapped test calls a mapped function that calls a native utility. Both test-selection modes must
+  explain that two-hop path and exclude an unrelated test and a generated shortcut. Temporary Git
+  comparisons check original source lines and independent before/after positions as helpers change.
+- A native function deletion is compared with TypeScript diagnostics from a separately edited copy.
+  The experiment must report the original Vue call owners and leave the baseline files unchanged.
+
+These are required development cases. Vue template rendering, direct mapped edits and the full Git
+revision matrix belong to later phases.

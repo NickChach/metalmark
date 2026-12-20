@@ -103,9 +103,9 @@ export function vueDependencies() {
   return { directory, versions };
 }
 
-export function vueProject() {
+export function vueProject(files: Record<string, string> = fixture) {
   const { directory } = vueDependencies();
   const temp = mkdtempDisposableSync(join(directory, "vue-"));
-  writeFixtureFiles(temp.path, fixture);
+  writeFixtureFiles(temp.path, files);
   return temp;
 }
