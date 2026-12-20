@@ -10,7 +10,9 @@ import type { resolveTypeScriptCalls } from "../../../src/analysis/relationships
 import type { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
 import { sourceLocation } from "../../../src/analysis/syntax/typescript-ast.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../src/project/typescript-project.ts";
-import { document, documents, empty, fidelity, generated, mapperConfig, mappingProject, repeat, shifted } from "./mapping-project.ts";
+import {
+  conflictingAliasProject, document, documents, empty, fidelity, generated, mapperConfig, mappingProject, partialProject, repeat, shifted,
+} from "./mapping-project.ts";
 import { checkMapper, id, invoke, optIn, panel, project, report, vueProject, type Inspection } from "./project.ts";
 
 const quote = "function:src/Card.panel#__VLS_quote";
@@ -262,4 +264,55 @@ test("CM-GENERATED / real Vue script evidence excludes compiler helpers and impl
     ["file:src/model.ts", file, 5, 30],
     ["file:src/money.ts", file, 7, 38],
   ]);
+});
+
+test("CM-GENERATED / a copied string and a generated initializer cannot publish a package or helper type", () => {
+  using p = partialProject();
+  const result = report<GraphReport>(p.dir, "-graph", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  assert.ok(result.nodes.some(node => node.id === "variable:" + panel + "#selected"));
+  assert.deepEqual(result.nodes.filter(node => node.kind === "package"), []);
+  assert.doesNotMatch(JSON.stringify(result), /InternalResult|compilerSpan/);
+});
+
+test("CM-MAPPING / original headers and contiguous call segments survive a generated function body", () => {
+  using p = partialProject();
+  const result = report<GraphReport>(p.dir, "-graph", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  const total = "function:" + panel + "#total";
+  const signatures = result.parameterSignatures!.filter(s => s.file === panel);
+  assert.deepEqual(signatures.map(s => [s.name, s.ownerIds, ...location(s)]), [["total", [total], panel, 2, 1]]);
+  const calls = result.edges.filter(e => e.from === total && e.kind === "CALLS");
+  assert.deepEqual(calls, [{ from: total, to: id, kind: "CALLS", evidence: [{ file: panel, line: 2, column: 43 }] }]);
+});
+
+test("CM-MAPPING / a resolved original call supersedes its unresolved supplemental copy", () => {
+  using p = partialProject();
+  const result = report<ReturnType<typeof resolveTypeScriptCalls>>(p.dir, "-calls", "-include-unresolved", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  assert.deepEqual(result.calls.filter(c => c.file === panel && c.line === 4), [
+    { callerId: "file:" + panel, calleeId: id, file: panel, line: 4, column: 1 },
+  ]);
+  assert.deepEqual(result.unresolvedCalls?.filter(c => c.file === panel), []);
+});
+
+test("CM-MAPPING / a file-scope copy cannot duplicate a call owned by an original function", () => {
+  using p = partialProject();
+  const calls = report<ReturnType<typeof resolveTypeScriptCalls>>(p.dir, "-calls", optIn);
+  const graph = report<GraphReport>(p.dir, "-graph", optIn);
+  const owners = graph.edges.flatMap(e => e.kind === "CALLS" && e.to === id
+    ? e.evidence.filter(site => site.file === panel && site.line === 2).map(() => e.from) : []);
+  assert.deepEqual(owners, ["function:" + panel + "#total"]);
+  assert.deepEqual(calls.calls.filter(c => c.file === panel && c.line === 2).map(c => c.callerId), owners);
+});
+
+test("CM-MAPPING / an exact reference rules out a conflicting supplemental alias", () => {
+  using p = conflictingAliasProject();
+  const result = report<GraphReport>(p.dir, "-graph", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  const refs = result.edges.filter(edge => edge.kind === "REFERENCES");
+  assert.deepEqual(refs, [{
+    from: "variable:" + panel + "#selected", kind: "REFERENCES", to: id,
+    evidence: [{ file: panel, line: 1, column: 25 }],
+  }]);
 });

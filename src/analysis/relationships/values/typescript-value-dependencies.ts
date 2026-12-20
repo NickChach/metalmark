@@ -3,7 +3,8 @@ import { isAccessExpression, isBinaryExpression, isEnumDeclaration } from "types
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
-import { outerExpression, sourceLocation } from "../../syntax/typescript-ast.ts";
+import { compilerLocation } from "../../source-mapping/source-locations.ts";
+import { outerExpression } from "../../syntax/typescript-ast.ts";
 import { isAwaitedImportMember, isNamespaceReference } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { accessKinds, isFunctionValue, type AccessKind } from "./typescript-value-access.ts";
@@ -95,7 +96,7 @@ function addImplicitEnumReads(
       const to = declarations.get(node.members[position - 1])?.[0];
       if (!from || !to || typeof checker.getConstantValue(member) !== "number") continue;
       relationships.push({
-        from: from.id, kind: "READS", to: to.id, evidence: { file, ...sourceLocation(source, member.name) },
+        from: from.id, kind: "READS", to: to.id, evidence: { file, ...compilerLocation(source, member.name) },
       });
     }
   }
@@ -114,7 +115,7 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
       const relationship = resolveValueRelationship(reference, target, checker, index);
       if (!relationship) continue;
       const { kinds, targetIds, location } = relationship;
-      const evidence = { file, ...sourceLocation(source, location) };
+      const evidence = { file, ...compilerLocation(source, location) };
       for (const { id: from } of reference.owners) {
         if (from === ownerFile.id) hasFileEdges = true;
         for (const to of targetIds) {

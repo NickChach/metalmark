@@ -7,6 +7,7 @@ import {
 import { relativeSourcePath } from "../graph/source-identity.ts";
 import { inspectMappers } from "./content-mappers/mapped-sources.ts";
 import { mapperRegistrations } from "./content-mappers/registrations.ts";
+import { sourceMappings } from "./content-mappers/source-mappings.ts";
 import { projectFiles } from "./project-files.ts";
 import { projectRequest, type ProjectInput } from "./project-input.ts";
 import { startCompiler } from "./typescript-compiler.ts";
@@ -167,7 +168,7 @@ export function withTypeScriptProject<T>(
 }
 
 export function collectTypeScriptProjectInspection(context: TypeScriptProjectContext): ProjectInspection {
-  const { configPath, project, sourceFiles, reportMetadata } = context;
+  const { configPath, project, reportMetadata } = context;
   const { program, parsedCommandLine } = project;
   const contentMappers = inspectMappers(context);
   const projectDirectory = dirname(configPath);
@@ -178,7 +179,7 @@ export function collectTypeScriptProjectInspection(context: TypeScriptProjectCon
     ...(contentMappers.length > 0 && { contentMappers }),
     configFiles: relativePaths(program.getConfigFileNames()),
     rootFiles: relativePaths(parsedCommandLine.fileNames),
-    sourceFiles: relativePaths(sourceFiles),
+    sourceFiles: sourceMappings(context).files,
     projectReferences: relativePaths(parsedCommandLine.projectReferences?.map(({ path }) => path) ?? []),
   };
 }

@@ -1,14 +1,14 @@
 import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
-import { relativeSourcePath } from "../../graph/source-identity.ts";
 import { additionalMapperDiagnostics } from "../../project/content-mappers/mapper-diagnostics.ts";
+import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
 import type { ProjectInput } from "../../project/project-input.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
 import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
 import { remapMdxGraph } from "../mdx/mdx-graph.ts";
-import { collectGraphInputs, type GraphOptions } from "./graph-inputs.ts";
+import { collectGraphInputs, originalGraphInputs, type GraphOptions } from "./graph-inputs.ts";
 
 // Omit report details while retaining the inferred types needed for dependency edges.
 export const dependencyGraphOptions = {
@@ -33,7 +33,7 @@ export function collectTypeScriptGraph(
     if (includeMdxSemanticDiagnostics && projections.length) {
       diagnostics.push(...collectMdxSemanticDiagnostics(view.project.program, projections));
     }
-    return collectGraphInputs(view, options);
+    return originalGraphInputs(view, collectGraphInputs(view, options));
   };
   const inputs = projections.length
     ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
@@ -58,10 +58,9 @@ export function buildTypeScriptGraph(
   { includeDiagnostics = false, ...options }: GraphOptions & { includeDiagnostics?: boolean } = {},
 ) {
   return withTypeScriptProject(configFile, context => {
-    const directory = dirname(context.configPath);
     const graph = {
       ...collectTypeScriptGraph(context, options),
-      sourceFiles: context.sourceFiles.map(path => relativeSourcePath(directory, path)).sort(),
+      sourceFiles: sourceMappings(context).files,
     };
     const hasMdx = graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"));
     if (!hasMdx && !context.sourceFiles.length) {

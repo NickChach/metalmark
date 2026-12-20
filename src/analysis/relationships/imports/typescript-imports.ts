@@ -5,7 +5,7 @@ import type { DependencyRelationship, ImportEvidence } from "../../../graph/depe
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "../../../graph/source-identity.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
-import { sourceLocation } from "../../syntax/typescript-ast.ts";
+import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { collectImportSites } from "./import-sites.ts";
 
 interface PackageNode {
@@ -41,7 +41,7 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
   const relationships: DependencyRelationship[] = [];
   for (const { source, file } of index.sourceFiles()) {
     const importer = fileNode(file);
-    for (const { specifierNode, kind, lookup } of collectImportSites(source, context)) {
+    for (const { syntax, specifierNode, kind, lookup } of collectImportSites(source, context)) {
       const specifier = specifierNode.text;
       const builtin = specifier.startsWith("node:") && isBuiltin(specifier);
       let resolved: ResolvedModule | undefined;
@@ -79,7 +79,7 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
         kind: "IMPORTS",
         to: target.id,
         evidence: {
-          file, ...sourceLocation(source, specifierNode),
+          file, ...compilerLocation(source, specifierNode, { syntax }),
           import: { specifier, kind, resolution },
         },
       });

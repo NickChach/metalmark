@@ -8,7 +8,8 @@ import { SignatureKind, type Checker, type Program, type Symbol } from "typescri
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
-import { outerExpression, sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { channelId, handlerIdentities, type ChannelDirection } from "./electron-identity.ts";
 import { ipcOwnership, ipcSiteOwners } from "./electron-ipc-ownership.ts";
@@ -195,10 +196,11 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
       nodes.set(id, { id, kind: "ipc-channel", name: channel.text, direction, ...(testEvent && { scope: "test" }) });
       const owners = ipcSiteOwners(node, info);
       if (owners.some(owner => owner.id === ownerFile.id)) nodes.set(ownerFile.id, ownerFile);
-      const evidence = { file, ...sourceLocation(source, channel), ipc: { channel: channel.text, role } };
+      const location = compilerLocation(source, channel, { syntax: node });
+      const evidence = { file, ...location, ipc: { channel: channel.text, role } };
       if (!consumes && role !== "send") {
         const handler = handlers.register(file, direction, channel.text);
-        nodes.set(handler, { id: handler, kind: "ipc-handler", name: channel.text, file, ...sourceLocation(source, channel) });
+        nodes.set(handler, { id: handler, kind: "ipc-handler", name: channel.text, file, ...location });
         relationships.push({ kind: "IPC", from: id, to: handler, evidence });
         for (const owner of owners) relationships.push({ kind: "IPC", from: owner.id, to: handler, evidence });
         const listenerIndex = wrapper ? wrapper.callback : 1;

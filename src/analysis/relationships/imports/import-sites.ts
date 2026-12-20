@@ -11,6 +11,7 @@ import { unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-a
 import { isTypeOnlyImport } from "../../syntax/typescript-imports.ts";
 
 interface ImportSite {
+  syntax: Node;
   specifierNode: StringLiteralLikeNode;
   kind: ImportEvidence["kind"];
   lookup: "module-specifier" | "require-call" | "wrapped-dynamic-import";
@@ -42,7 +43,7 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
       const { moduleReference } = node;
       if (isExternalModuleReference(moduleReference) && isStringLiteralLikeNode(moduleReference.expression)) {
         sites.push({
-          specifierNode: moduleReference.expression,
+          syntax: node, specifierNode: moduleReference.expression,
           kind: node.isTypeOnly ? "type-only" : "require",
           lookup: "module-specifier",
         });
@@ -52,7 +53,7 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
     if (isImportDeclaration(node) || isExportDeclaration(node)) {
       const specifierNode = node.moduleSpecifier;
       if (specifierNode && isStringLiteralLikeNode(specifierNode)) {
-        sites.push({ specifierNode, kind: importKind(node), lookup: "module-specifier" });
+        sites.push({ syntax: node, specifierNode, kind: importKind(node), lookup: "module-specifier" });
       }
       return [];
     }
@@ -64,11 +65,11 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
     const callee = unwrapExpression(node.expression);
     if (callee.kind === SyntaxKind.ImportKeyword) {
       sites.push({
-        specifierNode, kind: "dynamic",
+        syntax: node, specifierNode, kind: "dynamic",
         lookup: specifierNode === argument ? "module-specifier" : "wrapped-dynamic-import",
       });
     } else if (node.arguments.length === 1 && isCommonJsRequire(callee, source, checker, program)) {
-      sites.push({ specifierNode, kind: "require", lookup: "require-call" });
+      sites.push({ syntax: node, specifierNode, kind: "require", lookup: "require-call" });
     }
   });
   return sites;

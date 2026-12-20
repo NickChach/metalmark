@@ -6,7 +6,8 @@ import type { Checker, Type } from "typescript/sync";
 import { indexedBinding, literalKeys } from "../../syntax/typescript-indexed-access.ts";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
-import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
+import { compilerLocation } from "../../source-mapping/source-locations.ts";
+import { unwrapExpression } from "../../syntax/typescript-ast.ts";
 import { findLiteralMemberBinding } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { isValueTypeDependencySource, type InferredSymbolType } from "../../symbols/typescript-inferred-types.ts";
@@ -68,7 +69,7 @@ function addExplicitTypeRelationships(
       toIds.add(target.id);
     }
     if (!toIds.size) continue;
-    const evidence = { file, ...sourceLocation(source, name) };
+    const evidence = { file, ...compilerLocation(source, name) };
     for (const from of fromIds) {
       for (const to of toIds) {
         relationships.push({ from, kind, to, evidence });
@@ -79,7 +80,7 @@ function addExplicitTypeRelationships(
   for (const { node, fromIds } of indexedAccesses) {
     const indexType = checker.getTypeFromTypeNode(node.indexType);
     const objectType = checker.getTypeFromTypeNode(node.objectType);
-    const evidence = { file, ...sourceLocation(source, node.indexType) };
+    const evidence = { file, ...compilerLocation(source, node.indexType) };
     for (const key of literalKeys(indexType)) {
       const member = index.resolveIndexedMember(indexedBinding(checker, objectType, key));
       if (!member) continue;

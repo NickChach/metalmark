@@ -7,7 +7,8 @@ import type { Checker, Program, Symbol } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
-import { sourceLocation, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { bridgeId } from "./electron-identity.ts";
 import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
@@ -71,7 +72,7 @@ export function collectElectronBridge(
         ownership.add(file, source, value, id, ipcSiteOwners(value, info), true);
         return;
       }
-      const evidence = { file, ...sourceLocation(source, name), bridge: { name: name.text, role: "expose" as const } };
+      const evidence = { file, ...compilerLocation(source, name, { syntax: node }), bridge: { name: name.text, role: "expose" as const } };
       const handle = expressionBinding(value, checker)?.valueDeclaration;
       const owner = handle && (index.resolveVariable(handle) ?? index.resolveDeclaration(handle)?.symbol);
       relationships.push({ kind: "IPC", from: id, to: owner?.id ?? addFile(file), evidence });
@@ -102,7 +103,7 @@ export function collectElectronBridge(
       }
       const id = bridge(key);
       const evidence = {
-        file, ...sourceLocation(source, name), bridge: { name: key, role: "access" as const },
+        file, ...compilerLocation(source, name), bridge: { name: key, role: "access" as const },
       };
       for (const owner of ipcSiteOwners(site, info)) {
         if (owner.kind === "file") nodes.set(owner.id, owner);

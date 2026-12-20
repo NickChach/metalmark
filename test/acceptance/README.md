@@ -299,9 +299,14 @@ assertions use one-based UTF-16 locations recorded against the original document
   supplemental file. The third exists only in that file. Both reports must retain exactly three sites.
 - `Fidelity.panel` contrasts a verified alias with competing whole-token targets, a split identifier,
   disabled capabilities and a mapped reference used in a generated invocation. Without independent
-  evidence of ownership, the ambiguous and split tokens must not introduce dependencies.
+  evidence of ownership, the ambiguous and split tokens must not introduce dependencies. A separate
+  fixture checks that a conflicting supplemental alias cannot override an exact reference.
 - Empty and fully generated documents remain canonical inputs. An out-of-bounds mapping must report a
   failure on the original file. Native TypeScript locations remain unchanged.
+- A partial projection uses lone CR line endings, a copied string inside a generated import, a generated
+  initializer and an authored function header with a rewritten body. Adjacent copies preserve its call.
+  An unresolved supplemental copy of an already resolved call must not create another report entry.
+  When a file-scope copy repeats a call inside a function, both reports retain the function as its owner.
 - The real Vue fixture checks the named script export and explicit imports in `ProductCard.vue`.
 
 These cases exercise observable mapping behaviour without prescribing a registry API. The rename

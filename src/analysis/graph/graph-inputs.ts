@@ -1,4 +1,5 @@
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import { collectTypeScriptCalls } from "../relationships/calls/typescript-calls.ts";
 import { collectElectronIpc } from "../relationships/electron-ipc.ts";
@@ -7,6 +8,8 @@ import { collectTypeScriptTypeRelationships } from "../relationships/types/types
 import { collectTypeScriptRenderRelationships } from "../relationships/typescript-jsx-dependencies.ts";
 import { collectTypeScriptTests } from "../relationships/typescript-tests.ts";
 import { collectTypeScriptValueRelationships } from "../relationships/values/typescript-value-dependencies.ts";
+import { mappedDeclarations } from "../source-mapping/mapped-declarations.ts";
+import { mappedDependencies } from "../source-mapping/mapped-relationships.ts";
 import { indexTypeScriptDeclarations, type SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
@@ -46,10 +49,24 @@ export function collectGraphInputs(
     ...calls.relationships, ...imports.relationships, ...renders.relationships, ...typeRelationships.relationships, ...values.relationships,
     ...tests.relationships, ...ipc.relationships,
   ]);
+  const parameterSignatures = includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined;
+  const declarationTexts = includeDeclarationTexts ? collectDeclarationTexts(index, relationships) : undefined;
+  return { symbols, moduleNodes, relationships, relocateHandler: ipc.relocateHandler, parameterSignatures, declarationTexts };
+}
+
+/** IPC ownership and declaration syntax must both finish using compiler coordinates before projection. */
+export function originalGraphInputs(context: TypeScriptProjectContext, inputs: ReturnType<typeof collectGraphInputs>) {
+  const sources = sourceMappings(context);
+  if (!sources.mapped.size) return inputs;
+  const { symbols, relocateHandler, parameterSignatures, declarationTexts } = inputs;
+  const declarations = mappedDeclarations(indexTypeScriptDeclarations(context), sources);
+  const { moduleNodes, relationships } = mappedDependencies(inputs, sources, declarations);
   return {
-    symbols, moduleNodes, relationships, relocateHandler: ipc.relocateHandler,
-    parameterSignatures: includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined,
-    declarationTexts: includeDeclarationTexts ? collectDeclarationTexts(index, relationships) : undefined,
+    symbols: declarations.symbols(symbols),
+    moduleNodes, relationships,
+    relocateHandler,
+    parameterSignatures: parameterSignatures && declarations.signatures(parameterSignatures),
+    declarationTexts: declarationTexts && declarations.texts(declarationTexts),
   };
 }
 

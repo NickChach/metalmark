@@ -6,7 +6,8 @@ import {
 import type { Checker, Program } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
-import { sourceLocation, staticMemberAccess, staticPropertyName, unwrapExpression } from "../syntax/typescript-ast.ts";
+import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { staticMemberAccess, staticPropertyName, unwrapExpression } from "../syntax/typescript-ast.ts";
 import { isTypeOnlyImport } from "../syntax/typescript-imports.ts";
 import { walkCallsInExecutionScope } from "./calls/typescript-call-scope.ts";
 import { resolveTypeScriptCall } from "./calls/typescript-call-targets.ts";
@@ -189,7 +190,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
             from: testFile.id,
             kind: "TESTS",
             to: target.id,
-            evidence: { file, ...sourceLocation(source, call) },
+            evidence: { file, ...compilerLocation(source, call) },
           });
         }, {
           skipDeclarations: skippedCallbacks,

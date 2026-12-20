@@ -1,7 +1,6 @@
-import { dirname } from "node:path";
-import { relativeSourcePath } from "../../graph/source-identity.ts";
 import type { TypeScriptProjectContext } from "../typescript-project.ts";
 import { mapperRegistrations } from "./registrations.ts";
+import { sourceMappings } from "./source-mappings.ts";
 
 interface MapperInspection {
   package: string;
@@ -12,11 +11,9 @@ interface MapperInspection {
   incompleteFiles: string[];
 }
 
-export function inspectMappers({
-  project: { program, parsedCommandLine }, sourceFiles, reportMetadata: { configPath, diagnostics },
-  runExternalCode: enabled, resolveMapperIdentity,
-}: TypeScriptProjectContext): MapperInspection[] {
-  const registrations = mapperRegistrations(parsedCommandLine.raw);
+export function inspectMappers(context: TypeScriptProjectContext): MapperInspection[] {
+  const { project, reportMetadata: { diagnostics }, runExternalCode: enabled, resolveMapperIdentity } = context;
+  const registrations = mapperRegistrations(project.parsedCommandLine.raw);
   if (!registrations.length) return [];
 
   const entries = new Map<string, MapperInspection>();
@@ -37,9 +34,8 @@ export function inspectMappers({
   // A disabled or failed transformation can still have a mapper identity and an empty virtual source.
   // Conversely, successful, entirely generated content can have no span map.
   const failed = new Set(diagnostics?.filter(d => d.code === "TS18069").map(d => d.file));
-  for (const path of sourceFiles) {
-    const source = program.getSourceFile(path);
-    if (!source?.contentMapper || source.canonicalSourceFileName) continue;
+  for (const { source, file } of sourceMappings(context).mapped.values()) {
+    if (!source.contentMapper || source.canonicalSourceFileName) continue;
     const identity = source.contentMapper;
     const separator = identity.lastIndexOf("@");
     const name = separator > 0 ? identity.slice(0, separator) : identity;
@@ -48,7 +44,6 @@ export function inspectMappers({
     const entry = match === undefined ? entries.get(entries.size === 1 ? registrations[0].package : name) : match;
     if (!entry) throw new Error(`Cannot uniquely match content mapper '${identity}' to a registered package.`);
     if (separator > 0) entry.version = identity.slice(separator + 1);
-    const file = relativeSourcePath(dirname(configPath), path);
     if (!enabled || failed.has(file)) {
       entry.incompleteFiles.push(file);
       if (enabled) entry.status = "failed";

@@ -165,9 +165,15 @@ the selected config. A type error in a successfully transformed file still count
 can stop the command with a configuration error. Inspection keeps the configured package name for aliases. If multiple registrations
 share the same mapper name and version and TypeScript cannot distinguish them, inspection reports an ambiguity error.
 
-This preview loads mapped sources alongside TypeScript and MDX. Symbols and graph locations can still reflect compiler-generated
-code. Vue-specific template relationships and direct edits to mapped files are unsupported. Experiments on native files refuse to
-compare results if mapper execution is disabled or fails for a required source.
+Reports use the original document's path and one-based UTF-16 locations. Metalmark combines supplemental compiler files with their
+original document, merges repeated evidence and omits generated helpers and imports. Calls require a mapped invocation. A copied
+callee alone does not establish a call. A whole-token reference must resolve to an unambiguous target. Metalmark omits evidence
+when the mapper disables the relevant feature or the source range cannot be established precisely. It also omits inferred
+types for declarations whose initializers or bodies contain generated code.
+
+An active mapper confirms that TypeScript loaded the source. It does not guarantee complete dependency coverage. Vue-specific
+template relationships and direct edits to mapped files are unsupported. Experiments on native files refuse to compare results if
+mapper execution is disabled or fails for a required source.
 
 ### List symbols
 

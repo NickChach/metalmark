@@ -6,7 +6,8 @@ import {
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
-import { sourceLocation, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import { isNamespaceReference, resolveAlias } from "../syntax/typescript-bindings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
@@ -57,7 +58,7 @@ export function collectTypeScriptRenderRelationships(
         : index.resolveVariable(declaration);
       if (!target || (isPropertyAccessExpression(tag) && !isNamespaceReference(tag.expression, checker))) continue;
 
-      const evidence = { file, ...sourceLocation(source, tag) };
+      const evidence = { file, ...compilerLocation(source, tag) };
       for (const { id: from } of owners) {
         if (from === ownerFile.id) hasFileEdges = true;
         relationships.push({ from, kind: "RENDERS", to: target.id, evidence });

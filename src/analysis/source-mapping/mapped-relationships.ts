@@ -1,0 +1,156 @@
+import { SpanMapFeature, SpanMapFidelity, type ReadonlyTextRange } from "typescript/ast";
+import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import { fileNode } from "../../graph/source-identity.ts";
+import type { MappedSource, SourceMappings } from "../../project/content-mappers/source-mappings.ts";
+import type { collectGraphInputs } from "../graph/graph-inputs.ts";
+import type { MappedDeclarations } from "./mapped-declarations.ts";
+import { originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
+
+type GraphInputs = ReturnType<typeof collectGraphInputs>;
+type ModuleNode = GraphInputs["moduleNodes"][number];
+
+function reference(mapping: MappedSource, site: CompilerSite, invocation: boolean) {
+  const span = site.compilerSpan;
+  if (!span) return;
+  const original = originalSpan(mapping, span, SpanMapFeature.References);
+  if (invocation && (original?.fidelity !== SpanMapFidelity.Exact
+    || !originalSpan(mapping, span, SpanMapFeature.CallHierarchy))) return;
+  return original;
+}
+
+function siteKey({ file }: MappedSource, { pos, end }: ReadonlyTextRange) {
+  return JSON.stringify([file, pos, end]);
+}
+
+// A mapper can copy an expression out of its declaration into a top-level
+// type check. Prefer all verified declaration owners over that file fallback.
+function originalEvidence() {
+  const targets = new Map<string, string | undefined>();
+  const owners = new Map<string, Map<string, number>>();
+  const candidates: { edge: DependencyRelationship; atom?: string; fallback?: Map<string, number> }[] = [];
+
+  function record(edge: DependencyRelationship, mapping?: MappedSource, original?: ReturnType<typeof originalSpan>) {
+    if (!mapping) {
+      candidates.push({ edge });
+      return;
+    }
+    const { from, kind, to, evidence } = edge;
+    let atom;
+    if (original && (kind === "REFERENCES" || kind === "READS" || kind === "WRITES" || kind === "TYPE_DEPENDS_ON")) {
+      // Check aliases against every projection of the token, including exact copies.
+      const token = siteKey(mapping, original.range);
+      if (!targets.has(token)) targets.set(token, to);
+      else if (targets.get(token) !== to) targets.set(token, undefined);
+      if (original.fidelity === SpanMapFidelity.Atom) atom = token;
+    } else if (original?.fidelity === SpanMapFidelity.Atom) return;
+    const key = JSON.stringify([kind, to, evidence]);
+    let ids = owners.get(key);
+    if (!ids) {
+      ids = new Map();
+      owners.set(key, ids);
+    }
+    const previous = ids.get(from);
+    if (previous !== undefined) {
+      // An exact copy stands on its own even if a matching alias was collected first.
+      if (!atom) delete candidates[previous].atom;
+      return;
+    }
+    ids.set(from, candidates.length);
+    const fallback = kind !== "IPC" && from === fileNode(mapping.file).id ? ids : undefined;
+    candidates.push({ edge, atom, fallback });
+  }
+
+  function relationships() {
+    return candidates.flatMap(({ edge, atom, fallback }) =>
+      (atom && !targets.get(atom)) || (fallback && fallback.size > 1) ? [] : [edge]);
+  }
+  return { record, relationships };
+}
+
+export function mappedDependencies(
+  input: Pick<GraphInputs, "relationships" | "relocateHandler"> & { moduleNodes: Iterable<ModuleNode> },
+  sources: SourceMappings, declarations: MappedDeclarations,
+) {
+  const { mapped } = sources;
+  const { publicId, originals } = declarations;
+  const modules = mappedModules(input.moduleNodes, input.relocateHandler, sources, declarations);
+  const sites = originalEvidence();
+  const resolvedCalls = new Set<string>();
+  for (const edge of input.relationships) {
+    const { evidence, kind } = edge;
+    const mapping = mapped.get(evidence.file);
+    const to = publicId(edge.to);
+    if (!to) continue;
+    const owner = publicId(edge.from);
+    if (!mapping) {
+      if (owner) sites.record(owner === edge.from && to === edge.to ? edge : { ...edge, from: owner, to });
+      continue;
+    }
+
+    const invocation = kind === "CALLS" || kind === "TESTS";
+    const original = reference(mapping, evidence, invocation);
+    let site;
+    if (original) {
+      const { range } = original;
+      if (kind === "CALLS") resolvedCalls.add(siteKey(mapping, range));
+      site = originalSite(mapping, evidence, range.pos);
+    } else if (kind === "TYPE_DEPENDS_ON" && !("compilerSpan" in evidence)) {
+      // Inferred dependencies use the declaration itself as their anchor.
+      const declaration = originals.get(edge.from);
+      if (!declaration?.canInfer) continue;
+      const { file, line, column } = declaration.symbol;
+      site = { file, line, column };
+    } else continue;
+
+    // An authored invocation may be nested inside a compiler-generated setup wrapper.
+    const from = owner ?? (invocation ? fileNode(mapping.file).id : undefined);
+    if (from) sites.record({ from, kind, to, evidence: site }, mapping, original);
+  }
+  const relationships = sites.relationships();
+  const endpoints = new Set(relationships.flatMap(edge => [edge.from, edge.to]));
+  const moduleNodes = modules.filter(node => endpoints.has(node.id) || node.kind === "file" && mapped.has(node.file));
+  return { relationships, moduleNodes, resolvedCalls };
+}
+
+export function mappedUnresolvedCalls<T extends CompilerSite>(
+  calls: readonly T[], { mapped }: SourceMappings, resolvedCalls: ReadonlySet<string>,
+) {
+  const seen = new Set<string>();
+  return calls.flatMap(call => {
+    const mapping = mapped.get(call.file);
+    if (!mapping) return [call];
+    const original = reference(mapping, call, true);
+    if (!original) return [];
+    const key = siteKey(mapping, original.range);
+    if (resolvedCalls.has(key) || seen.has(key)) return [];
+    seen.add(key);
+    return [originalSite(mapping, call, original.range.pos)];
+  });
+}
+
+function mappedModules(
+  nodes: Iterable<ModuleNode>, relocateHandler: GraphInputs["relocateHandler"],
+  { mapped }: SourceMappings, { relocated }: MappedDeclarations,
+) {
+  const result = new Map<string, ModuleNode>();
+  for (const mapping of mapped.values()) {
+    const node = fileNode(mapping.file);
+    result.set(node.id, node);
+  }
+  for (const node of nodes) {
+    const mapping = "file" in node && mapped.get(node.file);
+    if (!mapping) {
+      result.set(node.id, node);
+    } else if (node.kind === "ipc-handler") {
+      const original = reference(mapping, node, false);
+      if (original?.fidelity !== SpanMapFidelity.Exact) {
+        relocated.set(node.id, undefined);
+        continue;
+      }
+      const id = relocateHandler(node.id, mapping.file);
+      relocated.set(node.id, id);
+      result.set(id, { ...originalSite(mapping, node, original.range.pos), id });
+    }
+  }
+  return [...result.values()];
+}

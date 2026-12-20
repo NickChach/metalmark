@@ -103,3 +103,40 @@ export function mappingProject() {
     "node_modules/synthetic/index.d.ts": "export {}",
   });
 }
+
+export function partialProject() {
+  const heading = "export function total(n: number) {";
+  const value = "export const selected = ";
+  const expression = "price(7)";
+  const original = [
+    '"fabricated"', heading + " return price(n) }", value + "choice", expression,
+  ].join("\r");
+  const main = output(original,
+    money, "import ", { original: '"fabricated"' }, "\n",
+    "type InternalResult = { value: number }\nconst helper = null! as InternalResult\n",
+    { original: heading }, "\nvoid 0;\n", { original: " return pri" }, { original: "ce(n) }" }, "\n",
+    { original: value }, "helper\n", { original: expression }, "\n");
+  const supplemental = [
+    output(original, 'import { price } from "external"\n', { original: expression }, "\n"),
+    output(original, money, "declare const n: number\n", { original: "price(n)" }, "\n"),
+  ];
+  return project({
+    [panel]: original,
+    "tsconfig.json": mapperConfig({ [original]: { ...main, supplemental } }),
+    "node_modules/fabricated/index.d.ts": "export {}",
+    "node_modules/external/index.d.ts": "export function price(n: number): string",
+  });
+}
+
+export function conflictingAliasProject() {
+  const header = "export const selected = ";
+  const original = header + "price";
+  const main = output(original, money, { original });
+  const extra = output(original, 'import { tax } from "./tax"\n', { original: header },
+    { original: "price", generated: "tax", kind: SpanMapKind.Alias });
+  return project({
+    [panel]: original,
+    "tsconfig.json": mapperConfig({ [original]: { ...main, supplemental: [extra] } }),
+    "src/tax.ts": "export function tax(n: number) { return n }\n",
+  });
+}

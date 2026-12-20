@@ -65,5 +65,10 @@ export const requiredCases = {
     "CM-MAPPING / invalid bounds report the failed original and preserve native results",
     "CM-MAPPING / rename-disabled text cannot be edited",
     "CM-GENERATED / real Vue script evidence excludes compiler helpers and implicit imports",
+    "CM-GENERATED / a copied string and a generated initializer cannot publish a package or helper type",
+    "CM-MAPPING / original headers and contiguous call segments survive a generated function body",
+    "CM-MAPPING / a resolved original call supersedes its unresolved supplemental copy",
+    "CM-MAPPING / a file-scope copy cannot duplicate a call owned by an original function",
+    "CM-MAPPING / an exact reference rules out a conflicting supplemental alias",
   ],
 };

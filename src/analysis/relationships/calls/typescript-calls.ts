@@ -6,7 +6,10 @@ import {
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
-import { outerExpression, sourceLocation, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { compilerLocation } from "../../source-mapping/source-locations.ts";
+import { mappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
+import { mappedDependencies, mappedUnresolvedCalls } from "../../source-mapping/mapped-relationships.ts";
+import { outerExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
 import { isInvocation, resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
@@ -14,6 +17,7 @@ import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "../../symbols/typescript-declaration-index.ts";
 import type { ProjectInput } from "../../../project/project-input.ts";
+import { sourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import { withTypeScriptProject } from "../../../project/typescript-project.ts";
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
 import { collectElectronIpc } from "../electron-ipc.ts";
@@ -48,12 +52,12 @@ export function collectTypeScriptCalls(
         site = [];
         const target = resolveTypeScriptCall(call, checker, index);
         if (target) {
-          site.push({ kind: "CALLS", to: target.id, evidence: { file, ...sourceLocation(source, call) } });
+          site.push({ kind: "CALLS", to: target.id, evidence: { file, ...compilerLocation(source, call) } });
           if (resolveCallTypes && isCallExpression(call)) {
             for (const dependency of resolveCallTypes(call)) {
               site.push({
                 kind: "TYPE_DEPENDS_ON", to: dependency.target.id,
-                evidence: { file, ...sourceLocation(source, dependency.site) },
+                evidence: { file, ...compilerLocation(source, dependency.site) },
               });
             }
           }
@@ -94,7 +98,7 @@ export function collectTypeScriptCalls(
         if (!isInvocation(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
         const site = resolvedSites.get(node);
         if (!site?.length) {
-          unresolvedCalls.push({ file, ...sourceLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope" });
+          unresolvedCalls.push({ file, ...compilerLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope" });
         }
       });
     }
@@ -107,11 +111,21 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     const { program, checker } = context.project;
     const index = indexTypeScriptDeclarations(context);
     const calls = collectTypeScriptCalls(checker, index, { includeUnresolved });
-    const { ownership } = collectElectronIpc(program, checker, index);
+    const ipc = collectElectronIpc(program, checker, index);
+    const sources = sourceMappings(context);
+    let relationships = ipc.ownership.apply(calls.relationships);
+    let { unresolvedCalls } = calls;
+    if (sources.mapped.size) {
+      const declarations = mappedDeclarations(index, sources);
+      const result = mappedDependencies({ relationships, moduleNodes: ipc.nodes, relocateHandler: ipc.relocateHandler },
+        sources, declarations);
+      relationships = result.relationships;
+      if (unresolvedCalls) unresolvedCalls = mappedUnresolvedCalls(unresolvedCalls, sources, result.resolvedCalls);
+    }
     return {
       ...context.reportMetadata,
-      ...(calls.unresolvedCalls && { unresolvedCalls: calls.unresolvedCalls }),
-      calls: ownership.apply(calls.relationships).map(
+      ...(unresolvedCalls && { unresolvedCalls }),
+      calls: relationships.map(
         ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),
       ),
     };

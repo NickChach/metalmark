@@ -1,7 +1,8 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
 import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker } from "typescript/sync";
-import { sourceLocation, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
 
@@ -66,7 +67,7 @@ export function collectParameterSignatures(checker: Checker, index: TypeScriptDe
         kind: SyntaxKind[node.kind],
         ...(name && { name: name.getText(source) }),
         file,
-        ...sourceLocation(source, node),
+        ...compilerLocation(source, node, { end: "body" in node && node.body ? node.body.pos : node.end }),
         ...(ownerIds && { ownerIds }),
         parameters,
       });
