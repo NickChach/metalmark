@@ -24,6 +24,7 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "git / swapping two imported targets changes their shared caller",
     "git / whitespace and ordinary comments inside declarations do not change impact",
     "git / JSX comments are ignored while rendered spaces remain significant",
+    "git / comments and line breaks can change suppression coverage without changing directive text",
     "git / syntax boundaries, literals, directives and binding keywords remain significant",
   ],
   "dashboard.mjs": [

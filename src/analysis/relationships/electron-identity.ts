@@ -15,9 +15,10 @@ function handlerId(file: string, direction: ChannelDirection, name: string, ordi
   return ordinal === 1 ? base : `${base}#${ordinal}`;
 }
 
-/** Keep registration identity available for MDX relocation without adding fields to public nodes. */
+/** Keep registration identity available for relocation without adding fields to public nodes. */
 export function handlerIdentities() {
   const counts = new Map<string, number>();
+  const originalSites = new Map<string, Map<number, number>>();
   const registrations = new Map<string, { direction: ChannelDirection; name: string; ordinal: number }>();
   return {
     register(file: string, direction: ChannelDirection, name: string) {
@@ -28,10 +29,19 @@ export function handlerIdentities() {
       registrations.set(id, { direction, name, ordinal });
       return id;
     },
-    relocate(id: string, file: string) {
+    relocate(id: string, file: string, originalOffset?: number) {
       const registration = registrations.get(id);
       if (!registration) throw new Error(`Missing IPC registration for ${id}`);
-      return handlerId(file, registration.direction, registration.name, registration.ordinal);
+      const { direction, name, ordinal } = registration;
+      if (originalOffset === undefined) return handlerId(file, direction, name, ordinal);
+      // Supplemental outputs have independent compiler ordinals. Number each
+      // original registration once, in the order supplied by the source mapper.
+      const key = handlerId(file, direction, name, 1);
+      const sites = originalSites.get(key) ?? new Map<number, number>();
+      originalSites.set(key, sites);
+      const number = sites.get(originalOffset) ?? sites.size + 1;
+      sites.set(originalOffset, number);
+      return handlerId(file, direction, name, number);
     },
   };
 }

@@ -133,6 +133,7 @@ function mappedModules(
   { mapped }: SourceMappings, { relocated }: MappedDeclarations,
 ) {
   const result = new Map<string, ModuleNode>();
+  const handlers: { node: Extract<ModuleNode, { kind: "ipc-handler" }>; mapping: MappedSource; pos: number }[] = [];
   for (const mapping of mapped.values()) {
     const node = fileNode(mapping.file);
     result.set(node.id, node);
@@ -147,10 +148,13 @@ function mappedModules(
         relocated.set(node.id, undefined);
         continue;
       }
-      const id = relocateHandler(node.id, mapping.file);
-      relocated.set(node.id, id);
-      result.set(id, { ...originalSite(mapping, node, original.range.pos), id });
+      handlers.push({ node, mapping, pos: original.range.pos });
     }
+  }
+  for (const { node, mapping, pos } of handlers.sort((a, b) => a.pos - b.pos)) {
+    const id = relocateHandler(node.id, mapping.file, pos);
+    relocated.set(node.id, id);
+    result.set(id, { ...originalSite(mapping, node, pos), id });
   }
   return [...result.values()];
 }

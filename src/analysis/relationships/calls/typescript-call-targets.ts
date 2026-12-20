@@ -3,7 +3,7 @@ import {
   isCallExpression, isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
   isTaggedTemplateExpression,
 } from "typescript/ast/is";
-import { CheckFlags, type Checker } from "typescript/sync";
+import { CheckFlags, SignatureKind, type Checker } from "typescript/sync";
 import { staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
 import { isAwaitedImportMember, isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../../syntax/typescript-bindings.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
@@ -31,6 +31,12 @@ export function resolveTypeScriptCall(call: Invocation, checker: Checker, index:
   if (!target) return;
   const receiver = access?.receiver;
   const construction = isNewExpression(call);
+  if (receiver && construction) {
+    const property = index.resolveMember(target, "property");
+    if (property && checker.getSignaturesOfType(checker.getTypeAtLocation(callee), SignatureKind.Construct).length) {
+      return property;
+    }
+  }
   let handle = target.valueDeclaration;
   if (!handle) {
     // Mapped types such as Pick retain the original declaration on a synthetic member.

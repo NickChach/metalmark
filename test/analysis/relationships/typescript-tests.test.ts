@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { buildTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
+import { testsForSymbols } from "../../../src/analysis/test-prioritisation.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
@@ -209,6 +210,65 @@ test("excludes literal skip options on tests, suites, Node subtests and Vitest t
     ["function:node.test.ts#run", [7]],
     ["function:vitest.test.ts#run", [6, 8]],
   ]);
+});
+
+test("prioritises tests constructing an indexed property through a static key", () => {
+  using fixture = createTempDirectory("property-constructor");
+  const config = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { strict: true, module: "Node16", types: [] },
+  }, {
+    "ambient.d.ts": 'declare module "node:test" { export function test(name: string, run: () => void): void }',
+    "services.ts": "export class Service {}\nexport const registry = { Service };",
+    "services.test.ts": [
+      'import { test } from "node:test";',
+      'import { registry } from "./services";',
+      'test("direct", () => { new registry.Service(); });',
+      'test("literal", () => { new registry["Service"](); });',
+      'const key = "Service";',
+      'test("dynamic", () => { new registry[key](); });',
+    ].join("\n"),
+  });
+  const property = "property:services.ts#registry.Service";
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  for (const kind of ["CALLS", "TESTS"]) {
+    const edges = graph.edges.filter(edge => edge.kind === kind && edge.to === property);
+    expect(edges.flatMap(edge => edge.evidence.map(site => site.line))).toEqual([3, 4]);
+  }
+  const { tests } = testsForSymbols(config, ["class:services.ts#Service"]);
+  expect(tests.map(t => [t.file, t.distance])).toEqual([["services.test.ts", 2]]);
+  expect(tests[0].reasons[0].path.map(edge => edge.to)).toEqual([property, "class:services.ts#Service"]);
+});
+
+test("excludes skipped node:test descendants at each depth without suppressing unrelated receivers", () => {
+  using fixture = createTempDirectory("nested-subtests");
+  const config = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { strict: true, module: "Node16", types: [] },
+  }, {
+    "ambient.d.ts": [
+      'declare module "node:test" {',
+      "  type Run = (t: { test: typeof test }) => void;",
+      "  export function test(name: string, run: Run): void;",
+      "  export function test(name: string, options: { skip: boolean | string }, run: Run): void;",
+      "}",
+    ].join("\n"),
+    "nested.test.ts": [
+      'import { test } from "node:test";',
+      "function hit() {}",
+      'test("root", t => t.test("child", sub => {',
+      '  sub.test("disabled", { skip: true }, () => hit());',
+      '  sub.test("active", inner => {',
+      '    inner.test("disabled", { skip: "reason" }, () => hit());',
+      '    inner.test("enabled", { skip: false }, () => hit());',
+      '    { const inner = { test: (_opts: unknown, run: () => void) => run() }; inner.test({ skip: true }, () => hit()); }',
+      "  });",
+      "}));",
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const tests = graph.edges.filter(edge => edge.kind === "TESTS" && edge.to === "function:nested.test.ts#hit");
+  expect(tests.flatMap(edge => edge.evidence.map(site => site.line))).toEqual([7, 8]);
 });
 
 test("tracks callback-only node:test registrations through impact", () => {

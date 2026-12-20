@@ -97,7 +97,9 @@ export function collectTypeScriptCalls(
       walkTypeScriptNodes(source.statements, node => {
         if (!isInvocation(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
         const site = resolvedSites.get(node);
-        if (!site?.length) {
+        // A compiler-only target will be dropped during projection. Keep the invocation
+        // as a candidate until all copies of its original site have been reconciled.
+        if (!site?.some(edge => edge.kind === "CALLS" && !index.generatedIds.has(edge.to))) {
           unresolvedCalls.push({ file, ...compilerLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope" });
         }
       });

@@ -143,15 +143,24 @@ function inlineCallback(call: CallExpression, runner: TestRunner) {
   }
 }
 
-// Subtests are also inline callbacks. Check the context binding before suppressing
-// a callback so unrelated methods named "test" still get the usual traversal.
-function skippedNodeSubtest(call: CallExpression, context: Node, checker: Checker) {
-  const member = staticMemberAccess(unwrapExpression(call.expression));
-  if (member?.key !== "test" || !skippedByOptions(call, "node:test")) return;
-  const receiver = unwrapExpression(member.receiver);
-  if (isIdentifier(receiver) && checker.getSymbolAtLocation(receiver)?.valueDeclaration?.resolve() === context) {
-    return inlineCallback(call, "node:test");
+// The walker visits each registration before its callback. Track actual parameter
+// declarations so a shadowed name or an unrelated .test() never inherits skip rules.
+function nodeSubtests(context: Node, checker: Checker) {
+  const contexts = new Set([context]);
+  const skipped = new Map<Node, CallExpression>();
+  function visit(call: CallExpression) {
+    const member = staticMemberAccess(unwrapExpression(call.expression));
+    if (member?.key !== "test") return;
+    const receiver = unwrapExpression(member.receiver);
+    if (!isIdentifier(receiver)) return;
+    const declaration = checker.getSymbolAtLocation(receiver)?.valueDeclaration?.resolve();
+    if (!declaration || !contexts.has(declaration)) return;
+    const callback = inlineCallback(call, "node:test");
+    if (!callback) return;
+    if (skippedByOptions(call, "node:test")) skipped.set(callback, call);
+    else if (callback.parameters[0]) contexts.add(callback.parameters[0]);
   }
+  return { visit, skipped };
 }
 
 export function collectTypeScriptTests(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
@@ -178,12 +187,9 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
         }
 
         const context = resolved.runner === "node:test" ? callback.parameters[0] : undefined;
-        const skippedCallbacks = context && new Map<Node, CallExpression>();
+        const subtests = context && nodeSubtests(context, checker);
         walkCallsInExecutionScope([...callback.parameters, callback.body], call => {
-          if (context && skippedCallbacks && isCallExpression(call)) {
-            const nested = skippedNodeSubtest(call, context, checker);
-            if (nested) skippedCallbacks.set(nested, call);
-          }
+          if (subtests && isCallExpression(call)) subtests.visit(call);
           const target = resolveTypeScriptCall(call, checker, index);
           if (!target) return;
           relationships.push({
@@ -193,7 +199,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
             evidence: { file, ...compilerLocation(source, call) },
           });
         }, {
-          skipDeclarations: skippedCallbacks,
+          skipDeclarations: subtests?.skipped,
           includeInlineCallbacks: true,
           includeLocalFunctions: resolved.runner === "@playwright/test",
         });

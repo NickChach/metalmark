@@ -131,6 +131,36 @@ export const ipcRenderer: { invoke(channel: string): Promise<unknown> }
   });
 }
 
+export function splitHandlerProject() {
+  const first = 'ipcMain.on("sync", () => price(1))';
+  const second = 'ipcMain.on("sync", () => tax(2))';
+  const document = first + "\n" + second;
+  const prefix = 'import { ipcMain } from "electron"\nimport { price } from "./money"\nimport { tax } from "./tax"\n';
+  // The compiler sees the second registration first, then repeats it in a supplemental output.
+  return project({
+    [panel]: document,
+    "tsconfig.json": mapperConfig({ [document]: {
+      ...projection(document, second, prefix),
+      supplemental: [projection(document, first, prefix), projection(document, second, prefix)],
+    } }),
+    "src/tax.ts": "export function tax(n: number) { return n }",
+    "node_modules/electron/index.d.ts": "export const ipcMain: { on(channel: string, fn: () => void): void }",
+  });
+}
+
+export function hiddenTargetProject() {
+  const script = "export const result = choose(1)";
+  const prefix = 'import { price } from "./money"\nlet choose = price\nexport default function generated() {}\n';
+  return project({
+    [panel]: script,
+    "tsconfig.json": mapperConfig({ [script]: {
+      ...projection(script, script, prefix),
+      supplemental: [projection(script, "choose(1)", prefix)],
+    } }),
+    "src/consumer.ts": 'import component from "./Card.panel"\ncomponent()',
+  });
+}
+
 export function helperProject() {
   const script = `export function direct() { return price(1) }
 export function uncertain() { return choose(2) }

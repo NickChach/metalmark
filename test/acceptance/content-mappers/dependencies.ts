@@ -13,8 +13,8 @@ import type { findDependents } from "../../../src/graph/dependency-traversal.ts"
 import { runCli } from "../../fixtures/run-cli.ts";
 import { commitBaseline } from "../phase-iii/project.ts";
 import {
-  card, collectorProject, consumerProject, edited, helperProject, inferredProject, money, moved, suite, utility, vueFiles, vueScripts,
-  wrappedProject,
+  card, collectorProject, consumerProject, edited, helperProject, hiddenTargetProject, inferredProject, money, moved,
+  splitHandlerProject, suite, utility, vueFiles, vueScripts, wrappedProject,
 } from "./dependency-project.ts";
 import { id, optIn, panel, report, tsc } from "./project.ts";
 
@@ -231,6 +231,15 @@ test("CM-GENERATED / a conditional helper cannot invent either target or a publi
   assert.ok(!graph.nodes.some(n => /#(?:price|choose|flag|issue)$/.test(n.id) && "file" in n && n.file === panel));
 });
 
+test("CM-CALLS / authored calls to hidden targets remain unresolved once per original site", () => {
+  const result = observe<Calls>(hiddenTargetProject, "-calls", "-include-unresolved")();
+  assert.deepEqual(result.calls, []);
+  assert.deepEqual(result.unresolvedCalls?.filter(c => c.file !== utility).sort((a, b) => a.file.localeCompare(b.file)), [
+    { ...site(panel, 1, 23), reason: "no-local-target" },
+    { ...site("src/consumer.ts", 2, 1), reason: "no-local-target" },
+  ]);
+});
+
 test("CM-GENERATED / formatted types hide compiler-only names and retain safe inference", () => {
   for (const nodes of [helperSymbols().symbols, helpers().nodes]) {
     const receipt = nodes.find(n => n.id === "variable:" + panel + "#receipt");
@@ -317,6 +326,24 @@ test("CM-REGRESSION / Electron IPC preserves channel, handler and callback owner
     call(handler, id, panel, 14, 31),
     call("function:" + panel + "#repeat", "function:src/loop.ts#retry", panel, 15, 56),
     call("function:src/loop.ts#retry", "function:" + panel + "#repeat", "src/loop.ts", 2, 51),
+  ]);
+});
+
+test("CM-REGRESSION / supplemental IPC handlers use distinct original registrations in source order", () => {
+  const graph = observe<GraphReport>(splitHandlerProject, "-graph")();
+  const resolved = observe<Calls>(splitHandlerProject, "-calls")();
+  const handler = "ipc-handler:" + panel + "#send:sync";
+  assert.deepEqual(graph.nodes.filter(node => node.kind === "ipc-handler"), [
+    { id: handler, kind: "ipc-handler", name: "sync", ...site(panel, 1, 12) },
+    { id: handler + "#2", kind: "ipc-handler", name: "sync", ...site(panel, 2, 12) },
+  ]);
+  assert.deepEqual(locations(graph.edges.filter(edge => edge.from === "ipc-channel:send:sync")), [
+    ["ipc-channel:send:sync", "IPC", handler, panel, 1, 12],
+    ["ipc-channel:send:sync", "IPC", handler + "#2", panel, 2, 12],
+  ].sort());
+  checkCalls(resolved.calls, graph.edges, [
+    call(handler, id, panel, 1, 26),
+    call(handler + "#2", "function:src/tax.ts#tax", panel, 2, 26),
   ]);
 });
 

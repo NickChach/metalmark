@@ -195,6 +195,25 @@ test("git / JSX comments are ignored while rendered spaces remain significant", 
   assert.deepEqual(changes(dir.path).map(c => [c.id, c.status]), [["function:view.tsx#Label", "modified"]]);
 });
 
+test("git / comments and line breaks can change suppression coverage without changing directive text", () => {
+  using dir = createTempDirectory("phase-iii-suppression");
+  const source = [
+    "export function checked() {\n  // @ts-ignore\n  return 42 + true;\n}",
+    "export function retained() {\n  // @ts-expect-error\n  return 43 + true;\n}",
+    'export function wrapped() {\n  // @ts-expect-error\n  const count: number = "x";\n  return count;\n}',
+  ].join("\n");
+  project(dir.path, { "prices.ts": source });
+  commitBaseline(dir.path);
+  edit(dir.path, source.replace("return 42", "/* note */\n  return 42")
+    .replace("return 43", "\n  // note\n  return 43").replace("const count", "const\n    count"));
+  const { changes, diagnostics } = command(dir.path, "diff");
+  assert.deepEqual(diagnostics.baseline, []);
+  assert.deepEqual(diagnostics.head.map((d: { code: string }) => d.code).sort(), ["TS2322", "TS2365", "TS2578"]);
+  assert.deepEqual(changes.map((c: Change) => [c.id, c.status]), [
+    [fn("checked"), "modified"], [fn("wrapped"), "modified"],
+  ]);
+});
+
 test("git / syntax boundaries, literals, directives and binding keywords remain significant", () => {
   using dir = createTempDirectory("phase-iii-syntax");
   const source = [
