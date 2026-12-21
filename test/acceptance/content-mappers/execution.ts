@@ -76,6 +76,49 @@ for (const [command, args] of Object.entries(commands)) {
   });
 }
 
+const mappedFunction = "function:" + panel + "#total";
+const mappedSource = "export function total() { return 1 }";
+
+function failingMapperProject() {
+  return project({
+    [panel]: mappedSource,
+    "tsconfig.json": JSON.stringify({ ...config, contentMappers: [{ package: "panel-mapper", options: { crash: true } }] }),
+  });
+}
+
+test("CM-DIAGNOSTICS / tests retain mapper diagnostics for an unavailable mapped symbol", () => {
+  using p = failingMapperProject();
+  for (const enabled of [false, true]) {
+    const result = invoke(p.dir, "-tests", "-symbol", mappedFunction, ...(enabled ? [optIn] : []));
+    assert.equal(result.status, 1);
+    assert.ok(result.stdout, result.stderr);
+    const { error, diagnostics } = JSON.parse(result.stdout);
+    assert.equal(error.code, "UNKNOWN_SYMBOL_ID");
+    assert.equal(error.symbolId, mappedFunction);
+    if (enabled) {
+      assert.ok(diagnostics.some((d: Diagnostic) => d.code === "TS18069" && d.file === panel && d.message.includes("panel-mapper")));
+      assert.ok(p.transforms().some(t => t.file === panel));
+    } else {
+      assert.ok(diagnostics.some((d: Diagnostic) => d.code === "TS18068" && d.message.includes(optIn)));
+      assert.deepEqual(p.events(), []);
+    }
+  }
+});
+
+test("CM-DIAGNOSTICS / experiments check mapper coverage before resolving a mapped symbol", () => {
+  using p = failingMapperProject();
+  const args = ["-experiment", "-symbol", mappedFunction, "-delete-function"];
+  const disabled = invoke(p.dir, ...args);
+  assert.equal(disabled.status, 1);
+  assert.match(disabled.stderr, /incomplete mapper coverage.*-run-external-code/i);
+  assert.deepEqual(p.events(), []);
+  const failed = invoke(p.dir, ...args, optIn);
+  assert.equal(failed.status, 1);
+  assert.match(failed.stderr, /incomplete mapper coverage.*panel-mapper/i);
+  assert.ok(p.transforms().some(t => t.file === panel));
+  assert.equal(readFileSync(join(p.dir, panel), "utf8"), mappedSource);
+});
+
 test("CM-SECURITY / project configuration cannot opt itself in", () => {
   using p = project({ "tsconfig.json": JSON.stringify({ ...config, runExternalCode: true }) });
   const result = invoke(p.dir, "-inspect");
@@ -127,12 +170,11 @@ test("CM-SECURITY / Git rejects snapshot-provided mapper manifests", () => {
 });
 
 test("CM-SECURITY / experiments refuse edits to mapped text", () => {
-  const source = "export function total() { return 1 }";
-  using p = project({ [panel]: source });
-  const result = invoke(p.dir, "-experiment", "-symbol", "function:" + panel + "#total", "-delete-function", optIn);
+  using p = project({ [panel]: mappedSource });
+  const result = invoke(p.dir, "-experiment", "-symbol", mappedFunction, "-delete-function", optIn);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /mapped source/i);
-  assert.equal(readFileSync(join(p.dir, panel), "utf8"), source);
+  assert.equal(readFileSync(join(p.dir, panel), "utf8"), mappedSource);
 });
 
 test("CM-MDX / imports found only through MDX report disabled and failed mappers", () => {

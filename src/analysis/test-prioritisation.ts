@@ -5,6 +5,7 @@ import { dependencyKinds, type DependencyKind } from "../graph/dependency-graph.
 import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } from "../graph/dependency-reachability.ts";
 import { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import type { ProjectInput } from "../project/project-input.ts";
+import type { ProjectReportMetadata } from "../project/typescript-project-diagnostics.ts";
 import { compareGitDeclarations, type GitComparison } from "./git/git-diff.ts";
 import { buildTypeScriptGraph, dependencyGraphOptions } from "./graph/typescript-graph.ts";
 
@@ -85,11 +86,20 @@ export function prioritiseTests(targetIds: readonly string[], snapshots: readonl
   }).sort((a, b) => a.distance - b.distance || compareText(a.file, b.file));
 }
 
+export class UnknownTestTargetError extends UnknownSymbolIdError {
+  readonly metadata: ProjectReportMetadata;
+
+  constructor(id: string, { configPath, diagnostics }: ProjectReportMetadata) {
+    super(id);
+    this.metadata = { configPath, diagnostics };
+  }
+}
+
 export function testsForSymbols(configFile: ProjectInput, requestedIds: readonly string[]) {
   const graph = buildTypeScriptGraph(configFile, { ...dependencyGraphOptions, includeDiagnostics: true });
   const targetIds = [...new Set(requestedIds)].sort();
   for (const id of targetIds) {
-    if (!graph.incoming.has(id)) throw new UnknownSymbolIdError(id);
+    if (!graph.incoming.has(id)) throw new UnknownTestTargetError(id, graph);
   }
   const snapshots = [{ graph }];
   return {

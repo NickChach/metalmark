@@ -4,6 +4,11 @@ import type { TypeScriptProjectContext } from "../../../project/typescript-proje
 import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
 import { baselineOffset, type EditedFile } from "./source-edits.ts";
 
+export function requireMapperCoverage(diagnostics: readonly ProjectDiagnostic[] = []) {
+  const failure = diagnostics.find(isMapperFailure);
+  if (failure) throw new Error(`Cannot compare experiments with incomplete mapper coverage. ${failure.message}`);
+}
+
 export function locateDiagnostics(
   context: TypeScriptProjectContext,
   files: ReadonlyMap<string, EditedFile>,
@@ -11,12 +16,11 @@ export function locateDiagnostics(
   modified: boolean,
   additional: readonly ProjectDiagnostic[],
 ) {
+  // MDX imports can reveal additional mapped sources after the project check.
+  requireMapperCoverage(additional);
   const directory = dirname(context.configPath);
   const keys = new Set<string>();
   const entries = [...(context.reportMetadata.diagnostics ?? []), ...additional].map(diagnostic => {
-    if (isMapperFailure(diagnostic)) {
-      throw new Error(`Cannot compare experiments with incomplete mapper coverage. ${diagnostic.message}`);
-    }
     const key = diagnosticKey(diagnostic);
     if (key !== undefined) keys.add(key);
     return { diagnostic, key };

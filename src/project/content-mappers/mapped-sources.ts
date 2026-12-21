@@ -11,6 +11,13 @@ interface MapperInspection {
   incompleteFiles: string[];
 }
 
+function mapperIdentity(identity: string) {
+  const separator = identity.lastIndexOf("@");
+  return separator > 0
+    ? { name: identity.slice(0, separator), version: identity.slice(separator + 1) }
+    : { name: identity };
+}
+
 export function inspectMappers(context: TypeScriptProjectContext): MapperInspection[] {
   const { project, reportMetadata: { diagnostics }, runExternalCode: enabled, resolveMapperIdentity } = context;
   const registrations = mapperRegistrations(project.parsedCommandLine.raw);
@@ -25,9 +32,11 @@ export function inspectMappers(context: TypeScriptProjectContext): MapperInspect
     };
     entries.set(name, entry);
     // TypeScript reports the manifest name and version even when the registration uses an alias.
-    if (registrations.length > 1) {
-      const identity = resolveMapperIdentity(name);
-      if (identity) identities.set(identity, identities.has(identity) ? null : entry);
+    const identity = resolveMapperIdentity(name);
+    if (identity) {
+      const { version } = mapperIdentity(identity);
+      if (version) entry.version = version;
+      identities.set(identity, identities.has(identity) ? null : entry);
     }
   }
 
@@ -37,13 +46,12 @@ export function inspectMappers(context: TypeScriptProjectContext): MapperInspect
   for (const { source, file } of sourceMappings(context).mapped.values()) {
     if (!source.contentMapper || source.canonicalSourceFileName) continue;
     const identity = source.contentMapper;
-    const separator = identity.lastIndexOf("@");
-    const name = separator > 0 ? identity.slice(0, separator) : identity;
+    const { name, version } = mapperIdentity(identity);
     // A null match means two registrations share this identity. Falling back to either name would misattribute files.
     const match = identities.get(identity);
     const entry = match === undefined ? entries.get(entries.size === 1 ? registrations[0].package : name) : match;
     if (!entry) throw new Error(`Cannot uniquely match content mapper '${identity}' to a registered package.`);
-    if (separator > 0) entry.version = identity.slice(separator + 1);
+    if (version) entry.version = version;
     if (!enabled || failed.has(file)) {
       entry.incompleteFiles.push(file);
       if (enabled) entry.status = "failed";

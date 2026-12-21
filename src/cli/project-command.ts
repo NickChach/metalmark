@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
+import type { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import type { ProjectRequest } from "../project/project-input.ts";
+import type { ProjectReportMetadata } from "../project/typescript-project-diagnostics.ts";
 
 export const projectOptions = {
   project: { type: "string" },
@@ -10,6 +12,16 @@ export const projectOptions = {
 interface CommandResult {
   report: unknown;
   exitCode?: number;
+}
+
+export function unknownSymbolResult(error: UnknownSymbolIdError, metadata: ProjectReportMetadata): CommandResult {
+  return {
+    exitCode: 1,
+    report: {
+      ...metadata,
+      error: { code: "UNKNOWN_SYMBOL_ID", symbolId: error.id, message: error.message },
+    },
+  };
 }
 
 export interface ProjectCommand {

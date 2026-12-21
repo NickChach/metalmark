@@ -16,6 +16,16 @@ test("CM-CONFIG / disabled files are listed but never counted as mapped", () => 
   checkMapper(result, "panel-mapper", "disabled", [], [panel]);
 });
 
+test("CM-CONFIG / inspection reports the installed mapper version without eligible files", () => {
+  using p = project({ "tsconfig.json": JSON.stringify({ ...config, include: ["src/*.ts"] }) });
+  for (const enabled of [false, true]) {
+    const result = report<Inspection>(p.dir, "-inspect", ...(enabled ? [optIn] : []));
+    assert.deepEqual(result.sourceFiles, ["src/money.ts"]);
+    checkMapper(result, "panel-mapper", enabled ? "active" : "disabled", [], [], "1.2.3");
+  }
+  assert.deepEqual(p.events(), []);
+});
+
 test("CM-CONFIG / active and disabled inspections are independent", () => {
   using p = project({ [panel]: valid });
   const result = report<Inspection>(p.dir, "inspect", "--run-external-code");

@@ -3,7 +3,7 @@ import { compareDependencyGraphs, dependencyKey } from "../../../graph/dependenc
 import type { ProjectInput } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { createTypeScriptExperimentRunner } from "../../typescript-experiments.ts";
-import { compareDiagnostics, locateDiagnostics } from "./diagnostic-delta.ts";
+import { compareDiagnostics, locateDiagnostics, requireMapperCoverage } from "./diagnostic-delta.ts";
 import { applySourceEdits, editedOffset, type SourceEdit } from "./source-edits.ts";
 
 export type TransformationMode = "isolated" | "coordinated";
@@ -23,6 +23,7 @@ export function runSourceTransformation(
     if (context.project.program.getCompilerOptions().noCheck) {
       throw new Error("Experiments require semantic checking. Set compilerOptions.noCheck to false in the selected project.");
     }
+    requireMapperCoverage(context.reportMetadata.diagnostics);
     const { edits, validate } = plan(context);
     if (edits.some(({ source }) => source.contentMapper || source.canonicalSourceFileName)) {
       throw new Error("Experiments cannot edit content-mapped sources.");
@@ -38,6 +39,7 @@ export function runSourceTransformation(
   });
   const files = new Map([...baseline.files.values()].map(({ path, content }) => [path, content]));
   return analyze(context => {
+    requireMapperCoverage(context.reportMetadata.diagnostics);
     baseline.validate?.(context, path => {
       const ranges = baseline.files.get(realpath(path))?.ranges ?? [];
       return offset => editedOffset(offset, ranges);

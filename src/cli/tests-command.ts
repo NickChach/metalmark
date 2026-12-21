@@ -1,7 +1,8 @@
 import { parseArgs } from "node:util";
-import { testsForChanges, testsForSymbols } from "../analysis/test-prioritisation.ts";
+import { testsForChanges, testsForSymbols, UnknownTestTargetError } from "../analysis/test-prioritisation.ts";
+import { isMapperFailure } from "../project/content-mappers/mapper-diagnostics.ts";
 import { comparisonOptions, comparisonUsage, gitComparison } from "./diff-command.ts";
-import { requireProject, type ProjectCommand } from "./project-command.ts";
+import { requireProject, unknownSymbolResult, type ProjectCommand } from "./project-command.ts";
 
 export const testsCommand: ProjectCommand = {
   description: "Prioritise test files for symbols or Git changes with dependency paths. Defaults to HEAD versus WORKTREE.",
@@ -17,7 +18,12 @@ export const testsCommand: ProjectCommand = {
         throw new Error("Specify either --symbol or Git comparison options.");
       }
       if (values.symbol.includes("")) throw new Error("--symbol requires a nonempty ID.");
-      return { report: testsForSymbols(config, values.symbol) };
+      try {
+        return { report: testsForSymbols(config, values.symbol) };
+      } catch (error) {
+        if (!(error instanceof UnknownTestTargetError) || !error.metadata.diagnostics?.some(isMapperFailure)) throw error;
+        return unknownSymbolResult(error, error.metadata);
+      }
     }
     return { report: testsForChanges(config, gitComparison(values)) };
   },

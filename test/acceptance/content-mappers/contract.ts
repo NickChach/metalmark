@@ -9,6 +9,8 @@ export const requiredCases = {
       `CM-SECURITY / ${command} defaults to no execution`,
       `CM-CONFIG / ${command} propagates execution permission`,
     ]),
+    "CM-DIAGNOSTICS / tests retain mapper diagnostics for an unavailable mapped symbol",
+    "CM-DIAGNOSTICS / experiments check mapper coverage before resolving a mapped symbol",
     "CM-SECURITY / project configuration cannot opt itself in",
     "CM-SECURITY / a patch cannot introduce a new executable",
     "CM-SECURITY / Git rejects changed inherited options before launching either mapper",
@@ -22,6 +24,7 @@ export const requiredCases = {
   ],
   "ingestion.ts": [
     "CM-CONFIG / disabled files are listed but never counted as mapped",
+    "CM-CONFIG / inspection reports the installed mapper version without eligible files",
     "CM-CONFIG / active and disabled inspections are independent",
     "CM-CONFIG / compiler control verifies inherited eligibility and options",
     "CM-CONFIG / multiple mappers preserve options, exclusions and import-only sources",
