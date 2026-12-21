@@ -6,7 +6,9 @@ import type { DependencyEdge, DependencyKind } from "../../../src/graph/dependen
 import type { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
 import { checkMapper, optIn, report, tsc, vueProject, type Inspection } from "./project.ts";
-import { app, badge, card, controls, files, label, list, otherMapper, toolbar, unknown, unresolvedFiles, unused } from "./vue-project.ts";
+import {
+  app, badge, card, controls, dynamicFiles, files, label, list, otherMapper, toolbar, unknown, unresolvedFiles, unused,
+} from "./vue-project.ts";
 
 type Calls = ReturnType<typeof resolveTypeScriptCalls>;
 type Impact = ReturnType<typeof findDependents> & { diagnostics?: unknown[] };
@@ -122,7 +124,8 @@ test("CM-RENDERS / an unresolved global cannot hide its valid sibling or invent 
 });
 
 test("CM-RENDERS / imports, strings, comments, runtime choices and loop shadows add no renders", () => {
-  const edges = graph().edges;
+  using p = vueProject(dynamicFiles);
+  const { edges } = report<GraphReport>(p.path, "-graph", optIn);
   for (const child of [unused, badge, toolbar]) {
     assert.ok(edges.some(e => e.from === component(controls) && e.kind === "IMPORTS" && e.to === component(child)), child);
   }

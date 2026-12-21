@@ -251,15 +251,16 @@ npm run --silent audit -- content-mappers --json > /tmp/metalmark-content-mapper
 
 The audit covers [execution and ingestion](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion),
 [generic source mapping](../../vue_support_proposal.md#phase-3--generic-source-mapping-infrastructure),
-[generic dependency analysis](../../vue_support_proposal.md#phase-4--generic-dependency-analysis-integration)
-and [Vue semantics](../../vue_support_proposal.md#phase-5--vue-specific-semantic-analysis).
+[generic dependency analysis](../../vue_support_proposal.md#phase-4--generic-dependency-analysis-integration),
+[Vue semantics](../../vue_support_proposal.md#phase-5--vue-specific-semantic-analysis)
+and [diagnostics and coverage](../../vue_support_proposal.md#phase-6--diagnostics-and-analysis-coverage).
 It typechecks and builds the CLI, then checks each required case exactly once.
 Missing dependencies, failed, missing, duplicate, skipped or unregistered cases and TODOs fail the audit.
 The default release audit excludes content mappers. To validate just the fixture
 expectations with the pinned compiler, run the following command.
 
 ```sh
-node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping,dependencies,vue}.ts
+node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping,dependencies,vue,diagnostics}.ts
 ```
 
 | Area | Required evidence |
@@ -378,3 +379,30 @@ expression token in the original document, using one-based UTF-16 coordinates.
   Vue-shaped documents. Neither may infer Vue template relationships from markup alone.
 
 These are required development cases. Missing Vue relationships fail the opt-in audit.
+
+### Phase 6 — Diagnostics and analysis coverage
+
+Run [Phase 6 alone](content-mappers/diagnostics.ts) with Git and the same prepared Vue dependencies.
+
+```sh
+npm run build:cli
+node --test --test-isolation=none test/acceptance/content-mappers/diagnostics.ts
+```
+
+The [diagnostic fixtures](content-mappers/diagnostic-project.ts) check the pinned compiler independently
+of Metalmark. One temporary project supplies a manifest that hides the TypeScript AST API from the Vue
+mapper. This elicits a real `vue7` diagnostic without changing the installed compiler.
+
+- Check TypeScript errors in native code, script setup and two template calls after an emoji. Compare
+  original one-based UTF-16 locations across repeated runs and keep usable calls, impact and test results.
+- Attribute `vue1` to the configuration and `vue7` to the affected component. Preserve custom mapper
+  prefixes and distinct sites outside copied spans, including files discovered only through MDX.
+- Check that failed initialisation, rejected mappings and failed Vue transforms cannot inflate the
+  mapped file count. A valid sibling must remain mapped.
+- Report incomplete coverage for a runtime component choice and a mapper that copies authored code
+  without providing mappings. Both fixtures compile cleanly. The reports must retain supported
+  evidence and distinguish Metalmark warnings from compiler errors.
+- Exercise disabled, unavailable and crashed mappers, rejection of an experiment after failed startup,
+  and Git test selection when only one snapshot registers a mapper. Existing execution and mapping
+  cases also check refusal of unmappable edits.
+- Compare clean native impact and test reports with and without execution permission.

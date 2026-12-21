@@ -119,11 +119,17 @@ const active = ref(true)
   <div title="Unused">Badge &lt;Toolbar /&gt;</div>
   <!-- <Unused /> {{ record() }} -->
   <span>Toolbar</span>
-  <component :is="active ? Badge : Toolbar" />
+  <span v-if="active" />
   <section v-for="Badge in [() => null]"><Badge /></section>
   <button v-for="record in [() => 1]" @click="record()">Local</button>
 </template>
 `,
+};
+
+// Keep the runtime choice out of cases that require complete, diagnostic-free analysis.
+export const dynamicFiles = {
+  ...files,
+  [controls]: files[controls].replace('<span v-if="active" />', '<component :is="active ? Badge : Toolbar" />'),
 };
 
 // Keep the intentional unresolved tag out of the clean application's diagnostics.
