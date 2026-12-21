@@ -1,6 +1,4 @@
-"use client";
-
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { impactView, indexChanges } from "../../report-model/impact-view";
 import type { ChangeSelection } from "../../report-model/navigation";
 import { ChangedFiles } from "../changed-files/ChangedFiles";
@@ -9,18 +7,16 @@ import { DependencyPath } from "../dependency-path/DependencyPath";
 import { GitDiff } from "../git-diff/GitDiff";
 import { ImpactGraph } from "../impact-graph/ImpactGraph";
 import { ReportViewSwitcher } from "../report-view-switcher/ReportViewSwitcher";
-import type { RepositoryReport, VisualiserReport } from "../../report-model/report";
+import type { RepositoryReport } from "../../report-model/report";
 import styles from "./visualiser-workspace.module.css";
 
-type SelectionProps =
-	| { selection: ChangeSelection; onNavigate: (selection: ChangeSelection) => void }
-	| { selection?: never; onNavigate?: never };
-
-type VisualiserWorkspaceProps = SelectionProps & {
-	report: VisualiserReport | RepositoryReport;
-	onExplore?: (id: string) => void;
-	canExplore?: (id: string) => boolean;
-};
+interface VisualiserWorkspaceProps {
+	report: RepositoryReport;
+	selection: ChangeSelection;
+	onNavigate: (selection: ChangeSelection) => void;
+	onExplore: (id: string) => void;
+	canExplore: (id: string) => boolean;
+}
 
 export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, canExplore }: VisualiserWorkspaceProps) {
 	const index = useMemo(() => indexChanges(report), [report]);
@@ -28,15 +24,13 @@ export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, 
 	const workspaceId = useId();
 	const impactPanelId = `${workspaceId}-impact-graph`;
 	const diffPanelId = `${workspaceId}-git-diff`;
-	const [local, setLocal] = useState<ChangeSelection>({ view: "impact-graph" });
-	const navigate = onNavigate ?? setLocal;
-	const model = impactView(index, selection ?? local);
+	const model = impactView(index, selection);
 	if (!model) return null;
 	const { current, change, changedName, selectedId, graph, cycles, description, steps, baseline } = model;
 	const { view } = current;
 
 	function focusSymbol(id: string) {
-		navigate({ changeId: id, view: "impact-graph" });
+		onNavigate({ changeId: id, view: "impact-graph" });
 	}
 
 	return (
@@ -50,14 +44,14 @@ export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, 
 						{ id: "git-diff", label: "Git diff", panelId: diffPanelId },
 					]}
 					selectedView={view}
-					onSelect={view => navigate({ ...current, view })}
+					onSelect={view => onNavigate({ ...current, view })}
 				/>
 
 				<ImpactGraph
 					id={impactPanelId}
 					hidden={view !== "impact-graph"}
 					graph={graph}
-					onSelect={symbolId => navigate({ ...current, symbolId })}
+					onSelect={symbolId => onNavigate({ ...current, symbolId })}
 				/>
 
 				{view === "impact-graph" && !!cycles?.length && <DependencyCycles cycles={cycles} symbolName={symbolName} />}
@@ -77,7 +71,7 @@ export function VisualiserWorkspace({ report, selection, onNavigate, onExplore, 
 				description={description}
 				steps={steps}
 				baseline={baseline}
-				onExplore={canExplore?.(selectedId) && onExplore ? () => onExplore(selectedId) : undefined}
+				onExplore={canExplore(selectedId) ? () => onExplore(selectedId) : undefined}
 			/>
 		</div>
 	);

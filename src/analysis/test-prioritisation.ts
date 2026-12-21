@@ -1,7 +1,7 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dependencyKinds, type DependencyEdge, type DependencyKind } from "../graph/dependency-graph.ts";
+import { dependencyKinds, type DependencyKind } from "../graph/dependency-graph.ts";
 import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } from "../graph/dependency-reachability.ts";
 import { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import type { ProjectInput } from "../project/project-input.ts";
@@ -26,16 +26,31 @@ function compareText(a: string, b: string) {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function warnings(edges: readonly DependencyEdge[], hasDiagnostics: boolean) {
+function hasTests({ graph }: TestSnapshot) {
+  for (const edges of graph.incoming.values()) {
+    if (edges.some(edge => edge.kind === "TESTS")) return true;
+  }
+  return false;
+}
+
+function warnings(snapshots: readonly TestSnapshot[], hasDiagnostics: boolean) {
   const messages: string[] = [];
-  if (!edges.some(edge => edge.kind === "TESTS")) {
+  const discovered = snapshots.filter(hasTests);
+  if (!discovered.length) {
     messages.push("No supported test calls found. Check that the selected project includes your tests.");
+  } else if (discovered.every(({ snapshot }) => snapshot === "baseline")) {
+    messages.push("Supported test calls were found only in the baseline. Recommended test files may have been deleted.");
   }
   if (hasDiagnostics) messages.push("Project diagnostics may affect test discovery. Review the diagnostics before selecting tests.");
   return messages;
 }
 
-/** One shortest explanation per file and target. Visit the head first to prefer it on ties. */
+function isBetterReason(distance: number, snapshot: TestReason["snapshot"], previous: TestReason) {
+  if (distance !== previous.distance) return distance < previous.distance;
+  return snapshot === "head" && previous.snapshot === "baseline";
+}
+
+/** One shortest explanation per file and target. */
 export function prioritiseTests(targetIds: readonly string[], snapshots: readonly TestSnapshot[]) {
   const files = new Map<string, TestReason[]>();
   for (const targetId of targetIds) {
@@ -50,7 +65,7 @@ export function prioritiseTests(targetIds: readonly string[], snapshots: readonl
           if (edge.kind !== "TESTS") continue;
           const file = edge.evidence[0].file;
           const previous = best.get(file);
-          if (previous && previous.distance <= distance) continue;
+          if (previous && !isBetterReason(distance, snapshot, previous)) continue;
           best.set(file, { targetId, distance, ...(snapshot && { snapshot }), path: [edge, ...impactPath(reached, id)] });
         }
       }
@@ -76,10 +91,11 @@ export function testsForSymbols(configFile: ProjectInput, requestedIds: readonly
   for (const id of targetIds) {
     if (!graph.incoming.has(id)) throw new UnknownSymbolIdError(id);
   }
+  const snapshots = [{ graph }];
   return {
     configPath: graph.configPath, advisory: true, targetIds, diagnostics: graph.diagnostics,
-    warnings: warnings(graph.edges, !!graph.diagnostics?.length),
-    tests: prioritiseTests(targetIds, [{ graph }]),
+    warnings: warnings(snapshots, !!graph.diagnostics?.length),
+    tests: prioritiseTests(targetIds, snapshots),
   };
 }
 
@@ -87,13 +103,14 @@ export function testsForChanges(configFile: ProjectInput, comparison: GitCompari
   using scratch = mkdtempDisposableSync(join(tmpdir(), "metalmark-tests-"));
   const { configPath, before, after, declarationsChanged } = compareGitDeclarations(configFile, comparison, scratch.path);
   const targetIds = declarationsChanged.map(change => change.id);
+  const snapshots = [
+    { graph: after.graph, snapshot: "head" },
+    { graph: before.graph, snapshot: "baseline" },
+  ] as const;
   return {
     configPath, advisory: true, comparison, targetIds,
     diagnostics: { baseline: before.diagnostics, head: after.diagnostics },
-    warnings: warnings(after.graph.edges, before.diagnostics.length + after.diagnostics.length > 0),
-    tests: prioritiseTests(targetIds, [
-      { graph: after.graph, snapshot: "head" },
-      { graph: before.graph, snapshot: "baseline" },
-    ]),
+    warnings: warnings(snapshots, before.diagnostics.length + after.diagnostics.length > 0),
+    tests: prioritiseTests(targetIds, snapshots),
   };
 }

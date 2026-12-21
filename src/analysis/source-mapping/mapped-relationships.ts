@@ -1,13 +1,19 @@
 import { SpanMapFeature, SpanMapFidelity, type ReadonlyTextRange } from "typescript/ast";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { fileNode } from "../../graph/source-identity.ts";
+import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { MappedSource, SourceMappings } from "../../project/content-mappers/source-mappings.ts";
-import type { collectGraphInputs } from "../graph/graph-inputs.ts";
+import type { IpcNode } from "../relationships/electron-ipc.ts";
+import type { PackageNode } from "../relationships/imports/typescript-imports.ts";
 import type { MappedDeclarations } from "./mapped-declarations.ts";
 import { originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
 
-type GraphInputs = ReturnType<typeof collectGraphInputs>;
-type ModuleNode = GraphInputs["moduleNodes"][number];
+export type ModuleNode = FileNode | PackageNode | IpcNode;
+
+export interface RelationshipInputs {
+  relationships: readonly DependencyRelationship[];
+  moduleNodes: readonly ModuleNode[];
+  relocateHandler(id: string, file: string, originalOffset?: number): string;
+}
 
 function reference(mapping: MappedSource, site: CompilerSite, invocation: boolean) {
   const span = site.compilerSpan;
@@ -68,7 +74,7 @@ function originalEvidence() {
 }
 
 export function mappedDependencies(
-  input: Pick<GraphInputs, "relationships" | "relocateHandler"> & { moduleNodes: Iterable<ModuleNode> },
+  input: RelationshipInputs,
   sources: SourceMappings, declarations: MappedDeclarations,
 ) {
   const { mapped } = sources;
@@ -129,7 +135,7 @@ export function mappedUnresolvedCalls<T extends CompilerSite>(
 }
 
 function mappedModules(
-  nodes: Iterable<ModuleNode>, relocateHandler: GraphInputs["relocateHandler"],
+  nodes: Iterable<ModuleNode>, relocateHandler: RelationshipInputs["relocateHandler"],
   { mapped }: SourceMappings, { relocated }: MappedDeclarations,
 ) {
   const result = new Map<string, ModuleNode>();

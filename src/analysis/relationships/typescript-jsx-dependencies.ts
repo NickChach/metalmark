@@ -4,8 +4,8 @@ import {
   isIdentifier, isJsxOpeningElement, isJsxSelfClosingElement, isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { fileNode, type FileNode } from "../../graph/source-identity.ts";
+import type { FileNode } from "../../graph/source-identity.ts";
+import { fileRelationships } from "./file-relationships.ts";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
@@ -21,13 +21,12 @@ export function collectTypeScriptRenderRelationships(
   checker: Checker,
   index: TypeScriptDeclarationIndex,
 ) {
-  const relationships: DependencyRelationship[] = [];
-  const nodes: FileNode[] = [];
+  const { nodes, relationships, forFile } = fileRelationships();
 
   for (const { source, file, declarations } of index.sourceFiles()) {
     if (source.languageVariant !== LanguageVariant.JSX) continue;
     const sites: RenderSite[] = [];
-    const ownerFile = fileNode(file);
+    const { ownerFile, emit } = forFile(file);
 
     function collectSites(root: Node, owners: readonly (TopLevelSymbol | FileNode)[], fileScope = false) {
       const sharedDeclaration = owners.length > 1 && isVariableDeclaration(root) ? root : undefined;
@@ -47,7 +46,6 @@ export function collectTypeScriptRenderRelationships(
     collectSites(source, [ownerFile], true);
     if (!sites.length) continue;
 
-    let hasFileEdges = false;
     const bindings = checker.getSymbolAtLocation(sites.map(({ tag }) => isIdentifier(tag) ? tag : tag.name));
     for (const [position, { tag, owners }] of sites.entries()) {
       const declaration = index.resolveValue(resolveAlias(checker, bindings[position]))?.valueDeclaration;
@@ -60,11 +58,9 @@ export function collectTypeScriptRenderRelationships(
 
       const evidence = { file, ...compilerLocation(source, tag) };
       for (const { id: from } of owners) {
-        if (from === ownerFile.id) hasFileEdges = true;
-        relationships.push({ from, kind: "RENDERS", to: target.id, evidence });
+        emit({ from, kind: "RENDERS", to: target.id, evidence });
       }
     }
-    if (hasFileEdges) nodes.push(ownerFile);
   }
   return { nodes, relationships };
 }

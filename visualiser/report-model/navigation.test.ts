@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { initialNavigation, navigate, type NavigationAction } from "./navigation";
 import { sampleReport } from "./sample-report";
 
-const context = { changes: [sampleReport], canExplore: (id: string) => id !== "quoteTotal" };
+const context = { changes: sampleReport.changes, canExplore: (id: string) => id !== "quoteTotal" };
 const changes: NavigationAction = { type: "view", view: "Changes" };
 
 function select(symbolId: string): NavigationAction {

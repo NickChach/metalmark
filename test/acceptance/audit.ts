@@ -20,16 +20,29 @@ export interface AuditOptions {
   isCheckoutClean: () => boolean;
 }
 
-const audits = new Map<string, (options: AuditOptions) => boolean | Promise<boolean>>([
-  ["phase-i", auditPhaseI],
-  ["phase-ii", auditPhaseII],
-  ["phase-iii", auditPhaseIII],
-  ["tests", options => auditPhaseIV(options, true)],
-  ["phase-iv", auditPhaseIV],
-  ["content-mappers", auditContentMappers],
-]);
-const usage = "Usage: npm run audit -- [phase-i | phase-ii | phase-iii | tests | phase-iv | content-mappers] [--json] [--sign-off]\n"
-  + "The release audit runs phases I–III plus test prioritisation and discovery. Full Phase IV and content mappers are opt-in.";
+interface Audit {
+  name: string;
+  run(options: AuditOptions): boolean | Promise<boolean>;
+  release: boolean;
+  build: "build" | "build:cli";
+  json: boolean;
+  signOff: boolean;
+}
+
+const audits: Audit[] = [
+  { name: "phase-i", run: auditPhaseI, release: true, build: "build:cli", json: true, signOff: false },
+  { name: "phase-ii", run: auditPhaseII, release: true, build: "build:cli", json: true, signOff: true },
+  { name: "phase-iii", run: auditPhaseIII, release: true, build: "build", json: false, signOff: false },
+  { name: "tests", run: options => auditPhaseIV(options, true), release: true, build: "build:cli", json: true, signOff: false },
+  { name: "phase-iv", run: auditPhaseIV, release: false, build: "build:cli", json: true, signOff: false },
+  { name: "content-mappers", run: auditContentMappers, release: false, build: "build:cli", json: true, signOff: false },
+];
+const names = (audits: Audit[]) => audits.map(audit => audit.name);
+const usage = [
+  `Usage: npm run audit -- [${names(audits).join(" | ")}] [--json] [--sign-off]`,
+  "Release audit: " + names(audits.filter(audit => audit.release)).join(", "),
+  "Opt-in audits: " + names(audits.filter(audit => !audit.release)).join(", "),
+].join("\n");
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
 function readCheckout() {
@@ -63,6 +76,23 @@ function auditPhaseIII({ stages }: AuditOptions) {
   return result.status === 0;
 }
 
+export function auditPlan(positionals: string[], options: { json?: boolean; "sign-off"?: boolean }) {
+  const [phase] = positionals;
+  const selected = audits.filter(audit => phase === undefined ? audit.release : audit.name === phase);
+  if (positionals.length > 1 || !selected.length) {
+    throw new Error("Choose one audit phase, or omit it to run the release audit.");
+  }
+  const alternatives = new Intl.ListFormat("en-GB", { type: "disjunction" });
+  if (options.json && (phase === undefined || !selected[0].json)) {
+    throw new Error("--json requires " + alternatives.format(names(audits.filter(audit => audit.json))) + ".");
+  }
+  if (options["sign-off"] && (phase === undefined || !selected[0].signOff)) {
+    throw new Error("--sign-off requires " + alternatives.format(names(audits.filter(audit => audit.signOff))) + ".");
+  }
+  const build = selected.some(audit => audit.build === "build") ? "build" : "build:cli";
+  return { selected, build };
+}
+
 async function main() {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
@@ -76,19 +106,8 @@ async function main() {
     console.log(usage);
     return;
   }
-  const [phase] = positionals;
-  if (positionals.length > 1 || (phase !== undefined && !audits.has(phase))) {
-    throw new Error("Choose one audit phase, or omit it to run the release audit.");
-  }
-  if (values.json && (phase === undefined || phase === "phase-iii")) {
-    throw new Error("--json requires phase-i, phase-ii, tests, phase-iv or content-mappers.");
-  }
-  if (values["sign-off"] && phase !== "phase-ii") {
-    throw new Error("--sign-off requires phase-ii.");
-  }
-
+  const { selected, build } = auditPlan(positionals, values);
   const checkout = readCheckout();
-  const build = phase === undefined || phase === "phase-iii" ? "build" : "build:cli";
   const stages = [runStage("typecheck", "typecheck"), runStage("build", build)];
   const options: AuditOptions = {
     stages, json: values.json, signOff: values["sign-off"], checkout,
@@ -98,11 +117,10 @@ async function main() {
       return current.commit === checkout.commit && current.changes === "";
     },
   };
-  for (const [name, audit] of audits) {
-    if (phase === undefined ? name === "phase-iv" || name === "content-mappers" : name !== phase) continue;
-    if (phase === undefined) console.log(`Running ${name} audit`);
+  for (const { name, run } of selected) {
+    if (!positionals.length) console.log(`Running ${name} audit`);
     try {
-      if (!await audit(options)) process.exitCode = 1;
+      if (!await run(options)) process.exitCode = 1;
     } catch (error) {
       console.error("FAIL", name, error);
       process.exitCode = 1;
@@ -110,10 +128,12 @@ async function main() {
   }
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : error);
-  console.error(usage);
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    await main();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    console.error(usage);
+    process.exitCode = 1;
+  }
 }

@@ -19,6 +19,7 @@ import { isTestSource } from "./typescript-tests.ts";
 type Endpoint = { direction: ChannelDirection; role: "invoke" | "handle" | "send" | "listen"; consumes: boolean };
 type ChannelNode = { id: string; kind: "ipc-channel"; name: string; direction: ChannelDirection; scope?: "test" };
 type HandlerNode = { id: string; kind: "ipc-handler"; name: string; file: string; line: number; column: number };
+export type IpcNode = ChannelNode | HandlerNode | BridgeNode;
 
 function electronBindings(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
   const renderer = new Set<number>();
@@ -146,7 +147,7 @@ function resolveCallback(expression: Expression, checker: Checker, index: TypeSc
 
 export function collectElectronIpc(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
   const relationships: DependencyRelationship[] = [];
-  const nodes = new Map<string, FileNode | ChannelNode | HandlerNode | BridgeNode>();
+  const nodes = new Map<string, FileNode | IpcNode>();
   const handlers = handlerIdentities();
   function isEventChannel(id: string) {
     const node = nodes.get(id);

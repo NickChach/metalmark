@@ -4,8 +4,7 @@ import {
   isObjectLiteralExpression, isPropertyAssignment, isSpreadAssignment, isStringLiteralLikeNode, isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { fileNode, type FileNode } from "../../graph/source-identity.ts";
+import { fileRelationships } from "./file-relationships.ts";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { staticMemberAccess, staticPropertyName, unwrapExpression } from "../syntax/typescript-ast.ts";
 import { isTypeOnlyImport } from "../syntax/typescript-imports.ts";
@@ -164,15 +163,13 @@ function nodeSubtests(context: Node, checker: Checker) {
 }
 
 export function collectTypeScriptTests(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
-  const nodes: FileNode[] = [];
-  const relationships: DependencyRelationship[] = [];
+  const { nodes, relationships, forFile } = fileRelationships();
 
   for (const { source, file } of index.sourceFiles()) {
     const imports = registrationImports(source, program);
     if (!imports.size) continue;
 
-    const testFile = fileNode(file);
-    const startingCount = relationships.length;
+    const { ownerFile, emit } = forFile(file);
     const scopes: (readonly Node[])[] = [source.statements];
     for (let roots = scopes.pop(); roots; roots = scopes.pop()) {
       walkCallsInExecutionScope(roots, registration => {
@@ -192,8 +189,8 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
           if (subtests && isCallExpression(call)) subtests.visit(call);
           const target = resolveTypeScriptCall(call, checker, index);
           if (!target) return;
-          relationships.push({
-            from: testFile.id,
+          emit({
+            from: ownerFile.id,
             kind: "TESTS",
             to: target.id,
             evidence: { file, ...compilerLocation(source, call) },
@@ -205,7 +202,6 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
         });
       });
     }
-    if (relationships.length > startingCount) nodes.push(testFile);
   }
   return { nodes, relationships };
 }

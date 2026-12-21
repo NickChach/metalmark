@@ -39,15 +39,10 @@ export interface ImpactView {
 	cycles?: GitDiffReport["changes"][number]["cycles"];
 }
 
-interface ReportContext {
+export interface RepositoryReport {
 	repository: string;
 	comparison: string;
 	symbols: readonly ReportSymbol[];
-}
-
-export type VisualiserReport = ReportContext & ImpactView;
-
-export interface RepositoryReport extends ReportContext {
 	changes: readonly ImpactView[];
 }
 

@@ -5,6 +5,7 @@ export const testCases = {
     "tests / merges duplicate targets and ranks ties deterministically without losing reasons",
     "tests / separates staged changes from worktree changes and preserves deleted paths",
     "tests / returns advisory empty results and surfaces incomplete project diagnostics",
+    "tests / warns when supported tests exist only in the baseline",
     "tests / includes a newly added target and test using only head evidence",
     "tests / rejects conflicting modes and unknown targets",
     "tests / supports Git revisions and isolated patches without changing the checkout",

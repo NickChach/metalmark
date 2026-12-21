@@ -5,10 +5,10 @@ import {
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
-import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
+import { fileRelationships } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
-import { mappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
-import { mappedDependencies, mappedUnresolvedCalls } from "../../source-mapping/mapped-relationships.ts";
+import { mappedUnresolvedCalls } from "../../source-mapping/mapped-relationships.ts";
+import { projectRelationships, withIpcOwnership } from "../../source-mapping/relationship-projection.ts";
 import { outerExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
@@ -17,10 +17,8 @@ import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "../../symbols/typescript-declaration-index.ts";
 import type { ProjectInput } from "../../../project/project-input.ts";
-import { sourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import { withTypeScriptProject } from "../../../project/typescript-project.ts";
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
-import { collectElectronIpc } from "../electron-ipc.ts";
 
 interface ResolvedCall {
   callerId: string;
@@ -37,13 +35,12 @@ interface UnresolvedCall extends Pick<ResolvedCall, "file" | "line" | "column"> 
 export function collectTypeScriptCalls(
   checker: Checker, index: TypeScriptDeclarationIndex, { includeCallTypes = false, includeUnresolved = false } = {},
 ) {
-  const relationships: DependencyRelationship[] = [];
-  const nodes: FileNode[] = [];
+  const { nodes, relationships, forFile } = fileRelationships();
   const unresolvedCalls: UnresolvedCall[] = [];
   const resolveCallTypes = includeCallTypes ? genericCallDependencies(checker, index) : undefined;
 
   for (const { source, file, declarations } of index.sourceFiles()) {
-    const ownerFile = fileNode(file);
+    const { ownerFile, emit } = forFile(file);
     type Site = Omit<DependencyRelationship, "from">;
     const resolvedSites = new Map<Invocation, Site[]>();
     function resolveSite(call: Invocation) {
@@ -84,15 +81,13 @@ export function collectTypeScriptCalls(
         if (!sites.length) return;
         const callOwners = sharedDeclaration ? bindingSiteOwners(call, sharedDeclaration, owners) : owners;
         for (const caller of callOwners) {
-          for (const site of sites) relationships.push({ from: caller.id, ...site });
+          for (const site of sites) emit({ from: caller.id, ...site });
         }
       }, options);
     }
-    const beforeFileCalls = relationships.length;
     walkCallsInExecutionScope(source.statements, call => {
-      for (const site of resolveSite(call)) relationships.push({ from: ownerFile.id, ...site });
+      for (const site of resolveSite(call)) emit({ from: ownerFile.id, ...site });
     }, { ...options, skipDeclarations: declarations });
-    if (relationships.length !== beforeFileCalls) nodes.push(ownerFile);
     if (includeUnresolved) {
       walkTypeScriptNodes(source.statements, node => {
         if (!isInvocation(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
@@ -110,20 +105,15 @@ export function collectTypeScriptCalls(
 
 export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnresolved = false } = {}) {
   return withTypeScriptProject(configFile, context => {
-    const { program, checker } = context.project;
+    const { checker } = context.project;
     const index = indexTypeScriptDeclarations(context);
     const calls = collectTypeScriptCalls(checker, index, { includeUnresolved });
-    const ipc = collectElectronIpc(program, checker, index);
-    const sources = sourceMappings(context);
-    let relationships = ipc.ownership.apply(calls.relationships);
-    let { unresolvedCalls } = calls;
-    if (sources.mapped.size) {
-      const declarations = mappedDeclarations(index, sources);
-      const result = mappedDependencies({ relationships, moduleNodes: ipc.nodes, relocateHandler: ipc.relocateHandler },
-        sources, declarations);
-      relationships = result.relationships;
-      if (unresolvedCalls) unresolvedCalls = mappedUnresolvedCalls(unresolvedCalls, sources, result.resolvedCalls);
-    }
+    const inputs = withIpcOwnership(context, { calls: calls.relationships });
+    const projection = projectRelationships(context, inputs);
+    const relationships = projection?.relationships ?? inputs.relationships;
+    const unresolvedCalls = projection && calls.unresolvedCalls
+      ? mappedUnresolvedCalls(calls.unresolvedCalls, projection.sources, projection.resolvedCalls)
+      : calls.unresolvedCalls;
     return {
       ...context.reportMetadata,
       ...(unresolvedCalls && { unresolvedCalls }),

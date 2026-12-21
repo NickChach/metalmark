@@ -1,11 +1,10 @@
 import type { ImpactSymbol } from "./impact-graph-layout";
 import { resolveChange, type ChangeSelection } from "./navigation";
 import { pathDescription, pathSteps } from "./path-steps";
-import type { RepositoryReport, VisualiserReport } from "./report";
+import type { RepositoryReport } from "./report";
 
-export function indexChanges(report: RepositoryReport | VisualiserReport) {
-	const changes = "changes" in report ? report.changes : [report];
-	const names = new Map(report.symbols.map(({ id, name }) => [id, name]));
+export function indexChanges({ changes, symbols }: RepositoryReport) {
+	const names = new Map(symbols.map(({ id, name }) => [id, name]));
 	const symbolName = (id: string) => names.get(id) ?? id;
 	const files = changes.map(({ change: { path, status, symbolId } }) => ({
 		path, status, symbolId, symbolName: symbolName(symbolId),

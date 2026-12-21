@@ -32,7 +32,9 @@ test("ranking takes the shortest snapshot for each target and prefers head evide
   const after = graph([
     ["case", "TESTS", "helper"], ["helper", "CALLS", "a"], ["case", "TESTS", "b"], ["case", "TESTS", "c"],
   ]);
-  const [file] = prioritiseTests(["c", "a", "b"], [{ snapshot: "head", graph: after }, { snapshot: "baseline", graph: before }]);
+  const snapshots = [{ snapshot: "head", graph: after }, { snapshot: "baseline", graph: before }] as const;
+  const [file] = prioritiseTests(["c", "a", "b"], snapshots);
+  expect(prioritiseTests(["c", "a", "b"], [...snapshots].reverse())).toEqual([file]);
   expect(file.reasons.map(r => [r.targetId, r.snapshot, r.distance])).toEqual([
     ["a", "baseline", 1], ["b", "head", 1], ["c", "head", 1],
   ]);

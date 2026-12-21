@@ -4,8 +4,7 @@ import {
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
 import { indexedBinding, literalKeys } from "../../syntax/typescript-indexed-access.ts";
-import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
-import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
+import { fileRelationships, type EmitRelationship } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { unwrapExpression } from "../../syntax/typescript-ast.ts";
 import { findLiteralMemberBinding } from "../../syntax/typescript-bindings.ts";
@@ -30,7 +29,7 @@ function addInferredTypeRelationships(
   checker: Checker,
   index: TypeScriptDeclarationIndex,
   inferredTypes: ReadonlyMap<TopLevelSymbol, InferredSymbolType>,
-  relationships: DependencyRelationship[],
+  emit: EmitRelationship,
 ): void {
   for (const [node, symbols] of declarations) {
     const returnType = inferredReturnType(node, checker);
@@ -44,7 +43,7 @@ function addInferredTypeRelationships(
         for (const to of returnTargets) targets.add(to);
       }
       for (const to of targets) {
-        relationships.push({ from, kind: "TYPE_DEPENDS_ON", to, evidence: { file, line, column } });
+        emit({ from, kind: "TYPE_DEPENDS_ON", to, evidence: { file, line, column } });
       }
     }
   }
@@ -52,12 +51,13 @@ function addInferredTypeRelationships(
 
 function addExplicitTypeRelationships(
   sourceDeclarations: SourceDeclarations,
+  fileId: string,
   checker: Checker,
   index: TypeScriptDeclarationIndex,
-  relationships: DependencyRelationship[],
+  emit: EmitRelationship,
 ): void {
   const { source, file } = sourceDeclarations;
-  const { references, indexedAccesses } = collectExplicitTypeReferences(sourceDeclarations);
+  const { references, indexedAccesses } = collectExplicitTypeReferences(sourceDeclarations, fileId);
 
   const bindings = references.length ? checker.getSymbolAtLocation(references.map(({ name }) => name)) : [];
   for (const [position, { name, fromIds, kind, classBase, typeQuery, member }] of references.entries()) {
@@ -72,7 +72,7 @@ function addExplicitTypeRelationships(
     const evidence = { file, ...compilerLocation(source, name) };
     for (const from of fromIds) {
       for (const to of toIds) {
-        relationships.push({ from, kind, to, evidence });
+        emit({ from, kind, to, evidence });
       }
     }
   }
@@ -85,7 +85,7 @@ function addExplicitTypeRelationships(
       const member = index.resolveIndexedMember(indexedBinding(checker, objectType, key));
       if (!member) continue;
       for (const from of fromIds) {
-        relationships.push({ from, kind: "TYPE_DEPENDS_ON", to: member.id, evidence });
+        emit({ from, kind: "TYPE_DEPENDS_ON", to: member.id, evidence });
       }
     }
   }
@@ -96,14 +96,11 @@ export function collectTypeScriptTypeRelationships(
   index: TypeScriptDeclarationIndex,
   inferredTypes: ReadonlyMap<TopLevelSymbol, InferredSymbolType>,
 ) {
-  const relationships: DependencyRelationship[] = [];
-  const nodes: FileNode[] = [];
+  const { nodes, relationships, forFile } = fileRelationships();
   for (const source of index.sourceFiles()) {
-    const file = fileNode(source.file);
-    const start = relationships.length;
-    addInferredTypeRelationships(source, checker, index, inferredTypes, relationships);
-    addExplicitTypeRelationships(source, checker, index, relationships);
-    if (relationships.slice(start).some(({ from }) => from === file.id)) nodes.push(file);
+    const { ownerFile, emit } = forFile(source.file);
+    addInferredTypeRelationships(source, checker, index, inferredTypes, emit);
+    addExplicitTypeRelationships(source, ownerFile.id, checker, index, emit);
   }
   return { nodes, relationships };
 }

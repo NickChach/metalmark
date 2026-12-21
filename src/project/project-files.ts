@@ -21,7 +21,12 @@ export function insideDirectory(directory: string, path: string) {
 export function projectFiles(root: string, host: FileSystemCallbacks | undefined, layer?: CreateSnapshotParams["fileSystem"]) {
   const virtual = new Map(Object.entries(layer?.files ?? {}).map(([path, text]) => [resolve(root, path), text]));
   const removed = (layer?.removedPaths ?? []).map(path => resolve(root, path));
-  const visible = (path: string) => !removed.some(directory => insideDirectory(directory, path));
+  function sourceFor(path: string) {
+    if (virtual.has(path)) return "virtual";
+    if (layer?.kind === "full" || removed.some(directory => insideDirectory(directory, path))) return "hidden";
+    return "host";
+  }
+
   const list = host?.getAccessibleEntries ?? serverFS.useOS;
   const read = host?.readFile ?? serverFS.useOS;
   const exists = host?.fileExists ?? serverFS.useOS;
@@ -30,10 +35,9 @@ export function projectFiles(root: string, host: FileSystemCallbacks | undefined
     for (const path of virtual.keys()) {
       if (path.endsWith(extension) && inScope(path)) yield path;
     }
-    if (layer?.kind === "full") return;
     const pending = [root];
     for (let directory = pending.pop(); directory; directory = pending.pop()) {
-      if (!visible(directory) || !inScope(directory)) continue;
+      if (sourceFor(directory) !== "host" || !inScope(directory)) continue;
       const hostEntries = typeof list === "function" ? list(directory as RootedDirectoryPath) : list;
       let files: readonly string[];
       let directories: readonly string[];
@@ -50,21 +54,24 @@ export function projectFiles(root: string, host: FileSystemCallbacks | undefined
       for (const name of files) {
         if (!name.endsWith(extension)) continue;
         const path = join(directory, name);
-        if (!virtual.has(path) && visible(path) && inScope(path)) yield path;
+        if (sourceFor(path) === "host" && inScope(path)) yield path;
       }
       for (const name of directories) pending.push(join(directory, name));
     }
   }
 
   function readFile(path: string) {
-    const value = virtual.get(path) ?? (typeof read === "function" ? read(path as RootedFilePath) : read);
+    const source = sourceFor(path);
+    if (source === "virtual") return virtual.get(path);
+    if (source === "hidden") return undefined;
+    const value = typeof read === "function" ? read(path as RootedFilePath) : read;
     if (value === serverFS.error) throw new Error(`Could not read source ${path}`);
     return value === serverFS.useOS ? readOptional(() => readFileSync(path, "utf8")) : value;
   }
 
   function fileExists(path: string) {
-    if (virtual.has(path)) return true;
-    if (layer?.kind === "full" || !visible(path)) return false;
+    const source = sourceFor(path);
+    if (source !== "host") return source === "virtual";
     const value = typeof exists === "function" ? exists(path as RootedFilePath) : exists;
     if (value === serverFS.error) throw new Error(`Could not check source path ${path}`);
     return value === serverFS.useOS ? readOptional(() => statSync(path)) !== undefined : value;

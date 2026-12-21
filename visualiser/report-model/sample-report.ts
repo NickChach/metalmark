@@ -1,7 +1,7 @@
 import { buildDependencyGraph } from "../../src/graph/dependency-graph";
 import type { DependencyRelationship } from "../../src/graph/dependency-graph";
 import { findDependents } from "../../src/graph/dependency-traversal";
-import type { VisualiserReport } from "./report";
+import type { ChangedFile, RepositoryReport } from "./report";
 
 const symbols = ["quoteTotal", "cartTotal", "orderTotal", "cartPage", "checkout", "orderApi"].map((name) => ({
 	id: name,
@@ -16,7 +16,7 @@ const calls: DependencyRelationship[] = [
 	{ from: "orderApi", to: "orderTotal", kind: "CALLS", evidence: { file: "src/order-api.ts", line: 31, column: 16 } },
 ];
 
-const change: VisualiserReport["change"] = {
+const change: ChangedFile = {
 	path: "src/pricing.ts",
 	status: "M",
 	symbolId: "quoteTotal",
@@ -37,14 +37,11 @@ const change: VisualiserReport["change"] = {
 const graph = buildDependencyGraph(symbols, calls);
 const { dependents } = findDependents(graph, [change.symbolId]);
 
-export const sampleReport: VisualiserReport = {
+export const sampleReport: RepositoryReport = {
 	repository: "shopfront",
 	comparison: "main...HEAD",
-	change,
 	symbols,
-	dependents,
-	edges: graph.edges,
-	cycles: [],
+	changes: [{ change, dependents, edges: graph.edges, cycles: [] }],
 };
 
 export const sampleProject = {
@@ -58,6 +55,6 @@ export const sampleProject = {
 };
 
 export const sampleComparison = {
-	report: { ...sampleReport, changes: [sampleReport] },
+	report: sampleReport,
 	diagnostics: { baseline: [], head: [] },
 };

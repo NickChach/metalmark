@@ -5,10 +5,14 @@ import { projectRows, projectSelection } from "./project-view";
 import { sampleProject, sampleReport } from "./sample-report";
 
 test("the path endpoint uses the selected snapshot's declaration line", () => {
+	const [sample] = sampleReport.changes;
 	const index = indexChanges({
 		...sampleReport,
-		change: { ...sampleReport.change, baselineLine: 7 },
-		dependents: sampleReport.dependents.map(item => ({ ...item, baseline: item.id === "checkout" })),
+		changes: [{
+			...sample,
+			change: { ...sample.change, baselineLine: 7 },
+			dependents: sample.dependents.map(item => ({ ...item, baseline: item.id === "checkout" })),
+		}],
 	});
 	const baseline = impactView(index, { view: "impact-graph", symbolId: "checkout" })!;
 	expect(baseline.description).toBe("Transitive dependent / 2 hops");

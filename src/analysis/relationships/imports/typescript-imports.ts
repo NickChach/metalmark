@@ -8,7 +8,7 @@ import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declar
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { collectImportSites } from "./import-sites.ts";
 
-interface PackageNode {
+export interface PackageNode {
   id: string;
   kind: "package";
   name: string;

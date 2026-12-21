@@ -131,6 +131,19 @@ test("tests / returns advisory empty results and surfaces incomplete project dia
   assert.ok(partial.diagnostics?.some(d => d.code === "TS2307"));
 });
 
+test("tests / warns when supported tests exist only in the baseline", () => {
+  using dir = createTempDirectory("baseline-only-tests");
+  project(dir.path, { "runner.d.ts": runner, "store.ts": source, "price.test.ts": testFile("price();") });
+  commitBaseline(dir.path);
+  writeFixtureFiles(dir.path, { "store.ts": source.replace("return 1", "return 3") });
+  assert.deepEqual(recommendations(dir.path).warnings, []);
+  git(dir.path, "rm", "--quiet", "price.test.ts");
+  const result = recommendations(dir.path);
+  assert.deepEqual(result.tests.map(t => [t.file, t.reasons[0].snapshot]), [["price.test.ts", "baseline"]]);
+  assert.equal(result.warnings.length, 1);
+  assert.match(result.warnings[0], /only in the baseline/iu);
+});
+
 test("tests / includes a newly added target and test using only head evidence", () => {
   using dir = createTempDirectory("added-test-path");
   store(dir.path);

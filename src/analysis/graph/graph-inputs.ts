@@ -1,15 +1,12 @@
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import { collectTypeScriptCalls } from "../relationships/calls/typescript-calls.ts";
-import { collectElectronIpc } from "../relationships/electron-ipc.ts";
 import { collectTypeScriptImports } from "../relationships/imports/typescript-imports.ts";
 import { collectTypeScriptTypeRelationships } from "../relationships/types/typescript-type-dependencies.ts";
 import { collectTypeScriptRenderRelationships } from "../relationships/typescript-jsx-dependencies.ts";
 import { collectTypeScriptTests } from "../relationships/typescript-tests.ts";
 import { collectTypeScriptValueRelationships } from "../relationships/values/typescript-value-dependencies.ts";
-import { mappedDeclarations } from "../source-mapping/mapped-declarations.ts";
-import { mappedDependencies } from "../source-mapping/mapped-relationships.ts";
+import { projectRelationships, withIpcOwnership } from "../source-mapping/relationship-projection.ts";
 import { indexTypeScriptDeclarations, type SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
@@ -41,26 +38,20 @@ export function collectGraphInputs(
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index, inferredTypes);
   const values = collectTypeScriptValueRelationships(checker, index);
   const tests = collectTypeScriptTests(program, checker, index);
-  const ipc = collectElectronIpc(program, checker, index);
-  const moduleNodes = [
-    ...calls.nodes, ...imports.nodes, ...renders.nodes, ...tests.nodes, ...values.nodes, ...typeRelationships.nodes, ...ipc.nodes,
-  ];
-  const relationships: readonly DependencyRelationship[] = ipc.ownership.apply([
-    ...calls.relationships, ...imports.relationships, ...renders.relationships, ...typeRelationships.relationships, ...values.relationships,
-    ...tests.relationships, ...ipc.relationships,
-  ]);
+  const inputs = withIpcOwnership(context, {
+    collectors: [calls, imports, renders, typeRelationships, values, tests],
+  });
   const parameterSignatures = includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined;
-  const declarationTexts = includeDeclarationTexts ? collectDeclarationTexts(index, relationships) : undefined;
-  return { symbols, moduleNodes, relationships, relocateHandler: ipc.relocateHandler, parameterSignatures, declarationTexts };
+  const declarationTexts = includeDeclarationTexts ? collectDeclarationTexts(index, inputs.relationships) : undefined;
+  return { symbols, ...inputs, parameterSignatures, declarationTexts };
 }
 
 /** IPC ownership and declaration syntax must both finish using compiler coordinates before projection. */
 export function originalGraphInputs(context: TypeScriptProjectContext, inputs: ReturnType<typeof collectGraphInputs>) {
-  const sources = sourceMappings(context);
-  if (!sources.mapped.size) return inputs;
+  const projection = projectRelationships(context, inputs);
+  if (!projection) return inputs;
   const { symbols, relocateHandler, parameterSignatures, declarationTexts } = inputs;
-  const declarations = mappedDeclarations(indexTypeScriptDeclarations(context), sources);
-  const { moduleNodes, relationships } = mappedDependencies(inputs, sources, declarations);
+  const { declarations, moduleNodes, relationships } = projection;
   return {
     symbols: declarations.symbols(symbols),
     moduleNodes, relationships,

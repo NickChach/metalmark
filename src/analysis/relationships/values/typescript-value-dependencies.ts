@@ -1,8 +1,7 @@
 import { SyntaxKind } from "typescript/ast";
 import { isAccessExpression, isBinaryExpression, isEnumDeclaration } from "typescript/ast/is";
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
-import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
-import { fileNode, type FileNode } from "../../../graph/source-identity.ts";
+import { fileRelationships, type EmitRelationship } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { outerExpression } from "../../syntax/typescript-ast.ts";
 import { isAwaitedImportMember, isNamespaceReference } from "../../syntax/typescript-bindings.ts";
@@ -85,7 +84,7 @@ function resolveValueRelationship(
 function addImplicitEnumReads(
   { source, file, declarations }: SourceDeclarations,
   checker: Checker,
-  relationships: DependencyRelationship[],
+  emit: EmitRelationship,
 ): void {
   for (const [node] of declarations) {
     if (!isEnumDeclaration(node)) continue;
@@ -95,7 +94,7 @@ function addImplicitEnumReads(
       const from = declarations.get(member)?.[0];
       const to = declarations.get(node.members[position - 1])?.[0];
       if (!from || !to || typeof checker.getConstantValue(member) !== "number") continue;
-      relationships.push({
+      emit({
         from: from.id, kind: "READS", to: to.id, evidence: { file, ...compilerLocation(source, member.name) },
       });
     }
@@ -103,14 +102,12 @@ function addImplicitEnumReads(
 }
 
 export function collectTypeScriptValueRelationships(checker: Checker, index: TypeScriptDeclarationIndex) {
-  const nodes: FileNode[] = [];
-  const relationships: DependencyRelationship[] = [];
+  const { nodes, relationships, forFile } = fileRelationships();
   for (const indexedSource of index.sourceFiles()) {
-    addImplicitEnumReads(indexedSource, checker, relationships);
     const { source, file } = indexedSource;
-    const ownerFile = fileNode(file);
+    const { ownerFile, emit } = forFile(file);
+    addImplicitEnumReads(indexedSource, checker, emit);
     const references = collectValueReferences(indexedSource, ownerFile);
-    let hasFileEdges = false;
     for (const { reference, target: binding } of bindValueReferences(references, checker)) {
       const target = index.resolveValue(binding);
       if (!target) continue;
@@ -119,13 +116,11 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
       const { kinds, targetIds, location } = relationship;
       const evidence = { file, ...compilerLocation(source, location) };
       for (const { id: from } of reference.owners) {
-        if (from === ownerFile.id) hasFileEdges = true;
         for (const to of targetIds) {
-          for (const kind of kinds) relationships.push({ from, kind, to, evidence });
+          for (const kind of kinds) emit({ from, kind, to, evidence });
         }
       }
     }
-    if (hasFileEdges) nodes.push(ownerFile);
   }
   return { nodes, relationships };
 }
