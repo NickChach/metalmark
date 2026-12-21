@@ -178,7 +178,7 @@ npm run --silent audit -- tests --json > /tmp/metalmark-tests.json
 npm run --silent benchmark:accuracy
 ```
 
-The first two commands run the v0.6.0 checks, including the benchmark. The last runs only the
+The first two commands run the v0.5.5 checks, including the benchmark. The last runs only the
 [accuracy benchmark](../benchmarks/accuracy.ts) and prints JSON. It measures the following separately.
 
 - Direct test files for `findDependents` in this checkout, using the test tsconfig and manually reviewed call sites.
