@@ -41,6 +41,28 @@ jobs:
               if: env.FULL_CHECKS == 'true'
               run: npm run audit
 
+    content-mappers:
+        name: Content mapper acceptance
+        if: github.event_name != 'push' || github.ref != 'refs/heads/dev'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  persist-credentials: false
+            - uses: actions/setup-node@v7
+              with:
+                  node-version-file: .nvmrc
+            - run: npm ci
+            - name: Prepare isolated Vue fixture
+              run: |
+                  deps=$(mktemp -d "$RUNNER_TEMP/metalmark-vue.XXXXXXXX")
+                  npm install --prefix "$deps" --ignore-scripts --legacy-peer-deps --save-exact --no-audit --no-fund \
+                      @vue/content-mapper@4.0.0-alpha.14 vue@3.5.48
+                  ln -s "$PWD/node_modules/typescript" "$deps/node_modules/typescript"
+                  echo "METALMARK_VUE_DEPS=$deps" >> "$GITHUB_ENV"
+            - name: Run content mapper acceptance tests
+              run: npm run audit -- content-mappers
+
     fresh-install:
         name: Fresh npm installation
         if: github.event_name != 'push' || github.ref != 'refs/heads/dev'
