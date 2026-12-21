@@ -1,0 +1,373 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
+import type { resolveTypeScriptCalls } from "../../../src/analysis/relationships/calls/typescript-calls.ts";
+import type { DependencyEdge, DependencyKind } from "../../../src/graph/dependency-graph.ts";
+import type { findDependents } from "../../../src/graph/dependency-traversal.ts";
+import { runCli } from "../../fixtures/run-cli.ts";
+import { checkMapper, optIn, report, tsc, vueProject, type Inspection } from "./project.ts";
+import { app, badge, card, controls, files, label, list, otherMapper, toolbar, unknown, unresolvedFiles, unused } from "./vue-project.ts";
+
+type Calls = ReturnType<typeof resolveTypeScriptCalls>;
+type Impact = ReturnType<typeof findDependents> & { diagnostics?: unknown[] };
+type Position = [line: number, column: number];
+
+// Cache only detached JSON. A focused test can always create its own clean application.
+function observe<T extends { diagnostics?: readonly unknown[] }>(...args: string[]) {
+  let result: T | undefined;
+  return () => {
+    if (!result) {
+      using p = vueProject(files);
+      result = report<T>(p.path, ...args, optIn);
+    }
+    assert.deepEqual(result.diagnostics ?? [], []);
+    return result;
+  };
+}
+
+const graph = observe<GraphReport>("-graph");
+const calls = observe<Calls>("-calls", "-include-unresolved");
+const components = Object.keys(files).filter(file => file.endsWith(".vue")).sort();
+const component = (file: string) => "file:" + file;
+const variable = (file: string, name: string) => "variable:" + file + "#" + name;
+const props = variable(card, "props");
+const heading = variable(card, "heading");
+const items = variable(list, "items");
+const enabled = variable(list, "enabled");
+const count = variable(list, "count");
+const cardProps = "interface:src/model.ts#CardProps";
+const price = "property:src/model.ts#Product%23price";
+const format = "function:src/format.ts#formatPrice";
+const caption = "function:src/format.ts#caption";
+const record = "function:src/format.ts#record";
+const save = "function:" + card + "#saveProduct";
+const cart = "function:src/useCart.ts#useCart";
+
+function edge(from: string, kind: DependencyKind, to: string, file: string, ...positions: Position[]): DependencyEdge {
+  return { from, kind, to, evidence: positions.map(([line, column]) => ({ file, line, column })) };
+}
+
+function template(file: string, kind: DependencyKind, to: string, ...positions: Position[]) {
+  return edge(component(file), kind, to, file, ...positions);
+}
+
+function renders(parent: string, child: string, ...positions: Position[]) {
+  return template(parent, "RENDERS", component(child), ...positions);
+}
+
+function checkCalls(target: string, ...expected: DependencyEdge[]) {
+  const edges = graph().edges.filter(e => e.to === target && e.kind === "CALLS");
+  const resolved = calls().calls.filter(c => c.calleeId === target);
+  const byOwner = (a: DependencyEdge, b: DependencyEdge) => a.from.localeCompare(b.from);
+  assert.deepEqual(edges.sort(byOwner), expected.sort(byOwner));
+  const sites = expected.flatMap(e => e.evidence.map(s => [e.from, s.file, s.line, s.column]));
+  assert.deepEqual(resolved.map(c => [c.callerId, c.file, c.line, c.column]).sort(), sites.sort());
+  assert.deepEqual(calls().unresolvedCalls?.filter(c => resolved.some(r =>
+    c.file === r.file && c.line === r.line && c.column === r.column)), []);
+}
+
+test("CM-CONFIG / compiler control accepts the Vue component tree and template expressions", () => {
+  using p = vueProject(files);
+  const control = runCli(tsc, p.path, ["--runExternalCode", "--pretty", "false"], 60_000);
+  assert.equal(control.status, 0, control.stdout + control.stderr);
+});
+
+test("CM-CONFIG / compiler control locates only the unresolved global beside a local component", () => {
+  using p = vueProject(unresolvedFiles);
+  const control = runCli(tsc, p.path, ["--runExternalCode", "--pretty", "false"], 60_000);
+  assert.equal(control.status, 2, control.stderr);
+  assert.match(control.stdout, /src\/Unknown\.vue\(4,21\): error TS2339: .*MissingGlobal/);
+  assert.equal(control.stdout.match(/error TS/g)?.length, 1, control.stdout);
+});
+
+test("CM-IDENTITY / the active Vue mapper covers ordinary, setup, combined and template-only components", () => {
+  const inspection = observe<Inspection>("-inspect")();
+  checkMapper(inspection, "@vue/content-mapper", "active", components, [], "4.0.0-alpha.14");
+  assert.deepEqual(graph().sourceFiles.filter(f => f.endsWith(".vue")).sort(), components);
+  assert.deepEqual(graph().nodes.filter(n => n.id.endsWith(".vue")).map(n => n.id).sort(), components.map(component));
+});
+
+const appList = renders(app, list, [6, 10]);
+const listCard = renders(list, card, [11, 6]);
+const cardLabel = renders(card, label, [15, 4]);
+
+test("CM-RENDERS / direct PascalCase, aliased and kebab-case tags form the authored component tree", () => {
+  const parents = [app, list, card].map(component);
+  assert.deepEqual(graph().edges.filter(e => e.kind === "RENDERS" && parents.includes(e.from)), [
+    appList, renders(app, toolbar, [6, 25]), cardLabel, listCard,
+  ]);
+});
+
+test("CM-RENDERS / an ordinary script registers a local alias for a template-only child", () => {
+  assert.deepEqual(graph().edges.filter(e => e.kind === "RENDERS" && e.from === component(toolbar)),
+    [renders(toolbar, badge, [6, 12])]);
+});
+
+test("CM-RENDERS / a namespace tag resolves through a barrel once despite its closing tag", () => {
+  assert.deepEqual(graph().edges.filter(e => e.kind === "RENDERS" && e.from === component(controls) && e.to === component(badge)),
+    [renders(controls, badge, [13, 4])]);
+});
+
+test("CM-RENDERS / two uses of a renamed re-export retain both original opening tags", () => {
+  assert.deepEqual(graph().edges.filter(e => e.kind === "RENDERS" && e.from === component(controls) && e.to === component(toolbar)),
+    [renders(controls, toolbar, [14, 4], [14, 13])]);
+});
+
+test("CM-RENDERS / an unresolved global cannot hide its valid sibling or invent a target", () => {
+  using p = vueProject(unresolvedFiles);
+  const result = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(result.diagnostics?.map(d => [d.file, d.code, d.line, d.column]), [[unknown, "TS2339", 4, 21]]);
+  assert.deepEqual(result.edges.filter(e => e.kind === "RENDERS"), [renders(unknown, badge, [4, 12])]);
+  assert.doesNotMatch(JSON.stringify(result.nodes), /MissingGlobal/);
+});
+
+test("CM-RENDERS / imports, strings, comments, runtime choices and loop shadows add no renders", () => {
+  const edges = graph().edges;
+  for (const child of [unused, badge, toolbar]) {
+    assert.ok(edges.some(e => e.from === component(controls) && e.kind === "IMPORTS" && e.to === component(child)), child);
+  }
+  assert.deepEqual(edges.filter(e => e.kind === "RENDERS" && (e.to === component(unused)
+    || e.evidence.some(s => s.file === controls && s.line >= 15))), []);
+});
+
+test("CM-RENDERS / native HTML elements create neither component nodes nor render sites", () => {
+  const result = graph();
+  const native = /(?:^|[:/#])(main|section|input|button|span|div|strong)$/i;
+  assert.deepEqual(result.nodes.filter(n => native.test(n.id)), []);
+  for (const e of result.edges.filter(e => e.kind === "RENDERS")) {
+    assert.ok(components.map(component).includes(e.to), e.to);
+    for (const s of e.evidence) {
+      assert.equal(e.from, component(s.file));
+      const tag = files[s.file].split("\n")[s.line - 1].slice(s.column - 2);
+      assert.match(tag, /^<(ProductList|Toolbar|Card|price-label|LocalBadge|UI\.Notice|Tools)\b/);
+    }
+  }
+});
+
+test("CM-CALLS / interpolation invokes the imported alias twice at original UTF-16 positions", () => {
+  checkCalls(format,
+    template(card, "CALLS", format, [16, 38], [18, 27]),
+    edge(count, "CALLS", format, list, [7, 30]));
+  assert.deepEqual(graph().edges.filter(e => e.to === format && e.kind === "REFERENCES"), []);
+});
+
+test("CM-VALUES / a bare event handler is a reference and its invocation is not", () => {
+  assert.deepEqual(graph().edges.filter(e => e.to === save && e.kind === "REFERENCES"),
+    [template(card, "REFERENCES", save, [16, 19])]);
+  assert.deepEqual(calls().calls.filter(c => c.file === card && c.line === 16 && c.column === 19), []);
+});
+
+test("CM-CALLS / only the explicit event invocation calls the local handler", () => {
+  checkCalls(save, template(card, "CALLS", save, [17, 19]));
+  assert.deepEqual(calls().unresolvedCalls?.filter(c => c.file === card && c.line >= 14), []);
+});
+
+test("CM-CALLS / function, method and statement owners exclude shadowed and commented calls", () => {
+  checkCalls(record,
+    edge(save, "CALLS", record, card, [10, 26]),
+    edge("method:" + card + "#Tracker%23track", "CALLS", record, card, [11, 27]),
+    edge(component(card), "CALLS", record, card, [12, 1]));
+  assert.deepEqual(graph().edges.filter(e => e.to === record && e.kind === "REFERENCES"), []);
+});
+
+test("CM-VALUES / a combined template reads the script export and setup binding passed to its child", () => {
+  const currency = variable(card, "currency");
+  assert.deepEqual(graph().edges.filter(e => e.to === currency || e.to === heading), [
+    template(card, "READS", currency, [18, 12]), template(card, "READS", heading, [15, 23]),
+  ]);
+  checkCalls(caption, edge(heading, "CALLS", caption, card, [9, 17]));
+});
+
+test("CM-TYPES / defineProps connects the setup variable to its aliased imported interface", () => {
+  assert.deepEqual(graph().edges.filter(e => e.to === cardProps && e.kind === "TYPE_DEPENDS_ON"),
+    [edge(props, "TYPE_DEPENDS_ON", cardProps, card, [8, 27])]);
+});
+
+test("CM-TYPES / an inline destructured prop retains the application type behind its alias", () => {
+  const amount = variable(label, "amount");
+  const edges = graph().edges.filter(e => e.from === amount && e.to === "interface:src/model.ts#Product");
+  assert.deepEqual(edges, [edge(amount, "TYPE_DEPENDS_ON", "interface:src/model.ts#Product", label, [4, 81])]);
+});
+
+test("CM-VALUES / bound props and interpolation read each original property in the chain", () => {
+  const item = "property:src/model.ts#CardProps%23item";
+  assert.deepEqual(graph().edges.filter(e => e.from === component(card) && [props, item, price].includes(e.to)), [
+    template(card, "READS", item, [15, 47], [16, 50]),
+    template(card, "READS", price, [15, 52], [16, 55]),
+    template(card, "READS", props, [15, 41], [16, 44]),
+  ]);
+});
+
+test("CM-CALLS / a destructured prop default belongs only to its own binding", () => {
+  const fallback = "function:src/format.ts#fallback";
+  checkCalls(fallback, edge(variable(label, "unit"), "CALLS", fallback, label, [4, 30]));
+});
+
+test("CM-VALUES / the child template reads each destructured prop including the defaulted one", () => {
+  assert.deepEqual(graph().edges.filter(e => e.from === component(label) && e.kind === "READS"), [
+    template(label, "READS", variable(label, "amount"), [6, 31]),
+    template(label, "READS", variable(label, "text"), [6, 20]),
+    template(label, "READS", variable(label, "unit"), [6, 44]),
+  ]);
+});
+
+test("CM-CALLS / both reactive bindings own the aliased composable invocation", () => {
+  checkCalls(cart, edge(items, "CALLS", cart, list, [6, 28]), edge(enabled, "CALLS", cart, list, [6, 28]));
+});
+
+test("CM-VALUES / a computed callback owns its utility call and reactive input", () => {
+  assert.deepEqual(graph().edges.filter(e => e.from === count && (e.kind === "CALLS" || e.kind === "READS")), [
+    edge(count, "CALLS", format, list, [7, 30]), edge(count, "READS", items, list, [7, 42]),
+  ]);
+});
+
+test("CM-VALUES / condition, attribute and list expressions consume the correct setup values", () => {
+  assert.deepEqual(graph().edges.filter(e => e.from === component(list) && [count, enabled, items].includes(e.to)), [
+    template(list, "READS", count, [10, 35]),
+    template(list, "READS", enabled, [10, 18]),
+    template(list, "READS", items, [11, 27]),
+  ]);
+});
+
+test("CM-VALUES / v-model reads and writes its ref at one authored site", () => {
+  const query = variable(controls, "query");
+  assert.deepEqual(graph().edges.filter(e => e.to === query), [
+    template(controls, "READS", query, [15, 19]), template(controls, "WRITES", query, [15, 19]),
+  ]);
+});
+
+test("CM-IDENTITY / a different mapper for Vue-shaped files cannot activate Vue semantics", () => {
+  using p = otherMapper();
+  const result = report<GraphReport>(p.dir, "-graph", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  assert.deepEqual(p.transforms().map(t => t.file).sort(), [app, badge]);
+  assert.ok(result.edges.some(e => e.kind === "IMPORTS" && e.from === component(app) && e.to === component(badge)));
+  assert.deepEqual(result.edges.filter(e => e.kind === "RENDERS"), []);
+});
+
+test("CM-SECURITY / disabled Vue mapping cannot infer template dependencies from markup", () => {
+  using p = vueProject(files);
+  const result = report<GraphReport>(p.path, "-graph");
+  assert.ok(result.diagnostics?.some(d => d.code === "TS18068"));
+  assert.deepEqual(result.edges.filter(e => e.kind === "RENDERS" || e.evidence.some(s => s.file.endsWith(".vue"))), []);
+});
+
+test("CM-GENERATED / Vue helpers and component tags never become application calls", () => {
+  const result = calls();
+  assert.doesNotMatch(JSON.stringify([graph(), result]), /__VLS_|\.vue\.tsx?\b/);
+  const targets = [caption, format, save, record, cart, "function:src/format.ts#fallback"];
+  assert.deepEqual(graph().edges.filter(e => e.kind === "CALLS" && !targets.includes(e.to)), []);
+  assert.deepEqual(result.calls.filter(c => !targets.includes(c.calleeId)), []);
+  // Classify sites independently of resolution. checkCalls rejects unresolved copies of local calls.
+  const authored = new Set([
+    controls + ":9:15", controls + ":10:16", controls + ":21:47",
+    list + ":6:28", list + ":7:15", list + ":7:30", toolbar + ":4:16",
+    label + ":4:30", label + ":4:45", card + ":8:15", card + ":9:17", card + ":10:26",
+    card + ":11:27", card + ":12:1", card + ":16:38", card + ":17:19", card + ":18:27",
+  ]);
+  const sites = graph().edges.filter(e => e.kind === "CALLS").flatMap(e => e.evidence);
+  for (const s of [...sites, ...result.calls, ...result.unresolvedCalls!]) {
+    if (!s.file.endsWith(".vue")) continue;
+    const key = [s.file, s.line, s.column].join(":");
+    assert.ok(authored.has(key), "Unexpected call at " + key);
+  }
+});
+
+// Exclude IMPORTS so an ordinary module dependency cannot substitute for a render.
+function impact(target: string, ...kinds: DependencyKind[]) {
+  const result = observe<Impact>("-impact", "-symbol", target, ...kinds.flatMap(k => ["-edge-kind", k]))();
+  assert.deepEqual(result.targetIds, [target]);
+  return result.dependents;
+}
+
+function checkPath(dependents: Impact["dependents"], ...path: DependencyEdge[]) {
+  const id = path[0].from;
+  assert.deepEqual(dependents.filter(d => d.id === id), [{ id, distance: path.length, targetId: path.at(-1)!.to, path }]);
+}
+
+test("CM-IMPACT / a setup initializer reaches the component and both rendering ancestors", () => {
+  const dependents = impact(caption, "CALLS", "READS", "RENDERS");
+  const initialise = edge(heading, "CALLS", caption, card, [9, 17]);
+  const read = template(card, "READS", heading, [15, 23]);
+  checkPath(dependents, initialise);
+  checkPath(dependents, read, initialise);
+  checkPath(dependents, listCard, read, initialise);
+  checkPath(dependents, appList, listCard, read, initialise);
+  assert.equal(dependents.length, 4);
+});
+
+test("CM-IMPACT / an imported props interface reaches the template and its parents", () => {
+  const dependents = impact(cardProps, "TYPE_DEPENDS_ON", "READS", "RENDERS");
+  const type = edge(props, "TYPE_DEPENDS_ON", cardProps, card, [8, 27]);
+  const read = template(card, "READS", props, [15, 41], [16, 44]);
+  checkPath(dependents, type);
+  checkPath(dependents, read, type);
+  checkPath(dependents, appList, listCard, read, type);
+});
+
+test("CM-IMPACT / the composable reaches reactive consumers and only their rendering parent", () => {
+  const dependents = impact(cart, "CALLS", "READS", "RENDERS");
+  assert.deepEqual(dependents.map(d => d.id).sort(), [items, enabled, count, component(list), component(app)].sort());
+  const load = edge(items, "CALLS", cart, list, [6, 28]);
+  checkPath(dependents, edge(count, "READS", items, list, [7, 42]), load);
+  // Both direct template reads give a shortest route.
+  const viaItems = dependents.find(d => d.id === component(list))?.path?.[0].to === items;
+  const read = viaItems ? template(list, "READS", items, [11, 27]) : template(list, "READS", enabled, [10, 18]);
+  const call = viaItems ? load : edge(enabled, "CALLS", cart, list, [6, 28]);
+  checkPath(dependents, read, call);
+  checkPath(dependents, appList, read, call);
+});
+
+test("CM-IMPACT / the statically importing smoke test is reachable through the application", () => {
+  const dependents = impact(caption);
+  const smoke = dependents.find(d => d.id === "file:src/App.test.ts");
+  assert.equal(smoke?.distance, 5);
+  assert.deepEqual(smoke.path?.map(e => e.to), [component(app), component(list), component(card), heading, caption]);
+  assert.equal(smoke.path?.[0].kind, "IMPORTS");
+  for (const step of smoke.path!.slice(1, 3)) {
+    assert.ok([step, ...step.parallelEdges ?? []].some(e => e.kind === "RENDERS"));
+  }
+});
+
+test("CM-VALUES / a callable setup variable distinguishes event references from optional calls", () => {
+  const file = "src/Actions.vue";
+  using p = vueProject({
+    ...files,
+    [file]: `<script setup lang="ts">
+const save = () => true
+</script>
+<template>
+  <button @click="save" />
+  <button @click="save?.()" />
+</template>
+`,
+  });
+  const result = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  const handler = variable(file, "save");
+  assert.deepEqual(result.edges.filter(e => e.to === handler), [
+    template(file, "CALLS", handler, [6, 19]),
+    template(file, "REFERENCES", handler, [5, 19]),
+  ]);
+});
+
+test("CM-RENDERS / an aliased Vue factory and shorthand registration resolve the child", () => {
+  const file = "src/Standard.vue";
+  using p = vueProject({
+    ...files,
+    [file]: `<script lang="ts">
+import { defineComponent as create } from "vue"
+import Badge from "./Badge.vue"
+export default create({ components: { Badge } })
+</script>
+<template>
+  <Badge />
+  <section v-for="Badge in [() => null]"><Badge /></section>
+</template>
+`,
+  });
+  const result = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(result.diagnostics ?? [], []);
+  assert.deepEqual(result.edges.filter(e => e.from === component(file) && e.kind === "RENDERS"),
+    [renders(file, badge, [7, 4])]);
+});

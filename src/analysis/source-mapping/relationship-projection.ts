@@ -1,10 +1,13 @@
-import type { CompilerRelationship } from "../relationships/file-relationships.ts";
+import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import { vueRelationships } from "../frameworks/vue/vue-relationships.ts";
 import { collectElectronIpc } from "../relationships/electron-ipc.ts";
+import type { CompilerRelationship } from "../relationships/file-relationships.ts";
 import { indexTypeScriptDeclarations } from "../symbols/typescript-declaration-index.ts";
 import { mappedDeclarations } from "./mapped-declarations.ts";
-import { mappedDependencies, type ModuleNode, type RelationshipInputs } from "./mapped-relationships.ts";
+import { mappedDependencies, mappedUnresolvedCalls, type ModuleNode, type RelationshipInputs } from "./mapped-relationships.ts";
+import type { CompilerSite } from "./source-locations.ts";
 
 interface CollectorResult {
   nodes: Iterable<ModuleNode>;
@@ -33,6 +36,26 @@ export function withIpcOwnership(context: TypeScriptProjectContext, input: Colle
 export function projectRelationships(context: TypeScriptProjectContext, inputs: RelationshipInputs) {
   const sources = sourceMappings(context);
   if (!sources.mapped.size) return;
-  const declarations = mappedDeclarations(indexTypeScriptDeclarations(context), sources);
-  return { sources, declarations, ...mappedDependencies(inputs, sources, declarations) };
+  const index = indexTypeScriptDeclarations(context);
+  const declarations = mappedDeclarations(index, sources);
+  const { moduleNodes, relationships, resolvedCalls } = mappedDependencies(inputs, sources, declarations);
+  const vue = vueRelationships(context, sources, index, declarations);
+
+  function unresolvedCalls<T extends CompilerSite>(calls: readonly T[]) {
+    const mapped = mappedUnresolvedCalls(calls, sources, resolvedCalls);
+    return vue ? [...mapped.filter(site => !vue.inTemplate(site)), ...vue.unresolvedCalls] : mapped;
+  }
+
+  if (!vue) return { declarations, moduleNodes, relationships, unresolvedCalls };
+  // Template syntax supersedes the generated type-checking expressions. An
+  // explicit script type may also have been recovered by the generic collector.
+  const key = ({ from, kind, to, evidence: { file, line, column } }: DependencyRelationship) =>
+    JSON.stringify([from, kind, to, file, line, column]);
+  const additions = new Map(vue.relationships.map(edge => [key(edge), edge]));
+  const retained = relationships.filter(edge => {
+    if (vue.inTemplate(edge.evidence)) return false;
+    if (edge.kind === "TYPE_DEPENDS_ON" && sources.mapped.has(edge.evidence.file)) additions.delete(key(edge));
+    return true;
+  });
+  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls };
 }

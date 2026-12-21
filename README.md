@@ -166,14 +166,21 @@ can stop the command with a configuration error. Inspection keeps the configured
 share the same mapper name and version and TypeScript cannot distinguish them, inspection reports an ambiguity error.
 
 Reports use the original document's path and one-based UTF-16 locations. Metalmark combines supplemental compiler files with their
-original document, merges repeated evidence and omits generated helpers and imports. Calls require a mapped invocation. A copied
-callee alone does not establish a call. A whole-token reference must resolve to an unambiguous target. Metalmark omits evidence
+original document, merges repeated evidence and omits generated helpers and imports. Calls require evidence of an authored
+invocation. A copied callee alone does not establish a call. A whole-token reference must resolve to an unambiguous target. Metalmark omits evidence
 when the mapper disables the relevant feature or the source range cannot be established precisely. It also omits inferred
 types for declarations whose initializers or bodies contain generated code.
 
-An active mapper confirms that TypeScript loaded the source. It does not guarantee complete dependency coverage. Vue-specific
-template relationships and direct edits to mapped files are unsupported. Experiments on native files refuse to compare results if
-mapper execution is disabled or fails for a required source.
+For Vue 3 TypeScript components, opting in also lets Metalmark load the registered `@vue/content-mapper` package's parser
+in the analysis process. Metalmark uses the original template to distinguish a handler reference such as `@click="save"`
+from a call such as `@click="save()"`. TypeScript resolves the targets. The component file owns template relationships,
+including `RENDERS` edges to local Vue files, reads of setup bindings and writes through supported `v-model` bindings.
+Typed `defineProps` declarations can connect imported types to template consumers in impact reports.
+
+An active mapper confirms that TypeScript loaded the source. It does not guarantee complete dependency coverage.
+Runtime-selected components, unresolved globals and custom template preprocessors can leave gaps. Direct edits to mapped
+files are unsupported. Experiments on native files refuse to compare results if mapper execution is disabled or fails for
+a required source.
 
 ### List symbols
 
@@ -300,7 +307,8 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   declaration belongs to the bindings it supplies. Imported names resolve to their declarations. At file scope, standalone expressions can
   produce a reference from the file node. References also include indexed methods passed or stored as values, such as
   `items.map(Formatter.pad)`. Direct invocations use `CALLS`.
-- `RENDERS` links component tags in TSX and JSX to local top-level functions, classes, and variable bindings. JSX files use the project's
+- `RENDERS` links statically resolved Vue template tags to their local component files. An unused import contributes no render.
+  In TSX and JSX, it links component tags to local top-level functions, classes, and variable bindings. JSX files use the project's
   `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
   default belong to the bindings it supplies. Tags outside indexed declarations belong to the file, including those in top-level control
   flow and default export expressions. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.

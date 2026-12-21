@@ -250,15 +250,16 @@ npm run --silent audit -- content-mappers --json > /tmp/metalmark-content-mapper
 ```
 
 The audit covers [execution and ingestion](../../vue_support_proposal.md#phase-2--content-mapper-execution-and-project-ingestion),
-[generic source mapping](../../vue_support_proposal.md#phase-3--generic-source-mapping-infrastructure)
-and [generic dependency analysis](../../vue_support_proposal.md#phase-4--generic-dependency-analysis-integration).
+[generic source mapping](../../vue_support_proposal.md#phase-3--generic-source-mapping-infrastructure),
+[generic dependency analysis](../../vue_support_proposal.md#phase-4--generic-dependency-analysis-integration)
+and [Vue semantics](../../vue_support_proposal.md#phase-5--vue-specific-semantic-analysis).
 It typechecks and builds the CLI, then checks each required case exactly once.
 Missing dependencies, failed, missing, duplicate, skipped or unregistered cases and TODOs fail the audit.
 The default release audit excludes content mappers. To validate just the fixture
 expectations with the pinned compiler, run the following command.
 
 ```sh
-node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping,dependencies}.ts
+node --test --test-isolation=none --test-name-pattern='compiler control' test/acceptance/content-mappers/{execution,ingestion,mapping,dependencies,vue}.ts
 ```
 
 | Area | Required evidence |
@@ -347,5 +348,33 @@ member `Props#item` appears as `Props%23item` after the file separator.
 - A native function deletion is compared with TypeScript diagnostics from a separately edited copy.
   The experiment must report the original Vue call owners and leave the baseline files unchanged.
 
-These are required development cases. Vue template rendering, direct mapped edits and the full Git
-revision matrix belong to later phases.
+### Phase 5 — Vue-specific semantic analysis
+
+Run [Phase 5 alone](content-mappers/vue.ts) with the same prepared Vue dependencies.
+
+```sh
+npm run build:cli
+node --test --test-isolation=none test/acceptance/content-mappers/vue.ts
+```
+
+The [Vue fixtures](content-mappers/vue-project.ts) use the real mapper. The pinned compiler must accept
+the application and report exactly one unknown global in a separate project. The cases use canonical
+file nodes for template owners and rendered components. Evidence starts at the opening tag name or
+expression token in the original document, using one-based UTF-16 coordinates.
+
+- Follow `App.vue` through `ProductList.vue` and `ProductCard.vue` to `PriceLabel.vue`. Check local
+  registration, aliases, kebab-case tags, namespace imports and re-exports. Repeated tags retain
+  separate sites. Closing tags, imports alone, native elements, strings, comments, loop shadows,
+  runtime choices and unresolved globals contribute no renders.
+- Compare graph edges with resolved and unresolved calls. A bare handler contributes a reference,
+  an explicit invocation contributes a call, and generated helpers contribute neither.
+- Check imported and inline props, defaults, destructuring, nested property reads, child bindings
+  and both access kinds for `v-model`. Follow reactive values from an aliased composable into a
+  computed callback, a condition, an attribute and a loop.
+- Exclude `IMPORTS` when tracing the utility, props and composable back to rendering parents.
+  An unrestricted impact query also checks the path to the smoke test that imports the root.
+  This checks graph connectivity only. Test prioritisation belongs to Phase 9.
+- Repeat discovery with external execution disabled and with a controlled non-Vue mapper handling
+  Vue-shaped documents. Neither may infer Vue template relationships from markup alone.
+
+These are required development cases. Missing Vue relationships fail the opt-in audit.

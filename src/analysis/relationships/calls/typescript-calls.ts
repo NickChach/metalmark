@@ -6,7 +6,6 @@ import {
 import type { Checker } from "typescript/sync";
 import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
-import { mappedUnresolvedCalls } from "../../source-mapping/mapped-relationships.ts";
 import { projectRelationships, withIpcOwnership } from "../../source-mapping/relationship-projection.ts";
 import { outerExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
@@ -108,10 +107,9 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     const calls = collectTypeScriptCalls(checker, index, { includeUnresolved });
     const inputs = withIpcOwnership(context, { calls: calls.relationships });
     const projection = projectRelationships(context, inputs);
-    const relationships = projection?.relationships ?? inputs.relationships;
+    const relationships = projection?.relationships.filter(edge => edge.kind === "CALLS") ?? inputs.relationships;
     const unresolvedCalls = projection && calls.unresolvedCalls
-      ? mappedUnresolvedCalls(calls.unresolvedCalls, projection.sources, projection.resolvedCalls)
-      : calls.unresolvedCalls;
+      ? projection.unresolvedCalls(calls.unresolvedCalls) : calls.unresolvedCalls;
     return {
       ...context.reportMetadata,
       ...(unresolvedCalls && { unresolvedCalls }),

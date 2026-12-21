@@ -2,7 +2,7 @@ import { dirname } from "node:path";
 import { createFileSystemLayer, type FileSystemCallbacks, type RequestFileEntries } from "typescript/fs";
 import {
   formatDiagnostics, ModuleKind, ModuleResolutionKind,
-  type CreateSnapshotParams, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
+  type CreateSnapshotParams, type RetainedSourceFile, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { mapperRegistrations } from "./content-mappers/registrations.ts";
 import { projectFiles } from "./project-files.ts";
@@ -18,6 +18,7 @@ export interface TypeScriptProjectContext {
   readonly reportMetadata: ProjectReportMetadata;
   readonly files: ReturnType<typeof projectFiles>;
   resolveModule(specifier: string, containingDirectory: string, mode: ResolutionMode): ResolvedModule | undefined;
+  createSourceFile(name: string, text: string): RetainedSourceFile;
   resolveMapperIdentity(packageName: string): string | undefined;
   withAdditionalSources<T>(files: RequestFileEntries, query: TypeScriptProjectQuery<T>): T;
 }
@@ -101,6 +102,7 @@ export function withTypeScriptProject<T>(
         resolver ??= resources.use(api.createModuleResolver(compilerOptions));
         return resolver.resolveModuleName(specifier, containingDirectory, mode, { snapshot: view }).resolvedModule;
       },
+      createSourceFile: (name, text) => api.createSourceFile(name, text),
       resolveMapperIdentity(packageName) {
         // Mapper manifests are package metadata, independent of application import aliases and exports.
         mapperResolver ??= resources.use(api.createModuleResolver({

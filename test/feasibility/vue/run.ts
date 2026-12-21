@@ -119,6 +119,7 @@ function inspect(api: API, snapshot: Snapshot) {
     configPath, project, files: projectFiles(root, undefined), reportMetadata: { configPath },
     sourceFiles: program.getSourceFileNames().filter(file => file.startsWith(root + "/src/")),
     resolveModule: (name, dir, mode) => resolver.resolveModuleName(name, dir, mode, { snapshot }).resolvedModule,
+    createSourceFile: (name, text) => api.createSourceFile(name, text),
     resolveMapperIdentity() { throw new Error("The graph probe does not inspect mapper registrations"); },
     withAdditionalSources() { throw new Error("MDX is probed separately"); },
   }, {});
