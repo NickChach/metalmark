@@ -16,10 +16,25 @@ export const dependencyGraphOptions = {
   includeInferredTypes: false,
 } as const satisfies GraphOptions;
 
+type CollectionOptions = GraphOptions & { includeMdxSemanticDiagnostics?: boolean };
+type CollectedGraph = ReturnType<typeof assembleGraph>;
+
 /** Analyze a live project and return a graph detached from the compiler snapshot. */
 export function collectTypeScriptGraph(
+  context: TypeScriptProjectContext, options: CollectionOptions & { includeDeclarationTexts: true },
+): CollectedGraph & Required<Pick<CollectedGraph, "declarationTexts">>;
+export function collectTypeScriptGraph(context: TypeScriptProjectContext, options?: CollectionOptions): CollectedGraph;
+export function collectTypeScriptGraph(context: TypeScriptProjectContext, options: CollectionOptions = {}) {
+  const graph = assembleGraph(context, options);
+  if (options.includeDeclarationTexts && !graph.declarationTexts) {
+    throw new Error("Graph analysis did not return the requested declaration texts.");
+  }
+  return graph;
+}
+
+function assembleGraph(
   context: TypeScriptProjectContext,
-  { includeMdxSemanticDiagnostics = false, ...options }: GraphOptions & { includeMdxSemanticDiagnostics?: boolean } = {},
+  { includeMdxSemanticDiagnostics = false, ...options }: CollectionOptions,
 ) {
   const documents = collectMdxDocuments(context);
   const { projections, diagnostics } = documents;
@@ -62,14 +77,10 @@ export function buildTypeScriptGraph(
       ...collectTypeScriptGraph(context, options),
       sourceFiles: sourceMappings(context).files,
     };
-    const hasMdx = graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"));
-    if (!hasMdx && !context.sourceFiles.length) {
-      const noInputs = context.reportMetadata.diagnostics?.find(({ code }) => code === "TS18003");
-      if (noInputs) throw new Error(`error ${noInputs.code}: ${noInputs.message}`);
-    }
-    if (!includeDiagnostics) return graph;
-    const diagnostics = mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics);
-    return { ...graph, ...(diagnostics.length > 0 && { diagnostics }) };
+    if (!includeDiagnostics && context.sourceFiles.length) return graph;
+    const diagnostics = mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics,
+      context.sourceFiles.length ? "partial" : "require-inputs");
+    return includeDiagnostics && diagnostics.length ? { ...graph, diagnostics } : graph;
   }, { inputPolicy: "allow-empty" });
 }
 
@@ -83,11 +94,17 @@ export function graphReport(configFile: ProjectInput) {
 export type GraphReport = ReturnType<typeof graphReport>;
 
 export function mergeGraphDiagnostics(
-  graph: ReturnType<typeof collectTypeScriptGraph>, projectDiagnostics: readonly ProjectDiagnostic[] = [],
+  graph: CollectedGraph, projectDiagnostics: readonly ProjectDiagnostic[] = [],
+  policy: "require-inputs" | "partial" = "partial",
 ) {
-  const hasMdx = graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"));
-  return [
-    ...projectDiagnostics.filter(({ code }) => code !== "TS18003" || !hasMdx),
-    ...(graph.diagnostics ?? []),
-  ];
+  // Even an invalid MDX document is an input. An overlay or Git snapshot can lose its last input.
+  const noInputs = projectDiagnostics.find(({ code }) => code === "TS18003");
+  if (noInputs) {
+    if (graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"))) {
+      projectDiagnostics = projectDiagnostics.filter(({ code }) => code !== noInputs.code);
+    } else if (policy === "require-inputs") {
+      throw new Error(`error ${noInputs.code}: ${noInputs.message}`);
+    }
+  }
+  return [...projectDiagnostics, ...(graph.diagnostics ?? [])];
 }

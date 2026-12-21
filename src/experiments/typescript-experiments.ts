@@ -4,8 +4,9 @@ import { trackTypeScriptBaseline } from "./filesystem/baseline/track-baseline.ts
 import { withExperimentOverlay } from "./filesystem/overlay/experiment-overlay.ts";
 import { collectTypeScriptGraph, mergeGraphDiagnostics } from "../analysis/graph/typescript-graph.ts";
 import { projectRequest, type ProjectInput } from "../project/project-input.ts";
+import { collectTypeScriptProjectInspection } from "../project/project-inspection.ts";
 import {
-  collectTypeScriptProjectInspection, withTypeScriptProject, type TypeScriptProjectContext, type TypeScriptProjectQuery,
+  withTypeScriptProject, type TypeScriptProjectContext, type TypeScriptProjectQuery,
 } from "../project/typescript-project.ts";
 
 /** Paths can be absolute or relative to the selected tsconfig directory. */
@@ -49,22 +50,17 @@ export function createTypeScriptExperimentRunner(configFile: ProjectInput, { all
 
 export function createTypeScriptExperimentSession(configFile: ProjectInput) {
   const { analyze } = createTypeScriptExperimentRunner(configFile, { allowNoInputs: true });
-  function collectSnapshot(context: TypeScriptProjectContext) {
+  function collectSnapshot(context: TypeScriptProjectContext, policy: "require-inputs" | "partial") {
     const graph = collectTypeScriptGraph(context, { includeMdxSemanticDiagnostics: true });
     const { diagnostics: projectDiagnostics, ...inspection } = collectTypeScriptProjectInspection(context);
-    const diagnostics = mergeGraphDiagnostics(graph, projectDiagnostics);
+    const diagnostics = mergeGraphDiagnostics(graph, projectDiagnostics, policy);
     return { ...graph, ...inspection, ...(diagnostics.length > 0 ? { diagnostics } : {}) };
   }
 
   return {
-    baseline: analyze(context => {
-      const baseline = collectSnapshot(context);
-      const noInputs = baseline.diagnostics?.find(({ code }) => code === "TS18003");
-      if (noInputs) throw new Error(`error ${noInputs.code}: ${noInputs.message}`);
-      return baseline;
-    }),
+    baseline: analyze(context => collectSnapshot(context, "require-inputs")),
     analyzeExperiment(experiment: TypeScriptExperiment) {
-      return analyze(collectSnapshot, experiment);
+      return analyze(context => collectSnapshot(context, "partial"), experiment);
     },
   };
 }

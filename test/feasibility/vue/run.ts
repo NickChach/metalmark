@@ -9,7 +9,7 @@ import { runGit } from "../../../src/analysis/git/git-repository.ts";
 import { collectGraphInputs } from "../../../src/analysis/graph/graph-inputs.ts";
 import { projectMdx } from "../../../src/analysis/mdx/mdx-projection.ts";
 import { projectFiles } from "../../../src/project/project-files.ts";
-import { inspectTypeScriptProject } from "../../../src/project/typescript-project.ts";
+import { inspectTypeScriptProject } from "../../../src/project/project-inspection.ts";
 import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";
 import { checkDisposal, descendants, mappedFile } from "./evidence.ts";
 import { config, fixture, malformed } from "./fixture.ts";

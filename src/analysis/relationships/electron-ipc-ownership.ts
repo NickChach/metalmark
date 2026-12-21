@@ -1,6 +1,6 @@
 import type { Node, SourceFile } from "typescript/ast";
 import { isBindingElement, isVariableDeclaration } from "typescript/ast/is";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { CompilerRelationship } from "./file-relationships.ts";
 import { fileNode } from "../../graph/source-identity.ts";
 import type { SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 import { bindingElementOwners, bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
@@ -46,7 +46,7 @@ export function ipcOwnership(isEventChannel: (id: string) => boolean) {
       }
       scope.ids.add(id);
     },
-    apply(relationships: readonly DependencyRelationship[]) {
+    apply(relationships: readonly CompilerRelationship[]) {
       if (!files.size) return relationships;
       return relationships.flatMap(relationship => {
         if (relationship.kind === "TESTS" || relationship.kind === "IMPORTS") return [relationship];

@@ -11,6 +11,13 @@ export function resolvesToDeclaration(checker: Checker, binding: Symbol | undefi
   return resolveAlias(checker, binding)?.declarations.some(handle => handle.resolve() === declaration) ?? false;
 }
 
+export function resolveExpressionBinding(expression: Expression, checker: Checker) {
+  const value = unwrapExpression(expression);
+  if (isIdentifier(value)) return { binding: resolveAlias(checker, checker.getSymbolAtLocation(value)) };
+  const member = staticMemberAccess(value);
+  return { binding: member && resolveStaticMemberBinding(checker, member), member };
+}
+
 export function resolveStaticMemberBinding(
   checker: Checker,
   access: NonNullable<ReturnType<typeof staticMemberAccess>>,
@@ -42,8 +49,14 @@ export function isNamespaceReference(expression: Expression, checker: Checker): 
   return !!binding && !!(binding.flags & SymbolFlags.Module);
 }
 
+export function isModuleMember(
+  { receiver, key }: NonNullable<ReturnType<typeof staticMemberAccess>>, target: Symbol, checker: Checker,
+): boolean {
+  return isNamespaceReference(receiver, checker) || isAwaitedImportMember(receiver, key, target, checker);
+}
+
 /** Match a member of the actual imported module, even when the receiver has a type assertion. */
-export function isAwaitedImportMember(
+function isAwaitedImportMember(
   receiver: Expression, key: string, target: Symbol, checker: Checker,
 ): boolean {
   let value = unwrapExpression(receiver);

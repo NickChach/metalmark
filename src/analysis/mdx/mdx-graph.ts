@@ -1,10 +1,10 @@
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
-import type { collectGraphInputs } from "../graph/graph-inputs.ts";
+import type { originalGraphInputs } from "../graph/graph-inputs.ts";
 import type { collectMdxDocuments, MdxProjection } from "./mdx-documents.ts";
 
 export function remapMdxGraph(
-  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, relocateHandler }: ReturnType<typeof collectGraphInputs>,
+  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, relocateHandler }: ReturnType<typeof originalGraphInputs>,
   { projections, nodes }: ReturnType<typeof collectMdxDocuments>,
   directory: string,
 ) {

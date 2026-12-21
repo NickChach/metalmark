@@ -389,3 +389,32 @@ test("discovers Vitest tables, nested parameterised suites and inline assertions
   expect(tests.map(edge => [edge.from, edge.to])).toEqual([["file:rates.test.ts", "function:rates.ts#read"]]);
   expect(tests[0].evidence.map(site => site.line)).toEqual([4, 5, 6, 7, 8, 9]);
 });
+
+test("keeps modifiers and registration factories local to each imported runner", () => {
+  using fixture = createTempDirectory("mixed-runners");
+  const config = writeTypeScriptProject(fixture.path, {
+    compilerOptions: { module: "esnext", moduleResolution: "bundler", types: [] },
+  }, {
+    "node_modules/vitest/index.d.ts": "export declare const test: any;",
+    "node_modules/@playwright/test/index.d.ts": "export declare const test: any;",
+    "node.d.ts": 'declare module "node:test" { export const test: any }',
+    "mixed.test.ts": [
+      'import { test as unit } from "vitest";',
+      'import * as browser from "@playwright/test";',
+      'import { test as node } from "node:test";',
+      "function run() {}",
+      'unit.concurrent.each([1])("unit", () => run());',
+      'browser.test.describe.only("suite", () => browser.test("page", () => run()));',
+      'node.only(() => run());',
+      'browser.test.concurrent("unsupported", () => run());',
+      'node.each([1])("unsupported", () => run());',
+      'unit.describe("unsupported", () => unit("nested", () => run()));',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const tests = graph.edges.filter(edge => edge.kind === "TESTS");
+  expect(tests.map(edge => [edge.to, edge.evidence.map(site => site.line)])).toEqual([
+    ["function:mixed.test.ts#run", [5, 6, 7]],
+  ]);
+});

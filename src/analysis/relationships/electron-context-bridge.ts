@@ -4,12 +4,12 @@ import {
   isObjectBindingPattern, isObjectLiteralExpression, isParameterDeclaration, isStringLiteralLikeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker, Program, Symbol } from "typescript/sync";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { CompilerRelationship } from "./file-relationships.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
-import { resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
+import { resolveExpressionBinding, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { bridgeId } from "./electron-identity.ts";
 import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
 import { accessKinds } from "./values/typescript-value-access.ts";
@@ -17,13 +17,6 @@ import { assignmentPropertyBinding } from "./values/typescript-value-bindings.ts
 import { destructuredPropertyName, readAssignmentProperties } from "./values/typescript-value-destructuring.ts";
 
 export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
-
-function expressionBinding(expression: Expression, checker: Checker) {
-  const value = unwrapExpression(expression);
-  if (isIdentifier(value)) return resolveAlias(checker, checker.getSymbolAtLocation(value));
-  const member = staticMemberAccess(value);
-  return member && resolveStaticMemberBinding(checker, member);
-}
 
 function isGlobalReceiver(expression: Expression, program: Program, checker: Checker) {
   const receiver = unwrapExpression(expression);
@@ -39,7 +32,7 @@ export function collectElectronBridge(
   program: Program, checker: Checker, index: TypeScriptDeclarationIndex, bindings: ReadonlySet<number>,
   ownership: ReturnType<typeof ipcOwnership>,
 ) {
-  const relationships: DependencyRelationship[] = [];
+  const relationships: CompilerRelationship[] = [];
   const nodes = new Map<string, FileNode | BridgeNode>();
   if (!bindings.size) return { nodes: nodes.values(), relationships };
   const sources = new Map(Array.from(index.sourceFiles(), info => [info.source.path, info]));
@@ -62,7 +55,7 @@ export function collectElectronBridge(
       if (!isCallExpression(node)) return;
       const method = staticMemberAccess(unwrapExpression(node.expression));
       if (method?.key !== "exposeInMainWorld") return;
-      const binding = expressionBinding(method.receiver, checker);
+      const { binding } = resolveExpressionBinding(method.receiver, checker);
       if (!binding || !bindings.has(binding.id)) return;
       const [name, value] = node.arguments.map(unwrapExpression);
       if (!name || !isStringLiteralLikeNode(name) || !value) return;
@@ -73,7 +66,7 @@ export function collectElectronBridge(
         return;
       }
       const evidence = { file, ...compilerLocation(source, name, { syntax: node }), bridge: { name: name.text, role: "expose" as const } };
-      const handle = expressionBinding(value, checker)?.valueDeclaration;
+      const handle = resolveExpressionBinding(value, checker).binding?.valueDeclaration;
       const owner = handle && (index.resolveVariable(handle) ?? index.resolveDeclaration(handle)?.symbol);
       relationships.push({ kind: "IPC", from: id, to: owner?.id ?? addFile(file), evidence });
       const declaration = handle?.resolve();

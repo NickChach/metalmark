@@ -2,6 +2,7 @@ import { SpanMapFeature, SpanMapFidelity, type ReadonlyTextRange } from "typescr
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { MappedSource, SourceMappings } from "../../project/content-mappers/source-mappings.ts";
+import type { CompilerRelationship } from "../relationships/file-relationships.ts";
 import type { IpcNode } from "../relationships/electron-ipc.ts";
 import type { PackageNode } from "../relationships/imports/typescript-imports.ts";
 import type { MappedDeclarations } from "./mapped-declarations.ts";
@@ -10,7 +11,7 @@ import { originalSite, originalSpan, type CompilerSite } from "./source-location
 export type ModuleNode = FileNode | PackageNode | IpcNode;
 
 export interface RelationshipInputs {
-  relationships: readonly DependencyRelationship[];
+  relationships: readonly CompilerRelationship[];
   moduleNodes: readonly ModuleNode[];
   relocateHandler(id: string, file: string, originalOffset?: number): string;
 }
@@ -94,13 +95,14 @@ export function mappedDependencies(
     }
 
     const invocation = kind === "CALLS" || kind === "TESTS";
-    const original = reference(mapping, evidence, invocation);
+    const inferred = edge.origin === "inferred";
+    const original = inferred ? undefined : reference(mapping, evidence, invocation);
     let site;
     if (original) {
       const { range } = original;
       if (kind === "CALLS") resolvedCalls.add(siteKey(mapping, range));
       site = originalSite(mapping, evidence, range.pos);
-    } else if (kind === "TYPE_DEPENDS_ON" && !("compilerSpan" in evidence)) {
+    } else if (inferred) {
       // Inferred dependencies use the declaration itself as their anchor.
       const declaration = originals.get(edge.from);
       if (!declaration?.canInfer) continue;

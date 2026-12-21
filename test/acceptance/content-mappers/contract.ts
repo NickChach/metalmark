@@ -47,6 +47,7 @@ export const requiredCases = {
     "CM-MAPPING / compiler control verifies projections, capabilities and supplemental ownership",
     "CM-IDENTITY / inspection lists only canonical inputs",
     "CM-MAPPING / nested snapshots keep compiler offsets and independent original locations",
+    "CM-MAPPING / only inferred type dependencies can use a declaration without a syntax span",
     "CM-GENERATED / authored helper-like names survive synthetic declarations and wrappers",
     "CM-MAPPING / parameter signatures start at the original declaration",
     "CM-GENERATED / only original imports contribute package and file dependencies",

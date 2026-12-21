@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
-import { inspectTypeScriptProject } from "../../src/project/typescript-project.ts";
+import { inspectTypeScriptProject } from "../../src/project/project-inspection.ts";
 import { singleFileProject } from "../fixtures/single-file-project.ts";
 import { createTempDirectory } from "../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../fixtures/write-typescript-project.ts";

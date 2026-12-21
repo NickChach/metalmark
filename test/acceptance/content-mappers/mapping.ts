@@ -7,6 +7,7 @@ import { createFileSystemLayer } from "typescript/fs";
 import { API } from "typescript/sync";
 import { collectTypeScriptGraph, type GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
 import type { resolveTypeScriptCalls } from "../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { projectRelationships } from "../../../src/analysis/source-mapping/relationship-projection.ts";
 import type { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
 import { sourceLocation } from "../../../src/analysis/syntax/typescript-ast.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../src/project/typescript-project.ts";
@@ -100,6 +101,30 @@ test("CM-IDENTITY / inspection lists only canonical inputs", () => {
   assert.deepEqual(result.sourceFiles, files);
 });
 
+test("CM-MAPPING / only inferred type dependencies can use a declaration without a syntax span", () => {
+  using p = project({
+    [panel]: [
+      "export interface Data { value: number }",
+      "export function create(): Data { return { value: 1 } }",
+      "export const data = create()",
+    ].join("\n"),
+  });
+  withTypeScriptProject({ configFile: join(p.dir, "tsconfig.json"), runExternalCode: true }, context => {
+    const from = `variable:${panel}#data`;
+    const to = `interface:${panel}#Data`;
+    const evidence = { file: panel, line: 3, column: 14 };
+    function projectType(origin: "syntax" | "inferred") {
+      return projectRelationships(context, {
+        relationships: [{ from, to, kind: "TYPE_DEPENDS_ON", origin, evidence }],
+        moduleNodes: [],
+        relocateHandler: () => assert.fail("Unexpected IPC handler"),
+      })?.relationships;
+    }
+    assert.deepEqual(projectType("syntax"), []);
+    assert.deepEqual(projectType("inferred"), [{ from, to, kind: "TYPE_DEPENDS_ON", evidence }]);
+  });
+});
+
 test("CM-MAPPING / nested snapshots keep compiler offsets and independent original locations", () => {
   using p = mappingProject();
   const input = { configFile: join(p.dir, "tsconfig.json"), runExternalCode: true };
@@ -109,7 +134,7 @@ test("CM-MAPPING / nested snapshots keep compiler offsets and independent origin
     const declaration = source.statements.find(node => node.getText(source).includes("function __VLS_quote"))!;
     const result = collectTypeScriptGraph(context, { includeDeclarationTexts: true });
     assert.deepEqual(sourceLocation(source, declaration), { line: 7, column: 1 });
-    assert.ok(result.declarationTexts?.get(quote)?.length);
+    assert.ok(result.declarationTexts.get(quote)?.length);
     const sites = result.edges.filter(e => e.from === quote && e.to === id && e.kind === "CALLS").flatMap(e => e.evidence.map(location));
     return { original: source.originalText, sites, syntax: result.declarationTexts.get(quote) };
   }

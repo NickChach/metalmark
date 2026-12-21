@@ -51,7 +51,7 @@ function analyzeSnapshot(configPath: string, snapshot: GitSnapshot, runExternalC
     });
     return {
       graph,
-      declarations: graph.declarationTexts ?? new Map<string, string[]>(),
+      declarations: graph.declarationTexts,
       diagnostics: mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics),
     };
   }, { hostFileSystem: snapshot.host, inputPolicy: "partial" });

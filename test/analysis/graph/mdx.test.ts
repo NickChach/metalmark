@@ -88,6 +88,17 @@ test("retains an invalid MDX document when there are no successful projections",
   const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
   expect(graph.nodes.map(node => node.id)).toEqual(["file:broken.mdx"]);
   expect(graph.diagnostics?.map(diagnostic => diagnostic.code)).toEqual(["MDX_PARSE_ERROR"]);
+  const session = createTypeScriptExperimentSession(config);
+  expect(session.baseline.diagnostics).toEqual(graph.diagnostics);
+  const empty = session.analyzeExperiment({ removedPaths: new Set(["broken.mdx"]) });
+  expect(empty.diagnostics?.map(diagnostic => diagnostic.code)).toEqual(["TS18003"]);
+});
+
+test("an empty disk project fails both graph and experiment baseline validation", () => {
+  using fixture = createTempDirectory("empty-graph");
+  const config = writeTypeScriptProject(fixture.path, {}, {});
+  expect(() => buildTypeScriptGraph(config)).toThrow(/TS18003/);
+  expect(() => createTypeScriptExperimentSession(config)).toThrow(/TS18003/);
 });
 
 test("connects an import resolved to a per-file TypeScript declaration to the MDX document", () => {

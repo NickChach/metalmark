@@ -4,7 +4,7 @@ import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
 import { fileRelationships, type EmitRelationship } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { outerExpression } from "../../syntax/typescript-ast.ts";
-import { isAwaitedImportMember, isNamespaceReference } from "../../syntax/typescript-bindings.ts";
+import { isModuleMember } from "../../syntax/typescript-bindings.ts";
 import type { SourceDeclarations, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { accessKinds, isFunctionValue, type AccessKind } from "./typescript-value-access.ts";
 import { bindValueReferences } from "./typescript-value-bindings.ts";
@@ -33,8 +33,7 @@ function resolveValueRelationship(
     }
   } else if (target.flags & SymbolFlags.Function) {
     if (!destructured && !isFunctionValue(expression)) return;
-    if (member && !isNamespaceReference(member.receiver, checker)
-      && !isAwaitedImportMember(member.receiver, member.key, target, checker)) return;
+    if (member && !isModuleMember(member, target, checker)) return;
     kinds = ["REFERENCES"];
     for (const handle of target.declarations) {
       const symbol = index.resolveDeclaration(handle)?.symbol;
@@ -65,8 +64,7 @@ function resolveValueRelationship(
     if (!property) return;
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {
-    if (member && !isNamespaceReference(member.receiver, checker)
-      && !isAwaitedImportMember(member.receiver, member.key, target, checker)) return;
+    if (member && !isModuleMember(member, target, checker)) return;
     kinds = destructured ? ["READS"] : accessKinds(expression);
     for (const handle of target.declarations) {
       const variable = index.resolveVariable(handle);

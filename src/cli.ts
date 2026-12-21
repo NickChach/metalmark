@@ -10,7 +10,7 @@ import { testsCommand } from "./cli/tests-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { visualiserCommand } from "./cli/visualiser-command.ts";
 import { graphReport } from "./analysis/graph/typescript-graph.ts";
-import { inspectTypeScriptProject } from "./project/typescript-project.ts";
+import { inspectTypeScriptProject } from "./project/project-inspection.ts";
 import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
 
 const commands = new Map<string, ProjectCommand>([

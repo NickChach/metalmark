@@ -43,7 +43,7 @@ function addInferredTypeRelationships(
         for (const to of returnTargets) targets.add(to);
       }
       for (const to of targets) {
-        emit({ from, kind: "TYPE_DEPENDS_ON", to, evidence: { file, line, column } });
+        emit({ from, kind: "TYPE_DEPENDS_ON", origin: "inferred", to, evidence: { file, line, column } });
       }
     }
   }
@@ -72,7 +72,7 @@ function addExplicitTypeRelationships(
     const evidence = { file, ...compilerLocation(source, name) };
     for (const from of fromIds) {
       for (const to of toIds) {
-        emit({ from, kind, to, evidence });
+        emit({ from, kind, origin: "syntax", to, evidence });
       }
     }
   }
@@ -85,7 +85,7 @@ function addExplicitTypeRelationships(
       const member = index.resolveIndexedMember(indexedBinding(checker, objectType, key));
       if (!member) continue;
       for (const from of fromIds) {
-        emit({ from, kind: "TYPE_DEPENDS_ON", to: member.id, evidence });
+        emit({ from, kind: "TYPE_DEPENDS_ON", origin: "syntax", to: member.id, evidence });
       }
     }
   }

@@ -1,4 +1,4 @@
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { CompilerRelationship } from "../relationships/file-relationships.ts";
 import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 import { collectElectronIpc } from "../relationships/electron-ipc.ts";
@@ -8,10 +8,10 @@ import { mappedDependencies, type ModuleNode, type RelationshipInputs } from "./
 
 interface CollectorResult {
   nodes: Iterable<ModuleNode>;
-  relationships: readonly DependencyRelationship[];
+  relationships: readonly CompilerRelationship[];
 }
 
-type CollectedRelationships = { calls: readonly DependencyRelationship[] } | { collectors: readonly CollectorResult[] };
+type CollectedRelationships = { calls: readonly CompilerRelationship[] } | { collectors: readonly CollectorResult[] };
 
 /** Calls need handler ownership and identities, but only the graph emits IPC edges. */
 export function withIpcOwnership(context: TypeScriptProjectContext, input: CollectedRelationships): RelationshipInputs {
@@ -21,7 +21,7 @@ export function withIpcOwnership(context: TypeScriptProjectContext, input: Colle
     return { moduleNodes: [...ipc.nodes], relationships: ipc.ownership.apply(input.calls), relocateHandler: ipc.relocateHandler };
   }
   const moduleNodes: ModuleNode[] = [];
-  const relationships: DependencyRelationship[] = [];
+  const relationships: CompilerRelationship[] = [];
   for (const collector of [...input.collectors, ipc]) {
     for (const node of collector.nodes) moduleNodes.push(node);
     for (const edge of collector.relationships) relationships.push(edge);

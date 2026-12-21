@@ -101,9 +101,11 @@ test.each([
 
   const fileSystem = createFileSystemLayer([], { removedPaths: [sourcePath] });
   const { graph, diagnostics } = withTypeScriptProject(configPath, context => ({
-    graph: collectTypeScriptGraph(context), diagnostics: context.reportMetadata.diagnostics,
+    graph: collectTypeScriptGraph(context, { includeDeclarationTexts: true }),
+    diagnostics: context.reportMetadata.diagnostics,
   }), { fileSystem, inputPolicy: "partial" });
 
+  expect(graph.declarationTexts.size).toBe(0);
   expect(graph.nodes).toEqual([]);
   expect(graph.edges).toEqual([]);
   expect(diagnostics).toEqual([expect.objectContaining({ code, severity: "error" })]);

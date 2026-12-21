@@ -5,12 +5,12 @@ import {
   isVariableDeclarationList,
 } from "typescript/ast/is";
 import { SignatureKind, type Checker, type Program, type Symbol } from "typescript/sync";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { CompilerRelationship } from "./file-relationships.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
-import { isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
+import { isNamespaceReference, resolveAlias, resolveExpressionBinding, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { channelId, handlerIdentities, type ChannelDirection } from "./electron-identity.ts";
 import { ipcOwnership, ipcSiteOwners } from "./electron-ipc-ownership.ts";
 import { collectElectronBridge, type BridgeNode } from "./electron-context-bridge.ts";
@@ -63,10 +63,7 @@ function classifyCall(call: CallExpression, bindings: ReturnType<typeof electron
     if (method && bindings.webContentsSend.has(method.id)) return { direction: "event", role: "send", consumes: false };
   }
 
-  const object = unwrapExpression(receiver);
-  const access = staticMemberAccess(object);
-  const binding = access ? resolveStaticMemberBinding(checker, access)
-    : isIdentifier(object) ? resolveAlias(checker, checker.getSymbolAtLocation(object)) : undefined;
+  const { binding } = resolveExpressionBinding(receiver, checker);
   if (!binding) return;
   if (bindings.renderer.has(binding.id)) {
     if (key === "invoke") return { direction: "invoke", role: "invoke", consumes: true };
@@ -123,9 +120,7 @@ function registrationWrapper(node: Node, bindings: ReturnType<typeof electronBin
 function resolveCallback(expression: Expression, checker: Checker, index: TypeScriptDeclarationIndex) {
   const callback = unwrapExpression(expression);
   if (isArrowFunction(callback) || isFunctionExpression(callback)) return { declaration: callback };
-  const member = staticMemberAccess(callback);
-  const binding = isIdentifier(callback) ? resolveAlias(checker, checker.getSymbolAtLocation(callback))
-    : member && resolveStaticMemberBinding(checker, member);
+  const { binding, member } = resolveExpressionBinding(callback, checker);
   if (member) {
     const method = index.resolveMember(binding, "method");
     if (method) return { owner: method };
@@ -146,7 +141,7 @@ function resolveCallback(expression: Expression, checker: Checker, index: TypeSc
 }
 
 export function collectElectronIpc(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
-  const relationships: DependencyRelationship[] = [];
+  const relationships: CompilerRelationship[] = [];
   const nodes = new Map<string, FileNode | IpcNode>();
   const handlers = handlerIdentities();
   function isEventChannel(id: string) {
@@ -156,7 +151,7 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
   const handlerOwnership = ipcOwnership(isEventChannel);
   const bridgeOwnership = ipcOwnership(isEventChannel);
   const ownership = {
-    apply(edges: readonly DependencyRelationship[]) {
+    apply(edges: readonly CompilerRelationship[]) {
       // Copy bridge dependencies before attributing the original edges to handlers.
       return handlerOwnership.apply(bridgeOwnership.apply(edges));
     },

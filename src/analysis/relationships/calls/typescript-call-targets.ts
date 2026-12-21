@@ -1,22 +1,11 @@
-import type { CallOrNewExpression, Expression, Node, TaggedTemplateExpression } from "typescript/ast";
+import type { CallOrNewExpression, Node, TaggedTemplateExpression } from "typescript/ast";
 import {
-  isCallExpression, isClassDeclaration, isFunctionDeclaration, isIdentifier, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
+  isCallExpression, isClassDeclaration, isFunctionDeclaration, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
   isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import { CheckFlags, SignatureKind, type Checker } from "typescript/sync";
-import { staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
-import { isAwaitedImportMember, isNamespaceReference, resolveAlias, resolveStaticMemberBinding } from "../../syntax/typescript-bindings.ts";
+import { isModuleMember, resolveExpressionBinding } from "../../syntax/typescript-bindings.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
-
-function resolveNamedBinding(expression: Expression, checker: Checker) {
-  if (isIdentifier(expression)) {
-    return { target: resolveAlias(checker, checker.getSymbolAtLocation(expression)) };
-  }
-  const member = staticMemberAccess(expression);
-  if (member) {
-    return { target: resolveStaticMemberBinding(checker, member), member };
-  }
-}
 
 export type Invocation = CallOrNewExpression | TaggedTemplateExpression;
 
@@ -26,7 +15,7 @@ export function isInvocation(node: Node): node is Invocation {
 
 export function resolveTypeScriptCall(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex) {
   const callee = isTaggedTemplateExpression(call) ? call.tag : call.expression;
-  const { target: binding, member: access } = resolveNamedBinding(unwrapExpression(callee), checker) ?? {};
+  const { binding, member: access } = resolveExpressionBinding(callee, checker);
   const target = index.resolveValue(binding);
   if (!target) return;
   const receiver = access?.receiver;
@@ -56,8 +45,7 @@ export function resolveTypeScriptCall(call: Invocation, checker: Checker, index:
     const property = index.resolveMember(target, "property");
     if (property) return property;
   }
-  if (access && !isNamespaceReference(access.receiver, checker)
-    && !isAwaitedImportMember(access.receiver, access.key, target, checker)) return;
+  if (access && !isModuleMember(access, target, checker)) return;
   if (construction && isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;
   if (!isFunctionDeclaration.Handle(handle)) return index.resolveVariable(handle);
 

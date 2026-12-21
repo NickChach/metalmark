@@ -4,8 +4,7 @@ import {
   isPropertyDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
-import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
-import { fileRelationships } from "../file-relationships.ts";
+import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { mappedUnresolvedCalls } from "../../source-mapping/mapped-relationships.ts";
 import { projectRelationships, withIpcOwnership } from "../../source-mapping/relationship-projection.ts";
@@ -41,8 +40,7 @@ export function collectTypeScriptCalls(
 
   for (const { source, file, declarations } of index.sourceFiles()) {
     const { ownerFile, emit } = forFile(file);
-    type Site = Omit<DependencyRelationship, "from">;
-    const resolvedSites = new Map<Invocation, Site[]>();
+    const resolvedSites = new Map<Invocation, CompilerTarget[]>();
     function resolveSite(call: Invocation) {
       let site = resolvedSites.get(call);
       if (!site) {
@@ -53,7 +51,7 @@ export function collectTypeScriptCalls(
           if (resolveCallTypes && isCallExpression(call)) {
             for (const dependency of resolveCallTypes(call)) {
               site.push({
-                kind: "TYPE_DEPENDS_ON", to: dependency.target.id,
+                kind: "TYPE_DEPENDS_ON", origin: "syntax", to: dependency.target.id,
                 evidence: { file, ...compilerLocation(source, dependency.site) },
               });
             }

@@ -1,7 +1,8 @@
 import { isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
 import { ModuleKind, type ResolvedModule } from "typescript/sync";
-import type { DependencyRelationship, ImportEvidence } from "../../../graph/dependency-graph.ts";
+import type { CompilerRelationship } from "../file-relationships.ts";
+import type { ImportEvidence } from "../../../graph/dependency-graph.ts";
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "../../../graph/source-identity.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
@@ -38,7 +39,7 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
   const projectDirectory = dirname(context.configPath);
   const { program } = context.project;
   const nodes = new Map<string, FileNode | PackageNode>();
-  const relationships: DependencyRelationship[] = [];
+  const relationships: CompilerRelationship[] = [];
   for (const { source, file } of index.sourceFiles()) {
     const importer = fileNode(file);
     for (const { syntax, specifierNode, kind, lookup } of collectImportSites(source, context)) {
