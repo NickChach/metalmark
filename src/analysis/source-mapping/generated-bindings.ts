@@ -1,16 +1,40 @@
 import { NodeFlags, SpanMapFidelity, type Identifier, type Node } from "typescript/ast";
-import { isIdentifier, isVariableDeclaration } from "typescript/ast/is";
+import {
+  isIdentifier, isMethodDeclaration, isMethodSignatureDeclaration, isParameterDeclaration, isPropertyAssignment,
+  isPropertySignatureDeclaration, isShorthandPropertyAssignment, isVariableDeclaration,
+} from "typescript/ast/is";
 import type { Checker, Symbol } from "typescript/sync";
 import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
-import { unwrapExpression } from "../syntax/typescript-ast.ts";
+import { staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias } from "../syntax/typescript-bindings.ts";
-import { nodeSpan } from "./source-locations.ts";
+import { hasOriginalSyntax, nodeSpan } from "./source-locations.ts";
 
 export function generatedBindings(checker: Checker) {
   const hidden = new Set<Node>();
   const names = new Set<string>();
   const ids = new Set<string>();
   const aliases = new Map<Node, Identifier>();
+  const typeMembers = new WeakSet<Node>();
+
+  // Anonymous type members and signature parameters can appear in the printer
+  // without ever acquiring a top-level symbol or a dependency edge.
+  function recordTypeMembers(mapping: MappedSource) {
+    walkTypeScriptNodes(mapping.source.statements, node => {
+      if (!isParameterDeclaration(node) && !isPropertySignatureDeclaration(node) && !isMethodSignatureDeclaration(node)
+        && !isPropertyAssignment(node) && !isShorthandPropertyAssignment(node) && !isMethodDeclaration(node)) return;
+      const name = staticPropertyName(node.name);
+      if (!name || hasOriginalSyntax(mapping, name.name)) return;
+      names.add(name.key);
+      typeMembers.add(node);
+    });
+  }
+
+  function isGeneratedTypeMember(member: Symbol) {
+    return names.has(member.name) && member.declarations.some(handle => {
+      const declaration = handle.resolve();
+      return declaration && typeMembers.has(declaration);
+    });
+  }
 
   function record({ source, spans }: MappedSource, node: Node, name: Node, id: string) {
     ids.add(id);
@@ -39,5 +63,5 @@ export function generatedBindings(checker: Checker) {
     return binding;
   }
 
-  return { hidden, record, resolveValue, names, ids };
+  return { hidden, record, recordTypeMembers, isGeneratedTypeMember, resolveValue, names, ids };
 }

@@ -7,6 +7,7 @@ import {
   isShorthandPropertyAssignment, isTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { FileNode } from "../../../graph/source-identity.ts";
+import { hasOriginalSyntax } from "../../source-mapping/source-locations.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol } from "../../symbols/typescript-declaration-index.ts";
 import { bindingElementOwners } from "../../syntax/typescript-binding-patterns.ts";
@@ -28,7 +29,7 @@ function isValueMember(node: Node) {
 }
 
 export function collectValueReferences(
-  { source, declarations }: SourceDeclarations,
+  { source, statements, mapping, declarations }: SourceDeclarations,
   ownerFile: FileNode,
 ): ValueReference[] {
   const scopes: [Node, ValueOwners][] = [];
@@ -45,10 +46,14 @@ export function collectValueReferences(
       }
     }
   }
-  for (const statement of source.statements) {
+  for (const statement of statements) {
     const executable = statement.kind === SyntaxKind.Block
       || (statement.kind > SyntaxKind.VariableStatement && statement.kind <= SyntaxKind.LastStatement);
-    if (executable || isExportAssignment(statement)) scopes.push([statement, [ownerFile]]);
+    if (!executable && !isExportAssignment(statement)) continue;
+    // A generated wrapper may contain the document's top-level executable statements.
+    // A copied identifier inside a generated statement is insufficient evidence.
+    if (mapping && statement.parent !== source && !hasOriginalSyntax(mapping, statement)) continue;
+    scopes.push([statement, [ownerFile]]);
   }
   const references: ValueReference[] = [];
   for (const [root, owners] of scopes) {

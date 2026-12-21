@@ -1,5 +1,5 @@
 import { SpanMapFeature, SpanMapFidelity } from "typescript/ast";
-import { fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
+import { fileNode } from "../../graph/source-identity.ts";
 import type { SourceMappings } from "../../project/content-mappers/source-mappings.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import type { ReportedSymbol } from "../symbols/typescript-inferred-types.ts";
@@ -7,7 +7,7 @@ import type { ParameterSignature } from "../symbols/typescript-parameters.ts";
 import { nodeSpan, originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
 
 /** Leave compiler declarations available to the checker, even when they have no public identity. */
-export function mappedDeclarations(index: TypeScriptDeclarationIndex, { directory, mapped }: SourceMappings) {
+export function mappedDeclarations(index: TypeScriptDeclarationIndex, { mapped }: SourceMappings) {
   const relocated = new Map<string, string | undefined>();
   const originals = new Map<string, { symbol: TopLevelSymbol; canInfer: boolean }>();
   const representatives = new Set(index.symbols);
@@ -15,18 +15,17 @@ export function mappedDeclarations(index: TypeScriptDeclarationIndex, { director
     const mapping = mapped.get(file);
     if (!mapping) continue;
     relocated.set(fileNode(file).id, fileNode(mapping.file).id);
-    for (const { symbol, node, originalLocation } of symbolDeclarations) {
-      if (!originalLocation) {
+    for (const { symbol, node, originalLocation, originalId } of symbolDeclarations) {
+      if (!originalLocation || !originalId) {
         relocated.set(symbol.id, undefined);
         continue;
       }
       if (originals.has(symbol.id) && !representatives.has(symbol)) continue;
-      const identity = getSymbolIdentity(directory, { ...symbol, file: mapping.path });
-      relocated.set(symbol.id, identity.id);
+      relocated.set(symbol.id, originalId);
       // A generated initializer or function body can infer a purely synthetic type.
       const span = originalSpan(mapping, nodeSpan(mapping.source, node), SpanMapFeature.References);
       const canInfer = representatives.has(symbol) && span?.fidelity === SpanMapFidelity.Exact;
-      originals.set(symbol.id, { symbol: { ...symbol, ...identity, ...originalLocation }, canInfer });
+      originals.set(symbol.id, { symbol: { ...symbol, id: originalId, file: mapping.file, ...originalLocation }, canInfer });
     }
   }
 

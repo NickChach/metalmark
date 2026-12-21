@@ -332,6 +332,11 @@ member `Props#item` appears as `Props%23item` after the file separator.
   The combined script must retain its setup declarations, signature owners and calls. Reverse impact
   must reach both the setup variable and the native caller. A shadowing parameter in another component
   must never link to the utility.
+- A second Vue fixture keeps identically named script and setup declarations separate while grouping
+  overloads. Setup statements retain their file-level reads, writes, function references and impact paths.
+- Supplemental copies of authored operands inside generated tests, assignments and JSX must preserve
+  the original calls, reads and references without creating tests, writes or renders. Anonymous types
+  must hide generated member and parameter names while retaining identical authored spellings.
 - A controlled mapper supplies an immutable function alias, a conditional choice, a generated type and
   a function emitted only in a supplemental file. Only a provable call may cross a hidden alias.
 - A mapped TSX script exercises value access, inheritance, JSX, Electron IPC and cross-file cycles.

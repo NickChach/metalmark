@@ -13,6 +13,12 @@ export function nodeSpan(source: SourceFile, node: Node) {
   return { pos: node.getStart(source), end: node.end };
 }
 
+/** Verify the syntax that gives an operand its meaning, independently of its reported location. */
+export function hasOriginalSyntax(mapping: MappedSource, node: Node, end = node.end, feature = SpanMapFeature.References) {
+  const pos = node.getStart(mapping.source);
+  return originalSpan(mapping, { pos, end }, feature)?.fidelity === SpanMapFidelity.Exact;
+}
+
 // Keep the full syntax span until compiler-side ownership and declaration comparisons
 // have finished. The first character alone cannot distinguish a call from its callee.
 export function compilerLocation(

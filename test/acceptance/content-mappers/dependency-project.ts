@@ -227,3 +227,70 @@ export const callback = display
 `,
   });
 }
+
+export function scopedScripts() {
+  const temp = vueProject({
+    "tsconfig.json": JSON.stringify(vueConfig),
+    "package.json": vueFiles["package.json"],
+    [utility]: `export function first() { return 1 }
+export function second() { return 2 }
+export const state = { count: 0 }
+export function use(fn: () => number) { return fn() }
+`,
+    "src/Both.vue": `<script lang="ts">
+import { first, second, state, use } from "./money"
+export function measure(): number
+export function measure() { return first() }
+export const amount = measure()
+</script>
+<script setup lang="ts">
+function measure() { return second() }
+const amount = measure()
+state.count++;
+[first].forEach(use)
+</script>
+`,
+    "src/main.ts": 'import { measure } from "./Both.vue"\nexport const total = measure()',
+  });
+  return { dir: temp.path, [Symbol.dispose]: () => temp[Symbol.dispose]() };
+}
+
+// Only the operand is repeated. The test, assignment and JSX syntax exist solely in the compiler.
+export function copiedOperandsProject() {
+  const script = `import { price } from "./money"
+import { state, Badge } from "./model"
+export const total = price(1)
+export const selected = state.count
+export const component = Badge
+`;
+  const imports = 'import { state, Badge } from "./model"\n';
+  return project({
+    [panel]: script,
+    "tsconfig.json": mapperConfig({ [script]: {
+      ...projection(script, script, ""),
+      supplemental: [
+        projection(script, "price(1)", 'import { price } from "./money"\nimport { test } from "node:test"\ntest("generated", () => ', ")"),
+        projection(script, "state.count", imports, " = 1"),
+        projection(script, "Badge\n", imports + "<", "/>", ".tsx"),
+      ],
+    } }),
+    "src/model.ts": "export const state = { count: 0 }\nexport function Badge() { return null }",
+    "src/runner.d.ts": 'declare module "node:test" { export function test(name: string, callback: () => void): void }',
+  });
+}
+
+export function anonymousTypesProject() {
+  const script = `export const select = pick
+export const data = create()
+export function pass(cb = pick) { return cb }
+export function render(input = create()) { return input }
+export const local = (__internal: string) => __internal
+export const authored = { __internal: 1 }
+`;
+  const prefix = "declare function pick(__internal: string): string\ndeclare function create(): { __internal: number }\n";
+  return project({
+    [panel]: script,
+    "tsconfig.json": mapperConfig({ [script]: projection(script, script, prefix) }),
+    "src/consumer.ts": 'import { select, data } from "./Card.panel"\nexport const cb = select\nexport const value = data',
+  });
+}

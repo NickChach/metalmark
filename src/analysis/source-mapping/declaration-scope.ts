@@ -4,6 +4,26 @@ import type { MappedSource } from "../../project/content-mappers/source-mappings
 import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { nodeSpan, originalSpan } from "./source-locations.ts";
 
+/** Keep overloads in one lexical scope together. Supplemental copies of an
+ * authored name share its ordinal even when the mapper wraps them differently. */
+export function mappedDeclarationScopes() {
+  const groups = new Map<string, { scopes: Map<Node, number>; sites: Map<string, number>; count: number }>();
+  return (id: string, node: Node, location: { line: number; column: number }) => {
+    let scope = node;
+    while (scope.parent && !isBlock(scope)) scope = scope.parent;
+    let group = groups.get(id);
+    if (!group) {
+      group = { scopes: new Map(), sites: new Map(), count: 0 };
+      groups.set(id, group);
+    }
+    const site = location.line + ":" + location.column;
+    const ordinal = group.sites.get(site) ?? group.scopes.get(scope) ?? ++group.count;
+    group.scopes.set(scope, ordinal);
+    group.sites.set(site, ordinal);
+    return ordinal === 1 ? "" : "#" + ordinal;
+  };
+}
+
 /** A generated function or IIFE can contain a document's top-level script.
  * Stop at authored scopes, even when their declaration feature is disabled. */
 export function mappedStatements({ source, spans }: MappedSource) {

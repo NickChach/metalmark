@@ -1,9 +1,9 @@
 import { dirname } from "node:path";
-import type { Node, SourceFile } from "typescript/ast";
+import type { Node, SourceFile, Statement } from "typescript/ast";
 import type { NodeHandle, Symbol } from "typescript/sync";
 import { getSymbolIdentity, relativeSourcePath } from "../../graph/source-identity.ts";
 import { sourceMappings, type MappedSource } from "../../project/content-mappers/source-mappings.ts";
-import { declarationLocation, mappedStatements } from "../source-mapping/declaration-scope.ts";
+import { declarationLocation, mappedDeclarationScopes, mappedStatements } from "../source-mapping/declaration-scope.ts";
 import { generatedBindings } from "../source-mapping/generated-bindings.ts";
 import { locatedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
@@ -17,10 +17,13 @@ interface SymbolDeclaration {
   node: Node;
   nameNode: Node;
   originalLocation?: { line: number; column: number };
+  originalId?: string;
 }
 
 export interface SourceDeclarations {
   source: SourceFile;
+  mapping?: MappedSource;
+  statements: readonly Statement[];
   file: string;
   declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
   symbolDeclarations: readonly SymbolDeclaration[];
@@ -34,6 +37,7 @@ interface IndexedSourceFile extends SourceDeclarations {
 export interface TypeScriptDeclarationIndex {
   symbols: TopLevelSymbol[];
   resolveValue(binding: Symbol | undefined): Symbol | undefined;
+  isGeneratedTypeMember(member: Symbol): boolean;
   generatedNames: ReadonlySet<string>;
   generatedIds: ReadonlySet<string>;
   sourceFiles(): Iterable<SourceDeclarations>;
@@ -46,23 +50,30 @@ export interface TypeScriptDeclarationIndex {
 function indexSourceDeclarations(
   source: SourceFile, path: string, directory: string,
   mapping: MappedSource | undefined, generated: ReturnType<typeof generatedBindings>,
+  scopeSuffix: ReturnType<typeof mappedDeclarationScopes>,
 ): IndexedSourceFile {
   const declarations = new Map<Node, TopLevelSymbol[]>();
   const variableBindings = new Map<Node, TopLevelSymbol>();
   const symbolDeclarations: SymbolDeclaration[] = [];
   const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
-  const statements = mapping && mappedStatements(mapping);
+  const statements = mapping ? mappedStatements(mapping) : source.statements;
   for (const declaration of locatedDeclarations(source, path, statements)) {
     const identity = getSymbolIdentity(directory, declaration);
     const { node, nameNode, kind, name, line, column, hasImplementation } = declaration;
     const originalLocation = mapping && declarationLocation(mapping, declaration, generated.hidden);
     const symbol: TopLevelSymbol = { ...identity, kind, name, line, column };
-    if (mapping && !originalLocation) {
+    let originalId;
+    if (mapping && originalLocation) {
+      const canonical = getSymbolIdentity(directory, { kind, name, file: mapping.path });
+      const suffix = scopeSuffix(canonical.id, node, originalLocation);
+      symbol.id += suffix;
+      originalId = canonical.id + suffix;
+    } else if (mapping) {
       // A wrapper may shadow an authored declaration with the same name.
       symbol.id = `compiler:${nameNode.pos}:${identity.id}`;
       generated.record(mapping, node, nameNode, symbol.id);
     }
-    symbolDeclarations.push({ symbol, nameNode, node, originalLocation });
+    symbolDeclarations.push({ symbol, nameNode, node, originalLocation, originalId });
     if (kind === "variable" && nameNode.parent) variableBindings.set(nameNode.parent, symbol);
     const bindings = declarations.get(node);
     if (bindings) {
@@ -78,7 +89,7 @@ function indexSourceDeclarations(
   }
 
   return {
-    source,
+    source, mapping, statements,
     file: relativeSourcePath(directory, path),
     declarations,
     variableBindings,
@@ -103,6 +114,7 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
   const { configPath, project, sourceFiles } = context;
   const { mapped } = sourceMappings(context);
   const generated = generatedBindings(project.checker);
+  const scopeSuffix = mappedDeclarationScopes();
   const directory = dirname(configPath);
   const { program } = project;
   const files = new Map<SourceFile["path"], IndexedSourceFile>();
@@ -113,7 +125,8 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
     if (!source) throw new Error(`TypeScript could not load the source file at ${path}`);
 
     const mapping = mapped.get(relativeSourcePath(directory, path));
-    const indexed = indexSourceDeclarations(source, path, directory, mapping, generated);
+    if (mapping) generated.recordTypeMembers(mapping);
+    const indexed = indexSourceDeclarations(source, path, directory, mapping, generated, scopeSuffix);
     files.set(source.path, indexed);
     for (const symbol of indexed.symbols) symbols.push(symbol);
   }
@@ -121,13 +134,10 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
   const index: TypeScriptDeclarationIndex = {
     symbols,
     resolveValue: generated.resolveValue,
+    isGeneratedTypeMember: generated.isGeneratedTypeMember,
     generatedNames: generated.names,
     generatedIds: generated.ids,
-    *sourceFiles() {
-      for (const { source, file, declarations, symbolDeclarations } of files.values()) {
-        yield { source, file, declarations, symbolDeclarations };
-      }
-    },
+    sourceFiles: () => files.values(),
     resolveDeclaration(handle) {
       const declarations = files.get(handle.path)?.declarations;
       if (!declarations) return;

@@ -1,11 +1,11 @@
-import type { Expression, Node, SourceFile } from "typescript/ast";
+import { SpanMapFeature, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
   isCallExpression, isIdentifier, isImportDeclaration, isNamedImports, isNamespaceImport, isStringLiteralLikeNode,
   isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
 import { fileRelationships } from "./file-relationships.ts";
-import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { compilerLocation, hasOriginalSyntax } from "../source-mapping/source-locations.ts";
 import { staticMemberAccess, unwrapExpression } from "../syntax/typescript-ast.ts";
 import { isTypeOnlyImport } from "../syntax/typescript-imports.ts";
 import { walkCallsInExecutionScope } from "./calls/typescript-call-scope.ts";
@@ -95,7 +95,7 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
 export function collectTypeScriptTests(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
   const { nodes, relationships, forFile } = fileRelationships();
 
-  for (const { source, file } of index.sourceFiles()) {
+  for (const { source, file, mapping } of index.sourceFiles()) {
     const imports = registrationImports(source, program);
     if (!imports.size) continue;
 
@@ -108,6 +108,9 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
         if (!resolved || resolved.runner.skipped?.(registration)) return;
         const callback = inlineCallback(registration, resolved.runner);
         if (!callback) return;
+        // A genuine invocation can be copied into an entirely synthetic test.
+        if (mapping && (!hasOriginalSyntax(mapping, registration, callback.body.pos)
+          || !hasOriginalSyntax(mapping, registration, callback.body.pos, SpanMapFeature.CallHierarchy))) return;
         if (resolved.kind === "suite") {
           scopes.push([callback.body]);
           return;

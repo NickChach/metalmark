@@ -53,7 +53,9 @@ export function* resolveTypeTargets(
   }
 }
 
-export function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeScriptDeclarationIndex): Set<string> {
+export function inferredTypeTargetIds(
+  type: Type, checker: Checker, index: TypeScriptDeclarationIndex, visitMember?: (member: Symbol) => void,
+): Set<string> {
   const targets = new Set<string>();
   const pending: { type: Type; scope: InferredTypeScope }[] = [
     { type, scope: { visitedTypes: new Set(), activeSignatures: new Set() } },
@@ -79,7 +81,10 @@ export function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeS
       for (const member of current.getTypes()) pending.push({ type: member, scope });
     } else if (binding?.declarations.some(handle => isObjectLiteralExpression.Handle(handle) || isTypeLiteralNode.Handle(handle))) {
       // Widened object literals retain their declaration even after losing the object-literal flag.
-      for (const property of current.getProperties()) pending.push({ type: checker.getTypeOfSymbol(property), scope });
+      for (const property of current.getProperties()) {
+        visitMember?.(property);
+        pending.push({ type: checker.getTypeOfSymbol(property), scope });
+      }
     }
     if (!namedTargets.length && current.isObjectType() && (current.objectFlags & ObjectFlags.Anonymous)) {
       for (const kind of [SignatureKind.Call, SignatureKind.Construct]) {
@@ -94,6 +99,7 @@ export function inferredTypeTargetIds(type: Type, checker: Checker, index: TypeS
           };
           pending.push({ type: signature.getReturnType(), scope: signatureScope });
           for (const parameter of signature.getParameters()) {
+            visitMember?.(parameter);
             pending.push({ type: checker.getTypeOfSymbol(parameter), scope: signatureScope });
           }
           const thisParameter = signature.getThisParameter();

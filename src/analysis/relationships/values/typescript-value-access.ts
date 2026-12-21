@@ -7,22 +7,29 @@ import {
   isPropertyAssignment, isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment,
   isSpreadElement, isVariableDeclaration,
 } from "typescript/ast/is";
+import type { MappedSource } from "../../../project/content-mappers/source-mappings.ts";
+import { hasOriginalSyntax } from "../../source-mapping/source-locations.ts";
 import { isExpressionWrapper, outerExpression } from "../../syntax/typescript-ast.ts";
 
 export type AccessKind = "READS" | "WRITES";
 
-export function accessKinds(expression: Node): readonly AccessKind[] {
+export function accessKinds(expression: Node, mapping?: MappedSource): readonly AccessKind[] {
   for (let child = expression; child.parent; child = child.parent) {
     const parent = child.parent;
     if (isBinaryExpression(parent) && parent.left === child && isAssignmentOperator(parent.operatorToken.kind)) {
+      if (mapping && !hasOriginalSyntax(mapping, parent, parent.operatorToken.end)) return [];
       return parent.operatorToken.kind === SyntaxKind.EqualsToken ? ["WRITES"] : ["READS", "WRITES"];
     }
-    if (isAccessExpression(expression) && isDeleteExpression(parent) && parent.expression === child) return ["WRITES"];
+    if (isAccessExpression(expression) && isDeleteExpression(parent) && parent.expression === child) {
+      return mapping && !hasOriginalSyntax(mapping, parent) ? [] : ["WRITES"];
+    }
     if ((isForInStatement(parent) || isForOfStatement(parent)) && parent.initializer === child) {
+      if (mapping && !hasOriginalSyntax(mapping, parent, parent.expression.pos)) return [];
       return ["WRITES"];
     }
     if ((isPrefixUnaryExpression(parent) || isPostfixUnaryExpression(parent))
       && (parent.operator === SyntaxKind.PlusPlusToken || parent.operator === SyntaxKind.MinusMinusToken)) {
+      if (mapping && !hasOriginalSyntax(mapping, parent)) return [];
       return ["READS", "WRITES"];
     }
 

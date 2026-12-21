@@ -6,7 +6,7 @@ import {
 import type { Checker } from "typescript/sync";
 import type { FileNode } from "../../graph/source-identity.ts";
 import { fileRelationships } from "./file-relationships.ts";
-import { compilerLocation } from "../source-mapping/source-locations.ts";
+import { compilerLocation, hasOriginalSyntax } from "../source-mapping/source-locations.ts";
 import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import { isNamespaceReference, resolveAlias } from "../syntax/typescript-bindings.ts";
@@ -23,7 +23,7 @@ export function collectTypeScriptRenderRelationships(
 ) {
   const { nodes, relationships, forFile } = fileRelationships();
 
-  for (const { source, file, declarations } of index.sourceFiles()) {
+  for (const { source, file, declarations, mapping } of index.sourceFiles()) {
     if (source.languageVariant !== LanguageVariant.JSX) continue;
     const sites: RenderSite[] = [];
     const { ownerFile, emit } = forFile(file);
@@ -34,6 +34,7 @@ export function collectTypeScriptRenderRelationships(
         if (fileScope && declarations.has(node)) return [];
         if (!isJsxOpeningElement(node) && !isJsxSelfClosingElement(node)) return;
         const tag = node.tagName;
+        if (mapping && !hasOriginalSyntax(mapping, node, tag.end)) return;
         if (isPropertyAccessExpression(tag) || (isIdentifier(tag) && !/^[a-z]|-/u.test(tag.text))) {
           sites.push({ tag, owners: sharedDeclaration ? bindingSiteOwners(node, sharedDeclaration, owners) : owners });
         }

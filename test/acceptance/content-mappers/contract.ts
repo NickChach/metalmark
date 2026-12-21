@@ -76,6 +76,12 @@ export const requiredCases = {
     "CM-MAPPING / an exact reference rules out a conflicting supplemental alias",
   ],
   "dependencies.ts": [
+    "CM-IDENTITY / script and setup shadows keep distinct callers and overloads",
+    "CM-VALUES / combined scripts retain setup statement reads writes and references",
+    "CM-TESTS / a generated test around an authored call cannot recommend a file",
+    "CM-VALUES / a generated assignment cannot turn an authored read into a write",
+    "CM-RENDERS / a generated JSX tag cannot turn an authored reference into a render",
+    "CM-GENERATED / anonymous members and parameters preserve only authored names",
     "CM-CONFIG / compiler control accepts real Vue script imports in both directions",
     "CM-CONFIG / compiler control accepts the mapped collector, helper and test projects",
     "CM-IMPORTS / Vue and TypeScript resolve runtime and type-only imports to original modules",

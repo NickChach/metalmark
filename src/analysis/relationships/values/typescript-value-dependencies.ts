@@ -15,6 +15,7 @@ function resolveValueRelationship(
   target: Symbol,
   checker: Checker,
   index: TypeScriptDeclarationIndex,
+  mapping: SourceDeclarations["mapping"],
 ) {
   const { name, expression } = reference;
   const member = reference.kind === "member" ? reference : undefined;
@@ -59,13 +60,13 @@ function resolveValueRelationship(
     kinds = ["REFERENCES"];
     targetIds.add(method.id);
   } else if ((member || destructured) && (target.flags & SymbolFlags.PropertyOrAccessor)) {
-    kinds = destructured ? ["READS"] : accessKinds(expression);
+    kinds = destructured ? ["READS"] : accessKinds(expression, mapping);
     const property = index.resolveMember(target, "property");
     if (!property) return;
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {
     if (member && !isModuleMember(member, target, checker)) return;
-    kinds = destructured ? ["READS"] : accessKinds(expression);
+    kinds = destructured ? ["READS"] : accessKinds(expression, mapping);
     for (const handle of target.declarations) {
       const variable = index.resolveVariable(handle);
       if (variable) targetIds.add(variable.id);
@@ -73,7 +74,7 @@ function resolveValueRelationship(
   } else {
     return;
   }
-  if (!targetIds.size) return;
+  if (!targetIds.size || !kinds.length) return;
 
   const location = kinds[0] === "REFERENCES" && !destructured ? expression : name;
   return { kinds, targetIds, location };
@@ -109,7 +110,7 @@ export function collectTypeScriptValueRelationships(checker: Checker, index: Typ
     for (const { reference, target: binding } of bindValueReferences(references, checker)) {
       const target = index.resolveValue(binding);
       if (!target) continue;
-      const relationship = resolveValueRelationship(reference, target, checker, index);
+      const relationship = resolveValueRelationship(reference, target, checker, index, indexedSource.mapping);
       if (!relationship) continue;
       const { kinds, targetIds, location } = relationship;
       const evidence = { file, ...compilerLocation(source, location) };

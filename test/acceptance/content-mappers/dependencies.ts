@@ -13,8 +13,9 @@ import type { findDependents } from "../../../src/graph/dependency-traversal.ts"
 import { runCli } from "../../fixtures/run-cli.ts";
 import { commitBaseline } from "../phase-iii/project.ts";
 import {
-  card, collectorProject, consumerProject, edited, helperProject, hiddenTargetProject, inferredProject, money, moved,
-  splitHandlerProject, suite, utility, vueFiles, vueScripts, wrappedProject,
+  anonymousTypesProject, card, collectorProject, consumerProject, copiedOperandsProject, edited, helperProject,
+  hiddenTargetProject, inferredProject, money, moved, scopedScripts, splitHandlerProject, suite, utility, vueFiles,
+  vueScripts, wrappedProject,
 } from "./dependency-project.ts";
 import { id, optIn, panel, report, tsc } from "./project.ts";
 
@@ -479,4 +480,86 @@ test("CM-TESTS / Git selection explains the native edit using the mapped head pa
     file: suite, distance: 2, reasons: [{ targetId: id, distance: 2, snapshot: "head", path: [testsCheckout, movedCall] }],
   }]);
   assert.doesNotMatch(JSON.stringify(result), generated);
+});
+
+const scoped = observe<GraphReport>(scopedScripts, "-graph");
+const copied = observe<GraphReport>(copiedOperandsProject, "-graph");
+
+test("CM-IDENTITY / script and setup shadows keep distinct callers and overloads", () => {
+  const graph = scoped();
+  const result = observe<Symbols>(scopedScripts, "-symbols")();
+  const measure = "function:src/Both.vue#measure";
+  const amount = "variable:src/Both.vue#amount";
+  const second = "function:src/money.ts#second";
+  for (const nodes of [graph.nodes, result.symbols]) {
+    assert.deepEqual(nodes.flatMap(n => "line" in n && n.file === "src/Both.vue" ? [[n.id, n.line]] : []).sort(), [
+      [measure, 4], [measure + "#2", 8], [amount, 5], [amount + "#2", 9],
+    ].sort());
+  }
+  assert.deepEqual(result.parameterSignatures.filter(s => s.name === "measure").map(s => s.ownerIds),
+    [[measure], [measure], [measure + "#2"]]);
+  const resolved = observe<Calls>(scopedScripts, "-calls")();
+  checkCalls(resolved.calls, graph.edges, [
+    call(measure, "function:src/money.ts#first", "src/Both.vue", 4, 36),
+    call(measure + "#2", second, "src/Both.vue", 8, 29),
+    call(amount, measure, "src/Both.vue", 5, 23),
+    call(amount + "#2", measure + "#2", "src/Both.vue", 9, 16),
+    call("variable:src/main.ts#total", measure, "src/main.ts", 2, 22),
+  ]);
+  using p = scopedScripts();
+  const impact = report<ReturnType<typeof findDependents>>(p.dir, "-impact", "-symbol", second, "-edge-kind", "CALLS", optIn);
+  assert.deepEqual(impact.dependents.map(d => d.id), [measure + "#2", amount + "#2"]);
+});
+
+test("CM-VALUES / combined scripts retain setup statement reads writes and references", () => {
+  const file = "src/Both.vue";
+  const owner = "file:" + file;
+  const count = "property:src/money.ts#state.count";
+  assert.deepEqual(locations(scoped().edges.filter(e => e.from === owner && e.kind !== "IMPORTS")), [
+    [owner, "READS", count, file, 10, 7],
+    [owner, "WRITES", count, file, 10, 7],
+    [owner, "READS", "variable:src/money.ts#state", file, 10, 1],
+    [owner, "REFERENCES", "function:src/money.ts#first", file, 11, 2],
+    [owner, "REFERENCES", "function:src/money.ts#use", file, 11, 17],
+  ].sort());
+  using p = scopedScripts();
+  const impact = report<ReturnType<typeof findDependents>>(p.dir, "-impact", "-symbol", count, optIn);
+  assert.deepEqual(impact.dependents.map(d => [d.id, d.distance, d.path?.map(e => e.to)]), [
+    [owner, 1, [count]], ["file:src/main.ts", 2, [owner, count]],
+  ]);
+});
+
+test("CM-TESTS / a generated test around an authored call cannot recommend a file", () => {
+  assert.deepEqual(copied().edges.filter(e => e.kind === "CALLS"), [call("variable:" + panel + "#total", id, panel, 3, 22)]);
+  assert.deepEqual(copied().edges.filter(e => e.kind === "TESTS"), []);
+  using p = copiedOperandsProject();
+  assert.deepEqual(report<ReturnType<typeof testsForSymbols>>(p.dir, "-tests", "-symbol", id, optIn).tests, []);
+});
+
+test("CM-VALUES / a generated assignment cannot turn an authored read into a write", () => {
+  const count = "property:src/model.ts#state.count";
+  assert.deepEqual(locations(copied().edges.filter(e => e.to === count)), [
+    ["variable:" + panel + "#selected", "READS", count, panel, 4, 31],
+  ]);
+});
+
+test("CM-RENDERS / a generated JSX tag cannot turn an authored reference into a render", () => {
+  assert.deepEqual(locations(copied().edges.filter(e => e.to === "function:src/model.ts#Badge")), [
+    ["variable:" + panel + "#component", "REFERENCES", "function:src/model.ts#Badge", panel, 5, 26],
+  ]);
+});
+
+test("CM-GENERATED / anonymous members and parameters preserve only authored names", () => {
+  for (const result of [observe<GraphReport>(anonymousTypesProject, "-graph")(), observe<Symbols>(anonymousTypesProject, "-symbols")()]) {
+    const nodes = "nodes" in result ? result.nodes : result.symbols;
+    const types = nodes.flatMap(n => "line" in n && (n.kind === "variable" || n.kind === "function") && n.file !== utility
+      ? [[n.name, "inferredType" in n ? n.inferredType : null]] : []);
+    assert.deepEqual(types.sort(), [
+      ["select", null], ["data", null], ["pass", null], ["render", null], ["cb", null], ["value", null],
+      ["local", "(__internal: string) => string"], ["authored", "{ __internal: number; }"],
+    ].sort());
+    for (const name of ["pass", "render"]) {
+      assert.equal(result.parameterSignatures!.find(s => s.name === name)?.parameters[0].type, null);
+    }
+  }
 });
