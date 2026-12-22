@@ -7,7 +7,8 @@ import type { findDependents } from "../../../src/graph/dependency-traversal.ts"
 import { runCli } from "../../fixtures/run-cli.ts";
 import { checkMapper, optIn, report, tsc, vueProject, type Inspection } from "./project.ts";
 import {
-  aliases, app, badge, bindings, card, controls, dynamicFiles, files, implicit, label, list, methods, otherMapper, parent,
+  aliases, app, badge, bindings, card, controls, dynamicFiles, files, implicit, inlineProps, invocations, label, list,
+  methods, otherMapper, parent, restProps,
   regressionFiles, setup, toolbar, unknown, unresolvedFiles, unused,
 } from "./vue-project.ts";
 
@@ -434,4 +435,34 @@ test("CM-VALUES / shorthand attributes read the same binding as explicit values 
   const title = variable(bindings, "title");
   assert.deepEqual(regressionGraph().edges.filter(e => e.to === title),
     [template(bindings, "READS", title, [14, 9], [15, 16])]);
+});
+
+test("CM-IMPACT / direct reads of inline props connect the component without capturing loop locals", () => {
+  const binding = variable(inlineProps, "props");
+  assert.deepEqual(regressionGraph().edges.filter(e => e.to === binding),
+    [template(inlineProps, "READS", binding, [6, 6])]);
+  assert.deepEqual(regressionGraph().edges.filter(e => e.from === binding && e.kind === "TYPE_DEPENDS_ON").map(e => e.to),
+    ["interface:src/model.ts#Product"]);
+});
+
+test("CM-TYPES / rest props own only the types left after explicit destructuring", () => {
+  const rest = variable(restProps, "rest");
+  const selected = variable(restProps, "selected");
+  const edges = regressionGraph().edges.filter(e => e.kind === "TYPE_DEPENDS_ON" && [rest, selected].includes(e.from));
+  assert.deepEqual(edges.map(e => [e.from, e.to]), [[rest, "interface:src/model.ts#Product"], [selected, cardProps]]);
+  assert.deepEqual(regressionGraph().edges.filter(e => e.to === rest), [template(restProps, "READS", rest, [5, 14])]);
+});
+
+test("CM-CALLS / constructors and tags retain local calls and unresolved template sites", () => {
+  const priceClass = "class:src/price.ts#Price";
+  const tag = "function:src/price.ts#format";
+  assert.deepEqual(regressionGraph().edges.filter(e => e.from === component(invocations) && [priceClass, tag].includes(e.to)), [
+    template(invocations, "CALLS", priceClass, [5, 6]),
+    template(invocations, "CALLS", tag, [6, 6]),
+  ]);
+  const result = regressionCalls();
+  assert.deepEqual(result.calls.filter(c => c.file === invocations).map(c => [c.calleeId, c.line, c.column]),
+    [[priceClass, 5, 6], [tag, 6, 6]]);
+  assert.deepEqual(result.unresolvedCalls?.filter(c => c.file === invocations).map(c => [c.line, c.column]),
+    [[7, 6], [8, 6]]);
 });

@@ -165,6 +165,9 @@ export function otherMapper() {
   return p;
 }
 
+export const inlineProps = "src/InlineProps.vue";
+export const restProps = "src/RestProps.vue";
+export const invocations = "src/Invocations.vue";
 export const implicit = "src/Implicit.vue";
 export const parent = "src/Parent.vue";
 export const methods = "src/Methods.vue";
@@ -194,6 +197,34 @@ export const regressionFiles = {
   "src/format.ts": files["src/format.ts"],
   "src/model.ts": files["src/model.ts"],
   [badge]: files[badge],
+  [inlineProps]: `<script setup lang="ts">
+import type { Product } from "./model"
+const props = defineProps<{ item: Product }>()
+</script>
+<template>
+  {{ item.price }}
+  <span v-for="item in [{ price: 0 }]">{{ item.price }}</span>
+</template>
+`,
+  [restProps]: `<script setup lang="ts">
+import type { CardProps, Product } from "./model"
+const { card: selected, ...rest } = defineProps<{ card: CardProps, item: Product }>()
+</script>
+<template>{{ rest.item.price }}</template>
+`,
+  "src/price.ts": `export class Price { constructor(public amount: number) {} }
+export function format(parts: TemplateStringsArray) { return parts[0] }
+`,
+  [invocations]: `<script setup lang="ts">
+import { Price, format } from "./price"
+</script>
+<template>
+  {{ new Price(1) }}
+  {{ format\`price\` }}
+  {{ new Date() }}
+  {{ String.raw\`price\` }}
+</template>
+`,
   [implicit]: `<script setup lang="ts">
 import type { CardProps } from "./model"
 const props = defineProps<CardProps>()

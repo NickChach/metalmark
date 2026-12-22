@@ -418,3 +418,30 @@ test("keeps modifiers and registration factories local to each imported runner",
     ["function:mixed.test.ts#run", [5, 6, 7]],
   ]);
 });
+
+test("excludes skipped imported node:test registrations inside an active test", () => {
+  using fixture = createTempDirectory("nested-imported-tests");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: { module: "Node16", types: [] } }, {
+    "ambient.d.ts": 'declare module "node:test" { export const test: any; export default test }',
+    "nested.test.ts": [
+      'import test, { test as child } from "node:test";',
+      'import * as runner from "node:test";',
+      "function skipped() {}",
+      "function active() {}",
+      'test("parent", async () => {',
+      '  await test.skip("disabled", () => skipped());',
+      '  await child("disabled", { skip: true }, () => skipped());',
+      '  await runner.test("disabled", { skip: "reason" }, () => skipped());',
+      '  await child("enabled", { skip: false }, (t: any) => {',
+      '    t.test("disabled", { skip: true }, () => skipped());',
+      '    active();',
+      "  });",
+      "  { const test = { skip: (run: () => void) => run() }; test.skip(() => active()); }",
+      "});",
+    ].join("\n"),
+  });
+  const report = testsForSymbols(config, ["function:nested.test.ts#skipped", "function:nested.test.ts#active"]);
+  expect(report.diagnostics).toBeUndefined();
+  expect(report.tests.flatMap(t => t.reasons.map(r => [r.targetId, r.path[0].evidence.map(e => e.line)])))
+    .toEqual([["function:nested.test.ts#active", [11, 13]]]);
+});

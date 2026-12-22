@@ -141,11 +141,10 @@ function reconcileImports(
       const { statement } = dependency;
       const usedElsewhere = sourceReferences().some(reference => !reference || (!insideFunction(reference)
         && (reference.pos < statement.pos || reference.end > statement.end)));
-      if (!usedElsewhere) {
-        const bindings = unusedAfterMove.get(statement) ?? new Set<ImportedBinding>();
-        bindings.add(dependency.binding);
-        unusedAfterMove.set(statement, bindings);
-      }
+      // Even if every binding stays, the last runtime reference may be moving.
+      const bindings = unusedAfterMove.get(statement) ?? new Set<ImportedBinding>();
+      if (!usedElsewhere) bindings.add(dependency.binding);
+      unusedAfterMove.set(statement, bindings);
     }
   }
   return { imports: [...localImports], unusedAfterMove, upgraded };
@@ -156,8 +155,11 @@ function importEdits(
   { unusedAfterMove, upgraded }: ReturnType<typeof reconcileImports>, insideFunction: (reference: Node) => boolean,
 ) {
   return [
-    ...[...unusedAfterMove].map(([statement, moved]) =>
-      removeMovedImportBindings(source, statement, moved, checker, verbatimModuleSyntax, reference => !insideFunction(reference))),
+    ...[...unusedAfterMove].flatMap(([statement, moved]) => {
+      const edit = removeMovedImportBindings(source, statement, moved, checker, verbatimModuleSyntax,
+        reference => !insideFunction(reference));
+      return edit.replacement === statement.getText(source) ? [] : [edit];
+    }),
     ...[...upgraded].map(([statement, bindings]) => {
       const edit = removeMovedImportBindings(destination, statement, new Set(bindings.keys()), checker, verbatimModuleSyntax);
       return { ...edit, replacement: [edit.replacement, ...bindings.values()].filter(Boolean).join("\n") };

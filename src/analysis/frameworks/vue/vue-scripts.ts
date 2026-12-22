@@ -69,9 +69,12 @@ export function propDependencies(
     if (pattern && isIdentifier(pattern)) props = bindings.get(at(pattern));
     function owners(key?: string) {
       if (!pattern) return [fileId];
-      const names = key && isObjectBindingPattern(pattern)
-        ? pattern.elements.filter(e => staticPropertyName(e.propertyName ?? e.name)?.key === key).flatMap(e => e.name ? [e.name] : [])
-        : [pattern];
+      let names = [pattern];
+      if (key !== undefined && isObjectBindingPattern(pattern)) {
+        const explicit = pattern.elements.filter(e => !e.dotDotDotToken && staticPropertyName(e.propertyName ?? e.name)?.key === key);
+        const matches = explicit.length ? explicit : pattern.elements.filter(e => e.dotDotDotToken);
+        names = matches.flatMap(e => e.name ? [e.name] : []);
+      }
       return names.flatMap(name => [...bindingIdentifiers(name)].flatMap(identifier => {
         const owner = bindings.get(at(identifier));
         return owner?.kind === "variable" ? [owner.id] : [];

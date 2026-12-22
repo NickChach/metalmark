@@ -1,7 +1,7 @@
 import { NodeFlags, SpanMapFeature, type Node, type PathKey } from "typescript/ast";
 import {
-  isElementAccessExpression, isIdentifier, isPropertyAccessExpression, isPropertyAssignment, isShorthandPropertyAssignment,
-  isVariableDeclaration,
+  isElementAccessExpression, isIdentifier, isPropertyAccessExpression, isPropertyAssignment, isPropertySignatureDeclaration,
+  isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { SignatureKind, type Checker, type Symbol } from "typescript/sync";
 import type { MappedSource } from "../../../project/content-mappers/source-mappings.ts";
@@ -17,7 +17,7 @@ export interface VueTarget {
   allowsCall: boolean;
   isCallable(): boolean;
   componentId(): string | undefined;
-  hasProperty(name: string, id: string): boolean;
+  hasProperty(name: string, offset: number): boolean;
 }
 
 export function pascalCase(tag: string) {
@@ -91,12 +91,19 @@ export function vueBindings(
 
   const bindings = tokens.length ? checker.getSymbolAtLocation(tokens.map(t => t.node)) : [];
   const targets = new Map<number, VueTarget | undefined>();
+  // Inline defineProps members have no public graph ID. Keep their declaration
+  // index within this compiler file so shadowing locals cannot match by name.
+  const inlineMembers = new Map<number, number | undefined>();
   for (const [i, { node, offset, allowsCall }] of tokens.entries()) {
     const symbol = node.parent && isShorthandPropertyAssignment(node.parent)
       ? checker.getShorthandAssignmentValueSymbol(node.parent) : exposedValue(node, bindings[i]);
     const binding = index.resolveValue(resolveAlias(checker, symbol));
     if (!binding) continue;
     for (const handle of binding.declarations) {
+      if (handle.path === source.path && isPropertySignatureDeclaration.Handle(handle)) {
+        const ambiguous = inlineMembers.has(offset) && inlineMembers.get(offset) !== handle.index;
+        inlineMembers.set(offset, ambiguous ? undefined : handle.index);
+      }
       const component = binding.name === "default" && components.get(handle.path);
       const declaration = index.resolveVariable(handle) ?? index.resolveDeclaration(handle)?.symbol;
       const id = component || (declaration && declarations.publicId(declaration.id));
@@ -109,10 +116,17 @@ export function vueBindings(
         id, kind, allowsCall: allowsCall || !!previous?.allowsCall,
         isCallable: () => checker.getSignaturesOfType(checker.getTypeOfSymbol(binding), SignatureKind.Call).length > 0,
         componentId: () => component || componentId(binding),
-        hasProperty(name, id) {
+        hasProperty(name, offset) {
+          const target = targets.get(offset);
+          const inline = inlineMembers.get(offset);
+          if (target ? target.kind !== "property" : inline === undefined) return false;
           const member = checker.getPropertyOfType(checker.getTypeOfSymbol(binding), name);
+          if (!target) {
+            return member?.declarations.length === 1 && member.declarations[0].path === source.path
+              && member.declarations[0].index === inline;
+          }
           const property = index.resolveMember(member, "property");
-          return !!property && declarations.publicId(property.id) === id;
+          return !!property && declarations.publicId(property.id) === target.id;
         },
       });
     }

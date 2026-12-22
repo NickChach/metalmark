@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { createTypeScriptExperimentRunner } from "../../src/experiments/typescript-experiments.ts";
 import { withTypeScriptProject } from "../../src/project/typescript-project.ts";
 import { applySourceEdits } from "../../src/experiments/transformations/engine/source-edits.ts";
 import { planCoordinatedMove } from "../../src/experiments/transformations/move/coordinated-move.ts";
@@ -87,4 +88,47 @@ test("coordinated moves keep origin evaluation before runtime links and omit it 
     "types.ts": 'import type { getUser } from "./destination"; type User = typeof getUser;',
     "implicit.ts": 'import { getUser } from "./destination"; type User = typeof getUser;',
   });
+});
+
+test("preserves evaluation when a moved import keeps only type references in the origin", () => {
+  using fixture = createTempDirectory("move-retained-type");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: { ...compilerOptions, verbatimModuleSyntax: false } }, {
+    "model.ts": "export class Model {}",
+    "other.ts": "export class Other {}",
+    "useRegistry.ts": "export {};",
+    "origin.ts": [
+      'import { Model } from "./model";',
+      'import { Other } from "./other";',
+      'import "./useRegistry";',
+      "export type Instance = Model;",
+      "export const keep = new Other();",
+      "export function read() { return [new Model(), new Other()]; }",
+    ].join("\n"),
+    "destination.ts": "export {};",
+  });
+  const { analyze } = createTypeScriptExperimentRunner(config);
+  const changes = analyze(context => {
+    const { source, node } = findFunction(context, "function:origin.ts#read");
+    const destination = findProjectSource(context, "destination.ts")!;
+    const plan = planCoordinatedMove(context, source, destination, node, "read");
+    const files = applySourceEdits([...plan.edits, {
+      source, start: node.getStart(source), end: node.end, replacement: plan.forwarding,
+    }], path => path);
+    return new Map([
+      [source.fileName, files.get(source.fileName)!.content],
+      [destination.fileName, [...plan.imports, node.getText(source)].join("\n")],
+    ]);
+  });
+  // Only the emitted JavaScript reveals whether the type reference kept the module running.
+  const emitted = analyze(context => {
+    expect(context.reportMetadata.diagnostics).toBeUndefined();
+    const origin = findProjectSource(context, "origin.ts")!;
+    const output = context.project.program.getJavaScriptEmit([origin.fileName]);
+    return [...output.outputFiles.values()][0].text;
+  }, { files: changes });
+  expect(emitted.split("\n").slice(0, 3)).toEqual([
+    'import "./model";',
+    'import { Other } from "./other";',
+    'import "./useRegistry";',
+  ]);
 });

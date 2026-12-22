@@ -13,8 +13,12 @@ export function isInvocation(node: Node): node is Invocation {
   return isCallExpression(node) || isNewExpression(node) || isTaggedTemplateExpression(node);
 }
 
+export function invocationTarget(call: Invocation) {
+  return isTaggedTemplateExpression(call) ? call.tag : call.expression;
+}
+
 export function resolveTypeScriptCall(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex) {
-  const callee = isTaggedTemplateExpression(call) ? call.tag : call.expression;
+  const callee = invocationTarget(call);
   const { binding, member: access } = resolveExpressionBinding(callee, checker);
   const target = index.resolveValue(binding);
   if (!target) return;

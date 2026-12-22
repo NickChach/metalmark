@@ -27,10 +27,12 @@ function indexedParameters(signature: SignatureDeclaration, checker: Checker): I
     if (!binding) return;
     const typeParameter = bindings.findIndex(candidate => candidate?.id === binding.id);
     if (typeParameter === -1) return;
-    const parameter = parameterTypes.findIndex((annotation, position) =>
+    const positions = parameterTypes.flatMap((annotation, position) =>
       !parameters[position].dotDotDotToken && !!annotation && isTypeReferenceNode(annotation)
-      && checker.getSymbolAtLocation(annotation.typeName)?.id === binding.id);
-    accesses.push({ typeParameter, parameter, object: checker.getTypeFromTypeNode(node.objectType) });
+      && checker.getSymbolAtLocation(annotation.typeName)?.id === binding.id ? [position] : []);
+    const object = checker.getTypeFromTypeNode(node.objectType);
+    // A type argument can also select a key without a corresponding value parameter.
+    for (const parameter of positions.length ? positions : [-1]) accesses.push({ typeParameter, parameter, object });
   });
   return accesses;
 }

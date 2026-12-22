@@ -158,6 +158,9 @@ export const requiredCases = {
     "CM-RENDERS / immutable component aliases resolve but mutable and conditional choices do not",
     "CM-VALUES / literal bracket calls, references and two-way bindings exclude runtime keys",
     "CM-VALUES / shorthand attributes read the same binding as explicit values outside local scopes",
+    "CM-IMPACT / direct reads of inline props connect the component without capturing loop locals",
+    "CM-TYPES / rest props own only the types left after explicit destructuring",
+    "CM-CALLS / constructors and tags retain local calls and unresolved template sites",
   ],
   "diagnostics.ts": [
     "CM-DIAGNOSTICS / compiler control locates script, template and native errors",

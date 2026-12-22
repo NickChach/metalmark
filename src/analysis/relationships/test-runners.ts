@@ -16,8 +16,8 @@ export interface TestRunner {
   ambient?: boolean;
   callbackStart: number;
   skipped?(call: CallExpression): boolean;
-  subtests?(context: Node, checker: Checker): {
-    visit(call: CallExpression): void;
+  subtests?(context: Node | undefined, checker: Checker): {
+    visit(call: CallExpression, imported?: { runner: TestRunner; skip: boolean }): void;
     skipped: ReadonlyMap<Node, CallExpression>;
   };
   includeLocalFunctions?: boolean;
@@ -83,19 +83,22 @@ export function inlineCallback(call: CallExpression, runner: TestRunner) {
 
 // The walker visits each registration before its callback. Track actual parameter
 // declarations so a shadowed name or an unrelated .test() never inherits skip rules.
-function nodeSubtests(context: Node, checker: Checker) {
-  const contexts = new Set([context]);
+function nodeSubtests(context: Node | undefined, checker: Checker) {
+  const contexts = new Set(context ? [context] : []);
   const skipped = new Map<Node, CallExpression>();
-  function visit(call: CallExpression) {
+  function isContextTest(call: CallExpression) {
     const member = staticMemberAccess(unwrapExpression(call.expression));
-    if (member?.key !== "test") return;
+    if (member?.key !== "test") return false;
     const receiver = unwrapExpression(member.receiver);
-    if (!isIdentifier(receiver)) return;
+    if (!isIdentifier(receiver)) return false;
     const declaration = checker.getSymbolAtLocation(receiver)?.valueDeclaration?.resolve();
-    if (!declaration || !contexts.has(declaration)) return;
+    return declaration && contexts.has(declaration);
+  }
+  function visit(call: CallExpression, imported?: { runner: TestRunner; skip: boolean }) {
+    if (imported?.runner !== nodeTest && !isContextTest(call)) return;
     const callback = inlineCallback(call, nodeTest);
     if (!callback) return;
-    if (nodeTest.skipped?.(call)) skipped.set(callback, call);
+    if (imported?.skip || nodeTest.skipped?.(call)) skipped.set(callback, call);
     else if (callback.parameters[0]) contexts.add(callback.parameters[0]);
   }
   return { visit, skipped };

@@ -86,9 +86,9 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
     kind = "suite";
     members.pop();
   }
-  if (members.some(name => !runner.modifiers.includes(name))) return;
+  if (members.some(name => name !== "skip" && !runner.modifiers.includes(name))) return;
   if (checker.getSymbolAtLocation(callee)?.declarations.some(handle => handle.resolve() === declaration)) {
-    return { kind, runner };
+    return { kind, runner, skip: members.includes("skip") };
   }
 }
 
@@ -105,7 +105,7 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
       walkCallsInExecutionScope(roots, registration => {
         if (!isCallExpression(registration)) return;
         const resolved = resolveRegistration(registration.expression, imports, checker);
-        if (!resolved || resolved.runner.skipped?.(registration)) return;
+        if (!resolved || resolved.skip || resolved.runner.skipped?.(registration)) return;
         const callback = inlineCallback(registration, resolved.runner);
         if (!callback) return;
         // A genuine invocation can be copied into an entirely synthetic test.
@@ -116,10 +116,9 @@ export function collectTypeScriptTests(program: Program, checker: Checker, index
           return;
         }
 
-        const context = callback.parameters[0];
-        const subtests = context && resolved.runner.subtests?.(context, checker);
+        const subtests = resolved.runner.subtests?.(callback.parameters[0], checker);
         walkCallsInExecutionScope([...callback.parameters, callback.body], call => {
-          if (subtests && isCallExpression(call)) subtests.visit(call);
+          if (subtests && isCallExpression(call)) subtests.visit(call, resolveRegistration(call.expression, imports, checker));
           const target = resolveTypeScriptCall(call, checker, index);
           if (!target) return;
           emit({

@@ -78,3 +78,23 @@ test("resolves interface method contracts through direct and mapped calls", () =
     from: target, to: "interface:api.ts#Result", kind: "TYPE_DEPENDS_ON",
   }));
 });
+
+test("tracks every key argument sharing an indexed type parameter", () => {
+  using fixture = createTempDirectory("generic-pair");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: { strict: true, types: [] } }, {
+    "options.ts": [
+      "interface Options { name: string; retries: number; unused: boolean }",
+      "declare function pair<K extends keyof Options>(first: K, second: K): Options[K][];",
+      'pair("name", "retries");',
+      'pair("retries", "name");',
+      'pair<"name" | "retries">("name", "retries");',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  const keys = graph.edges.filter(edge => edge.from === "file:options.ts" && edge.kind === "TYPE_DEPENDS_ON");
+  expect(keys.map(edge => [edge.to, edge.evidence.map(site => [site.line, site.column])])).toEqual([
+    ["property:options.ts#Options%23name", [[3, 6], [4, 17], [5, 6]]],
+    ["property:options.ts#Options%23retries", [[3, 14], [4, 6], [5, 6]]],
+  ]);
+});

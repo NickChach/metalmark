@@ -1,10 +1,11 @@
 import type { Node } from "typescript/ast";
 import {
-  isAccessExpression, isBlock, isCallExpression, isExpressionStatement, isIdentifier, isShorthandPropertyAssignment,
+  isAccessExpression, isBlock, isExpressionStatement, isIdentifier, isNewExpression, isShorthandPropertyAssignment,
   isTypeNode,
 } from "typescript/ast/is";
 import type { DependencyKind } from "../../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import { invocationTarget, isInvocation } from "../../relationships/calls/typescript-call-targets.ts";
 import { accessKinds } from "../../relationships/values/typescript-value-access.ts";
 import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { pascalCase, type VueBindings, type VueTarget } from "./vue-bindings.ts";
@@ -62,11 +63,12 @@ export function templateDependencies(
     let rendered = false;
     walkTypeScriptNodes([statement], node => {
       if (isTypeNode(node)) return [];
-      if (isCallExpression(node)) {
-        const callee = unwrapExpression(node.expression);
+      if (isInvocation(node)) {
+        const callee = unwrapExpression(invocationTarget(node));
         const name = isIdentifier(callee) ? callee : staticMemberAccess(callee)?.name;
         const target = name && bindings.get(at(name));
-        if (target && target.allowsCall && ["function", "method", "variable", "property"].includes(target.kind)) {
+        const kinds = isNewExpression(node) ? ["class", "variable", "property"] : ["function", "method", "variable", "property"];
+        if (target?.allowsCall && kinds.includes(target.kind)) {
           emit("CALLS", target.id, at(node));
         } else unresolved(at(node));
       }
@@ -74,14 +76,14 @@ export function templateDependencies(
       if (!name || !node.parent) return;
       if ("name" in node.parent && node.parent.name === node && !isShorthandPropertyAssignment(node.parent)) return;
       const target = bindings.get(at(name));
-      if (!target) return;
       // Vue exposes a prop directly as well as through the defineProps result.
       // Require the same declaration on both sides, even for same-named locals.
-      if (isIdentifier(node) && target.kind === "property" && props?.hasProperty(node.text, target.id)) {
+      if (isIdentifier(node) && props?.hasProperty(node.text, at(node))) {
         emit("READS", props.id, at(node));
       }
+      if (!target) return;
       const outer = outerExpression(node);
-      if (outer.parent && isCallExpression(outer.parent) && outer.parent.expression === outer) return;
+      if (outer.parent && isInvocation(outer.parent) && invocationTarget(outer.parent) === outer) return;
       const child = directive === "component" && root === node && target.componentId();
       if (child) {
         rendered = true;

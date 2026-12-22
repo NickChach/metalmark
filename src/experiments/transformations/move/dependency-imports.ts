@@ -70,7 +70,7 @@ export function removeMovedImportBindings(
   }
   const module = statement.moduleSpecifier.getText(source);
   const prefix = clause.phaseModifier === SyntaxKind.TypeKeyword ? "import type " : "import ";
-  const keptImport = parts.length ? `${prefix}${parts.join(", ")} from ${module};` : "";
+  const keptImport = !moved.size ? statement.getText(source) : parts.length ? `${prefix}${parts.join(", ")} from ${module};` : "";
   const stillEvaluates = kept.length > 0 && evaluatesModule(checker, source, statement, kept, verbatimModuleSyntax, keepsReference);
   const preserveEvaluation = !stillEvaluates && evaluatesModule(checker, source, statement, [...moved, ...kept], verbatimModuleSyntax);
   const replacement = preserveEvaluation ? [`import ${module};`, keptImport].filter(Boolean).join("\n") : keptImport;
