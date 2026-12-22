@@ -11,6 +11,7 @@ export interface Block {
   content: string;
   offset: number;
   lang: string;
+  element: { start: number; end: number };
 }
 
 interface Expression {
@@ -22,7 +23,9 @@ interface Element {
   tagType: number;
   loc: Expression["loc"];
   props: {
+    type: number;
     name: string;
+    loc: Expression["loc"];
     exp?: Expression;
     arg?: Expression & { isStatic: boolean };
     forParseResult?: { source: Expression };
@@ -45,6 +48,17 @@ interface Parser {
 }
 
 const packageName = "@vue/content-mapper";
+
+// The mapper exposes a template's inline content but drops its src attribute.
+// Ask Vue for the attributes of this block only, without reading the external file.
+function externalTemplateOffset(parser: Parser, source: string, template: Block) {
+  const { start, end } = template.element;
+  if (!source.slice(start, template.offset).includes("src")) return;
+  const root = parser.parseTemplate(source.slice(start, end), parser.resolveOptions({ onError() {} }));
+  const [block] = parser.forEachElementNode(root);
+  const src = block?.props.find(prop => prop.type === 6 && prop.name === "src"); // Vue NodeTypes.ATTRIBUTE
+  if (src) return start + src.loc.start.offset;
+}
 
 export function vueDocuments(context: TypeScriptProjectContext, sources: SourceMappings, diagnostics: ProjectDiagnostic[]) {
   if (!context.runExternalCode) return [];
@@ -87,7 +101,14 @@ export function vueDocuments(context: TypeScriptProjectContext, sources: SourceM
         });
         continue;
       }
-      documents.push({ mapping, parser, script, scriptSetup, template });
+      const external = template && externalTemplateOffset(parser, mapping.source.originalText, template);
+      if (external !== undefined) {
+        diagnostics.push({
+          code: "VUE_UNSUPPORTED_TEMPLATE", severity: "warning", file: mapping.file, ...mapping.originalLocation(external),
+          message: "Metalmark cannot analyse external Vue templates. Template dependencies may be missing.",
+        });
+      }
+      documents.push({ mapping, parser, script, scriptSetup, template: external === undefined ? template : undefined });
     }
   }
   return documents;
@@ -107,18 +128,20 @@ export function templateSyntax(parser: Parser, template: Block) {
   }
   for (const element of parser.forEachElementNode(root)) {
     const offset = template.offset + element.loc.start.offset + 1;
+    const component = element.tag === "component" || element.tag === "Component";
     for (const prop of element.props) {
       if (prop.arg && !prop.arg.isStatic) add(prop.arg, "argument");
       if (prop.name === "for") {
         if (prop.forParseResult) add(prop.forParseResult.source, "for");
+      } else if (component && prop.name === "bind" && prop.arg?.isStatic && prop.arg.loc.source === "is") {
+        add(prop.exp ?? prop.arg, "component");
       } else if (prop.exp && prop.name !== "slot") {
-        const dynamic = element.tag === "component" && prop.name === "bind" && prop.arg?.loc.source === "is";
-        add(prop.exp, dynamic ? "component" : prop.name);
+        add(prop.exp, prop.name);
       } else if (!prop.exp && prop.name === "bind" && prop.arg?.isStatic) add(prop.arg, "bind");
     }
     // A registered tag is resolved independently of loop variables. Expressions
     // such as :is="Badge" still use the checker's lexical binding.
-    if (element.tagType === 1 && element.tag !== "component") tags.push({ name: element.tag, offset });
+    if (element.tagType === 1 && !component) tags.push({ name: element.tag, offset });
   }
   for (const node of parser.forEachInterpolationNode(root)) add(node.content, "interpolation");
   return { tags, expressions };

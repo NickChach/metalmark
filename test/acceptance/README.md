@@ -400,11 +400,16 @@ mapper. This elicits a real `vue7` diagnostic without changing the installed com
   original one-based UTF-16 locations across repeated runs and keep usable calls, impact and test results.
 - Attribute `vue1` to the configuration and `vue7` to the affected component. Preserve custom mapper
   prefixes and distinct sites outside copied spans, including files discovered only through MDX.
+  Retain inherited mapper option errors even when the compiler supplies no file location.
 - Check that failed initialisation, rejected mappings and failed Vue transforms cannot inflate the
   mapped file count. A valid sibling must remain mapped.
 - Report incomplete coverage for a runtime component choice and a mapper that copies authored code
   without providing mappings. Both fixtures compile cleanly. The reports must retain supported
   evidence and distinguish Metalmark warnings from compiler errors.
+- Check both dynamic component spellings and shorthand `:is` against static bindings. Warn at an
+  external template's `src` attribute while preserving nearby inline render evidence.
+- Compare test selection with full and partial mappings. A copied function or body missing from
+  every projection must trigger a warning. A mapped copy repeated in a comment must stay clean.
 - Exercise disabled, unavailable and crashed mappers, rejection of an experiment after failed startup,
   and Git test selection when only one snapshot registers a mapper. Existing execution and mapping
   cases also check refusal of unmappable edits.

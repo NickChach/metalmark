@@ -74,6 +74,24 @@ export const failedStartup = {
   "node_modules/panel-mapper/mapper.mjs": "process.exit(22)\n",
 };
 
+export function copiedStatements(coverage: "full" | "import only" | "missing body" | "supplemental") {
+  const header = 'import { price } from "./money"\n';
+  const text = header + "export function total() { return price(42) }\n";
+  const original = coverage === "full" ? text + "// " + text.slice(header.length) : text;
+  const length = coverage === "full" ? text.length : coverage === "missing body" ? text.indexOf("return") : header.length;
+  const output = {
+    text, extension: ".ts", mappings: [[0, length, 0, length, 0]],
+    ...(coverage === "supplemental" && {
+      supplemental: [{ text, extension: ".ts", mappings: [[0, text.length, 0, text.length, 0]] }],
+    }),
+  };
+  return project({
+    ...nativeTest, [panel]: original,
+    "src/card.test.ts": 'import { test } from "node:test"\nimport { total } from "./Card.panel"\ntest("total", () => { total() })\n',
+    "tsconfig.json": mapperConfig({ [original]: output }),
+  });
+}
+
 export function coverageProject(mode: "native" | "disabled" | "crash" | "missing mappings" | "unavailable") {
   const settings = {
     native: JSON.stringify({ compilerOptions: config.compilerOptions, include: config.include }),

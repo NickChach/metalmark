@@ -9,7 +9,7 @@ import type { ProjectDiagnostic, ProjectReportMetadata } from "../../../src/proj
 import { runCli } from "../../fixtures/run-cli.ts";
 import { commitBaseline } from "../phase-iii/project.ts";
 import {
-  card, coverageProject, failedStartup, incompatibleVue, invalidOption, invalidResult, sourceErrors, suite, typeErrors,
+  card, copiedStatements, coverageProject, failedStartup, incompatibleVue, invalidOption, invalidResult, sourceErrors, suite, typeErrors,
 } from "./diagnostic-project.ts";
 import { checkMapper, config, id, invoke, optIn, panel, project, report, tsc, valid, vueProject, type Inspection } from "./project.ts";
 import { badge, controls, dynamicFiles, files } from "./vue-project.ts";
@@ -119,6 +119,22 @@ test("CM-DIAGNOSTICS / an MDX-only Vue import preserves mapper option diagnostic
   assert.deepEqual(report<GraphReport>(p.path, "-graph", optIn).diagnostics, [option]);
 });
 
+test("CM-DIAGNOSTICS / MDX discovery preserves inherited mapper options without a file location", () => {
+  using p = vueProject({
+    ...invalidOption,
+    "base.json": JSON.stringify({ ...JSON.parse(invalidOption["tsconfig.json"]), include: ["src/*.ts"] }),
+    "tsconfig.json": '{"extends":"./base.json"}',
+    "src/main.ts": "export const total = 1",
+    "guide.mdx": "import Card from './src/Card.vue'\n\n<Card />\n",
+  });
+  assert.deepEqual(report<Inspection>(p.path, "-inspect", optIn).diagnostics ?? [], []);
+  const expected = [{ code: option.code, severity: option.severity, message: option.message }];
+  for (const command of ["-graph", "-impact", "-tests"]) {
+    const args = command === "-graph" ? [] : ["-symbol", "file:" + card];
+    assert.deepEqual(report<ProjectReportMetadata>(p.path, command, optIn, ...args).diagnostics, expected, command);
+  }
+});
+
 test("CM-DIAGNOSTICS / a Vue transform reporting an incompatible compiler cannot count as mapped", () => {
   using p = vueProject(incompatibleVue);
   const inspection = report<Inspection>(p.path, "-inspect", optIn);
@@ -215,6 +231,46 @@ test("CM-DIAGNOSTICS / a dynamic component warns at its original site and preser
   assert.ok(issue.column && issue.column >= 3 && issue.column <= line.length);
 });
 
+test("CM-DIAGNOSTICS / Component and shorthand :is distinguish runtime choices from static renders", () => {
+  const source = (choice: string) => `<script setup lang="ts">
+import Badge from "./Badge.vue"
+const is = ${choice}
+</script>
+<template>
+  <Component :is="is" />
+  <component :is />
+  <Badge />
+</template>`;
+  using p = vueProject({
+    "tsconfig.json": files["tsconfig.json"], "package.json": files["package.json"], [badge]: files[badge],
+    [controls]: source('Math.random() > 0.5 ? Badge : "div"'), [card]: source("Badge"),
+  });
+  assert.equal(compiler(p.path, 0), "");
+  const graph = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(graph.diagnostics?.map(d => [d.file, d.code, d.severity, d.line, d.column]), [
+    [controls, "VUE_DYNAMIC_COMPONENT", "warning", 6, 19], [controls, "VUE_DYNAMIC_COMPONENT", "warning", 7, 15],
+  ]);
+  const renders = (file: string) => graph.edges.filter(e =>
+    e.from === "file:" + file && e.kind === "RENDERS" && e.to === "file:" + badge)
+    .flatMap(e => e.evidence.map(s => [s.line, s.column]));
+  assert.deepEqual(renders(controls), [[8, 4]]);
+  assert.deepEqual(renders(card), [[6, 19], [7, 15], [8, 4]]);
+});
+
+test("CM-DIAGNOSTICS / external Vue templates warn at src without affecting inline templates", () => {
+  const setup = '<script setup lang="ts">\nimport Badge from "./Badge.vue"\n</script>\n';
+  using p = vueProject({
+    "tsconfig.json": files["tsconfig.json"], "package.json": files["package.json"], [badge]: files[badge],
+    [card]: setup + '<template src="./body.html"></template>', "src/body.html": "<Badge />",
+    [controls]: setup + '<template data-src="example"><Badge /></template>',
+  });
+  const impact = report<Impact>(p.path, "-impact", "-symbol", "file:" + badge, "-edge-kind", "RENDERS", optIn);
+  assert.deepEqual(impact.dependents.map(d => d.id), ["file:" + controls]);
+  const issue = checkLimitation(impact, card, /external.*template/i);
+  assert.deepEqual([issue.code, issue.line, issue.column], ["VUE_UNSUPPORTED_TEMPLATE", 4, 11]);
+  assert.deepEqual(report<Selection>(p.path, "-tests", "-symbol", "file:" + badge, optIn).diagnostics, [issue]);
+});
+
 test("CM-DIAGNOSTICS / a statically resolved :is target needs no coverage warning", () => {
   using p = vueProject({
     ...dynamicFiles, [controls]: dynamicFiles[controls].replace("active ? Badge : Toolbar", "Badge"),
@@ -287,6 +343,35 @@ for (const mode of ["disabled", "crash", "missing mappings"] as const) {
     }
   });
 }
+
+test("CM-DIAGNOSTICS / mapping only the import cannot hide an unmapped copied function", () => {
+  using full = copiedStatements("full");
+  using partial = copiedStatements("import only");
+  const args = ["-symbol", id, optIn];
+  const complete = report<Selection>(full.dir, "-tests", ...args);
+  // The omitted comment repeats the function verbatim. Its code is already covered.
+  assert.deepEqual(complete.diagnostics ?? [], []);
+  assert.deepEqual(complete.tests.map(t => t.file), [suite, "src/card.test.ts"]);
+  const selected = report<Selection>(partial.dir, "-tests", ...args);
+  assert.deepEqual(selected.tests.map(t => t.file), [suite]);
+  const issue = checkLimitation(selected, panel, /mapping/i);
+  assert.equal(issue.code, "MISSING_SOURCE_MAPPING");
+  assert.deepEqual(report<Impact>(partial.dir, "-impact", ...args).diagnostics, [issue]);
+  checkMapper(report<Inspection>(partial.dir, "-inspect", optIn), "panel-mapper", "failed", [], [panel]);
+  const experiment = invoke(partial.dir, "-experiment", ...args, "-parameters", "value: string");
+  assert.equal(experiment.status, 1);
+  assert.match(experiment.stderr, /incomplete mapper coverage/i);
+});
+
+test("CM-DIAGNOSTICS / a copied function body requires coverage in at least one projection", () => {
+  using partial = copiedStatements("missing body");
+  using supplemental = copiedStatements("supplemental");
+  const inspection = report<Inspection>(partial.dir, "-inspect", optIn);
+  assert.deepEqual(inspection.diagnostics?.map(d => [d.file, d.code]), [[panel, "MISSING_SOURCE_MAPPING"]]);
+  const covered = report<Inspection>(supplemental.dir, "-inspect", optIn);
+  assert.deepEqual(covered.diagnostics ?? [], []);
+  checkMapper(covered, "panel-mapper", "active", [panel], []);
+});
 
 test("CM-DIAGNOSTICS / failed startup rejects an experiment instead of returning an empty delta", () => {
   using p = project(failedStartup);

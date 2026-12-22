@@ -168,7 +168,8 @@ share the same mapper name and version and TypeScript cannot distinguish them, i
 Compiler and mapper diagnostics keep their source prefixes. For example, `TS2345` can identify a bad argument in a Vue
 template, while `vue1` identifies an unknown mapper option in the configuration. If a mapper fails to start, inspection
 lists its affected files in `incompleteFiles`. A failed transform leaves other successful transforms in `mappedFiles`.
-Metalmark warns with `MISSING_SOURCE_MAPPING` when it finds copied statements without usable source mappings.
+Metalmark warns with `MISSING_SOURCE_MAPPING` when a copied statement contains unmapped code, even if other statements
+in the file are mapped. It checks the original ranges covered by both primary and supplemental compiler files.
 Entirely generated output can legitimately have no mappings.
 
 Reports use the original document's path and one-based UTF-16 locations. Metalmark combines supplemental compiler files with their
@@ -184,9 +185,11 @@ including `RENDERS` edges to local Vue files, reads of setup bindings and writes
 Typed `defineProps` declarations can connect imported types to template consumers in impact reports.
 
 An active mapper confirms that TypeScript loaded the source. Dependency coverage can still be incomplete.
-When Metalmark cannot resolve a dynamic `:is` expression, `VUE_DYNAMIC_COMPONENT` points to the expression in
-the template. The graph, impact and test reports retain the statically resolved dependencies. Unsupported script
-languages and template preprocessors also produce warnings. Direct edits to mapped files are unsupported.
+When Metalmark cannot resolve a dynamic `:is` expression on `<component>` or `<Component>`, `VUE_DYNAMIC_COMPONENT`
+points to the expression or shorthand binding in the template. The graph, impact and test reports retain the
+statically resolved dependencies. Unsupported script languages and template preprocessors also produce warnings.
+For external templates, `VUE_UNSUPPORTED_TEMPLATE` points to the `src` attribute. Metalmark does not analyse the
+external template's contents. Direct edits to mapped files are unsupported.
 Experiments on native files refuse to compare results if mapper execution is disabled or fails for a required source.
 
 ### List symbols
