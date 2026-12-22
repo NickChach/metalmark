@@ -7,7 +7,8 @@ import type { findDependents } from "../../../src/graph/dependency-traversal.ts"
 import { runCli } from "../../fixtures/run-cli.ts";
 import { checkMapper, optIn, report, tsc, vueProject, type Inspection } from "./project.ts";
 import {
-  app, badge, card, controls, dynamicFiles, files, label, list, otherMapper, toolbar, unknown, unresolvedFiles, unused,
+  aliases, app, badge, bindings, card, controls, dynamicFiles, files, implicit, label, list, methods, otherMapper, parent,
+  regressionFiles, setup, toolbar, unknown, unresolvedFiles, unused,
 } from "./vue-project.ts";
 
 type Calls = ReturnType<typeof resolveTypeScriptCalls>;
@@ -16,10 +17,14 @@ type Position = [line: number, column: number];
 
 // Cache only detached JSON. A focused test can always create its own clean application.
 function observe<T extends { diagnostics?: readonly unknown[] }>(...args: string[]) {
+  return observeFiles<T>(files, ...args);
+}
+
+function observeFiles<T extends { diagnostics?: readonly unknown[] }>(sources: Record<string, string>, ...args: string[]) {
   let result: T | undefined;
   return () => {
     if (!result) {
-      using p = vueProject(files);
+      using p = vueProject(sources);
       result = report<T>(p.path, ...args, optIn);
     }
     assert.deepEqual(result.diagnostics ?? [], []);
@@ -354,7 +359,7 @@ const save = () => true
   ]);
 });
 
-test("CM-RENDERS / an aliased Vue factory and shorthand registration resolve the child", () => {
+test("CM-RENDERS / a registered static tag still renders inside a same-named loop", () => {
   const file = "src/Standard.vue";
   using p = vueProject({
     ...files,
@@ -366,11 +371,67 @@ export default create({ components: { Badge } })
 <template>
   <Badge />
   <section v-for="Badge in [() => null]"><Badge /></section>
+  <section v-for="Badge in [() => null]"><component :is="Badge" /></section>
 </template>
 `,
   });
   const result = report<GraphReport>(p.path, "-graph", optIn);
-  assert.deepEqual(result.diagnostics ?? [], []);
+  assert.deepEqual(result.diagnostics?.map(d => [d.file, d.code, d.line, d.column]), [[file, "VUE_DYNAMIC_COMPONENT", 9, 58]]);
   assert.deepEqual(result.edges.filter(e => e.from === component(file) && e.kind === "RENDERS"),
-    [renders(file, badge, [7, 4])]);
+    [renders(file, badge, [7, 4], [8, 43])]);
+});
+
+const regressionGraph = observeFiles<GraphReport>(regressionFiles, "-graph");
+const regressionCalls = observeFiles<Calls>(regressionFiles, "-calls", "-include-unresolved");
+
+test("CM-CONFIG / compiler control accepts the additional Vue binding fixtures", () => {
+  using p = vueProject(regressionFiles);
+  const control = runCli(tsc, p.path, ["--runExternalCode", "--pretty", "false"], 60_000);
+  assert.equal(control.status, 0, control.stdout + control.stderr);
+});
+
+test("CM-IMPACT / an implicit prop read reaches the component and its rendering parent", () => {
+  const result = observeFiles<Impact>(regressionFiles, "-impact", "-symbol", cardProps,
+    "-edge-kind", "TYPE_DEPENDS_ON", "-edge-kind", "READS", "-edge-kind", "RENDERS")();
+  const binding = variable(implicit, "props");
+  checkPath(result.dependents, renders(parent, implicit, [4, 12]),
+    template(implicit, "READS", binding, [6, 6]),
+    edge(binding, "TYPE_DEPENDS_ON", cardProps, implicit, [3, 27]));
+  assert.deepEqual(regressionGraph().edges.filter(e => e.to === "property:src/model.ts#CardProps%23item"),
+    [template(implicit, "READS", "property:src/model.ts#CardProps%23item", [6, 6])]);
+});
+
+test("CM-CALLS / methods and setup expose imported handlers without capturing loop locals", () => {
+  for (const file of [methods, setup]) {
+    assert.deepEqual(regressionGraph().edges.filter(e => e.from === component(file) && e.to === record), [
+      template(file, "CALLS", record, [8, 19], [11, 19]),
+      template(file, "REFERENCES", record, [7, 19], [10, 19]),
+    ]);
+    assert.deepEqual(regressionCalls().calls.filter(c => c.file === file).map(c => [c.callerId, c.calleeId, c.line, c.column]),
+      [[component(file), record, 8, 19], [component(file), record, 11, 19]]);
+  }
+});
+
+test("CM-RENDERS / immutable component aliases resolve but mutable and conditional choices do not", () => {
+  assert.deepEqual(regressionGraph().edges.filter(e => e.from === component(aliases) && e.kind === "RENDERS"),
+    [renders(aliases, badge, [9, 4], [10, 4])]);
+});
+
+test("CM-VALUES / literal bracket calls, references and two-way bindings exclude runtime keys", () => {
+  const title = "property:" + bindings + "#Form%23title";
+  assert.deepEqual(regressionGraph().edges.filter(e => e.from === component(bindings) && [record, caption, title].includes(e.to)), [
+    template(bindings, "CALLS", record, [10, 19]),
+    template(bindings, "READS", title, [13, 24]),
+    template(bindings, "REFERENCES", record, [11, 19]),
+    template(bindings, "WRITES", title, [13, 24]),
+  ]);
+  assert.deepEqual(regressionCalls().calls.filter(c => c.file === bindings).map(c => [c.calleeId, c.line, c.column]),
+    [[record, 10, 19]]);
+  assert.deepEqual(regressionCalls().unresolvedCalls?.filter(c => c.file === bindings && c.line >= 10).map(c => c.line), [12]);
+});
+
+test("CM-VALUES / shorthand attributes read the same binding as explicit values outside local scopes", () => {
+  const title = variable(bindings, "title");
+  assert.deepEqual(regressionGraph().edges.filter(e => e.to === title),
+    [template(bindings, "READS", title, [14, 9], [15, 16])]);
 });

@@ -20,12 +20,12 @@ interface Expression {
 interface Element {
   tag: string;
   tagType: number;
-  loc: Expression["loc"] & { end: { offset: number } };
+  loc: Expression["loc"];
   props: {
     name: string;
     exp?: Expression;
     arg?: Expression & { isStatic: boolean };
-    forParseResult?: { source: Expression; value?: Expression; key?: Expression; index?: Expression };
+    forParseResult?: { source: Expression };
   }[];
 }
 
@@ -100,34 +100,25 @@ export function templateSyntax(parser: Parser, template: Block) {
   let invalid = false;
   const root = parser.parseTemplate(template.content, parser.resolveOptions({ onError() { invalid = true; } }));
   if (invalid) return;
-  const tags: { name: string; offset: number; local: boolean }[] = [];
-  const scopes: { end: number; names: string[] }[] = [];
+  const tags: { name: string; offset: number }[] = [];
   const expressions: { text: string; offset: number; directive: string }[] = [];
   function add({ loc }: Expression, directive: string) {
     expressions.push({ text: loc.source, offset: template.offset + loc.start.offset, directive });
   }
   for (const element of parser.forEachElementNode(root)) {
     const offset = template.offset + element.loc.start.offset + 1;
-    while (scopes.length && scopes.at(-1)!.end <= element.loc.start.offset) scopes.pop();
     for (const prop of element.props) {
       if (prop.arg && !prop.arg.isStatic) add(prop.arg, "argument");
       if (prop.name === "for") {
-        if (!prop.forParseResult) continue;
-        const { source, value, key, index } = prop.forParseResult;
-        add(source, "for");
-        const names = [value, key, index].flatMap(alias => alias ? [alias.loc.source.trim()] : []);
-        scopes.push({ end: element.loc.end.offset, names });
+        if (prop.forParseResult) add(prop.forParseResult.source, "for");
       } else if (prop.exp && prop.name !== "slot") {
         const dynamic = element.tag === "component" && prop.name === "bind" && prop.arg?.loc.source === "is";
         add(prop.exp, dynamic ? "component" : prop.name);
       } else if (!prop.exp && prop.name === "bind" && prop.arg?.isStatic) add(prop.arg, "bind");
     }
-    // Options API tags can be emitted entirely as type lookups even when
-    // shadowed. A loop-local name cannot establish a registration by spelling.
-    if (element.tagType === 1 && element.tag !== "component") {
-      const local = scopes.some(scope => scope.names.includes(element.tag.split(".")[0]));
-      tags.push({ name: element.tag, offset, local });
-    }
+    // A registered tag is resolved independently of loop variables. Expressions
+    // such as :is="Badge" still use the checker's lexical binding.
+    if (element.tagType === 1 && element.tag !== "component") tags.push({ name: element.tag, offset });
   }
   for (const node of parser.forEachInterpolationNode(root)) add(node.content, "interpolation");
   return { tags, expressions };

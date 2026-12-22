@@ -1,18 +1,18 @@
 import type { Node } from "typescript/ast";
 import {
-  isBlock, isCallExpression, isExpressionStatement, isIdentifier, isPropertyAccessExpression, isShorthandPropertyAssignment,
+  isAccessExpression, isBlock, isCallExpression, isExpressionStatement, isIdentifier, isShorthandPropertyAssignment,
   isTypeNode,
 } from "typescript/ast/is";
 import type { DependencyKind } from "../../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { accessKinds } from "../../relationships/values/typescript-value-access.ts";
-import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
-import { pascalCase, type VueBindings } from "./vue-bindings.ts";
+import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { pascalCase, type VueBindings, type VueTarget } from "./vue-bindings.ts";
 import { templateSyntax, type VueDocument } from "./vue-parser.ts";
 
 export function templateDependencies(
   context: TypeScriptProjectContext, document: VueDocument, bindings: VueBindings,
-  registered: ReadonlyMap<string, string | undefined>,
+  registered: ReadonlyMap<string, string | undefined>, props: VueTarget | undefined,
   emit: (kind: DependencyKind, to: string, offset: number) => void,
   unresolved: (offset: number) => void,
   warn: (code: string, message: string, offset: number) => void,
@@ -26,13 +26,11 @@ export function templateDependencies(
       : `Metalmark cannot analyse Vue templates written in ${template.lang}.`, template.offset);
     return;
   }
-  for (const { name, offset, local } of syntax.tags) {
-    if (local) continue;
+  for (const { name, offset } of syntax.tags) {
     // For a namespace component the member carries the default export binding.
     const member = offset + name.lastIndexOf(".") + 1;
     const target = bindings.get(member);
-    const child = target?.kind === "component" ? target.id
-      : !bindings.has(member) && registered.get(pascalCase(name));
+    const child = bindings.has(member) ? target?.componentId() : registered.get(pascalCase(name));
     if (child) emit("RENDERS", child, offset);
   }
 
@@ -66,30 +64,34 @@ export function templateDependencies(
       if (isTypeNode(node)) return [];
       if (isCallExpression(node)) {
         const callee = unwrapExpression(node.expression);
-        const name = isPropertyAccessExpression(callee) ? callee.name : callee;
-        const target = isIdentifier(name) && bindings.get(at(name));
+        const name = isIdentifier(callee) ? callee : staticMemberAccess(callee)?.name;
+        const target = name && bindings.get(at(name));
         if (target && target.allowsCall && ["function", "method", "variable", "property"].includes(target.kind)) {
           emit("CALLS", target.id, at(node));
         } else unresolved(at(node));
       }
-      if (!isIdentifier(node) || !node.parent) return;
-      const parent = node.parent;
-      const member = isPropertyAccessExpression(parent) && parent.name === node;
-      if (!member && "name" in parent && parent.name === node && !isShorthandPropertyAssignment(parent)) return;
-      const target = bindings.get(at(node));
+      const name = isAccessExpression(node) ? staticMemberAccess(node)?.name : isIdentifier(node) ? node : undefined;
+      if (!name || !node.parent) return;
+      if ("name" in node.parent && node.parent.name === node && !isShorthandPropertyAssignment(node.parent)) return;
+      const target = bindings.get(at(name));
       if (!target) return;
-      const value = member ? parent : node;
-      const outer = outerExpression(value);
+      // Vue exposes a prop directly as well as through the defineProps result.
+      // Require the same declaration on both sides, even for same-named locals.
+      if (isIdentifier(node) && target.kind === "property" && props?.hasProperty(node.text, target.id)) {
+        emit("READS", props.id, at(node));
+      }
+      const outer = outerExpression(node);
       if (outer.parent && isCallExpression(outer.parent) && outer.parent.expression === outer) return;
-      if (directive === "component" && root === value && target.kind === "component") {
+      const child = directive === "component" && root === node && target.componentId();
+      if (child) {
         rendered = true;
-        emit("RENDERS", target.id, at(value));
+        emit("RENDERS", child, at(node));
       } else if (target.kind === "function" || target.kind === "method"
-        || directive === "on" && value === root && target.isCallable()) {
-        emit("REFERENCES", target.id, at(value));
+        || directive === "on" && node === root && target.isCallable()) {
+        emit("REFERENCES", target.id, at(node));
       } else if (target.kind === "variable" || target.kind === "property" || target.kind === "enum-member") {
-        for (const kind of accessKinds(value)) emit(kind, target.id, at(node));
-        if (directive === "model" && value === root) emit("WRITES", target.id, at(node));
+        for (const kind of accessKinds(node)) emit(kind, target.id, at(name));
+        if (directive === "model" && node === root) emit("WRITES", target.id, at(name));
       }
     });
     if (directive === "component" && !rendered) {

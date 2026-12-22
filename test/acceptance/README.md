@@ -365,12 +365,15 @@ expression token in the original document, using one-based UTF-16 coordinates.
 
 - Follow `App.vue` through `ProductList.vue` and `ProductCard.vue` to `PriceLabel.vue`. Check local
   registration, aliases, kebab-case tags, namespace imports and re-exports. Repeated tags retain
-  separate sites. Closing tags, imports alone, native elements, strings, comments, loop shadows,
-  runtime choices and unresolved globals contribute no renders.
+  separate sites. A registered static tag still renders inside a same-named loop, while a dynamic
+  `:is` expression uses the loop variable. Follow immutable component aliases. Exclude mutable
+  or conditional choices, closing tags, imports alone, native elements, strings, comments and unresolved globals.
 - Compare graph edges with resolved and unresolved calls. A bare handler contributes a reference,
-  an explicit invocation contributes a call, and generated helpers contribute neither.
+  an explicit invocation contributes a call, and generated helpers contribute neither. Check imported
+  handlers exposed through `methods` and `setup()`, including aliases and shadowed loop variables.
 - Check imported and inline props, defaults, destructuring, nested property reads, child bindings
-  and both access kinds for `v-model`. Follow reactive values from an aliased composable into a
+  and both access kinds for `v-model`. Compare implicit and explicit prop reads, shorthand attribute
+  bindings and literal bracket access. Follow reactive values from an aliased composable into a
   computed callback, a condition, an attribute and a loop.
 - Exclude `IMPORTS` when tracing the utility, props and composable back to rendering parents.
   An unrestricted impact query also checks the path to the smoke test that imports the root.

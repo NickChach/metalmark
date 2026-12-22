@@ -164,3 +164,82 @@ export function otherMapper() {
   p.installMapper("panel-mapper", ".vue");
   return p;
 }
+
+export const implicit = "src/Implicit.vue";
+export const parent = "src/Parent.vue";
+export const methods = "src/Methods.vue";
+export const setup = "src/Setup.vue";
+export const aliases = "src/Aliases.vue";
+export const bindings = "src/Bindings.vue";
+
+function handlerComponent(options: string) {
+  return `<script lang="ts">
+import { defineComponent } from "vue"
+import { record as save } from "./format"
+export default defineComponent({ ${options} })
+</script>
+<template>
+  <button @click="save" />
+  <button @click="save()" />
+  <button v-for="save in [() => 0]" @click="save()" />
+  <button @click="submit" />
+  <button @click="submit()" />
+</template>
+`;
+}
+
+export const regressionFiles = {
+  "package.json": files["package.json"],
+  "tsconfig.json": files["tsconfig.json"],
+  "src/format.ts": files["src/format.ts"],
+  "src/model.ts": files["src/model.ts"],
+  [badge]: files[badge],
+  [implicit]: `<script setup lang="ts">
+import type { CardProps } from "./model"
+const props = defineProps<CardProps>()
+</script>
+<template>
+  {{ item.price }}
+  <span v-for="item in [{ price: 0 }]">{{ item.price }}</span>
+</template>
+`,
+  [parent]: `<script setup lang="ts">
+import Implicit from "./Implicit.vue"
+</script>
+<template><Implicit :item="{ price: 1 }" /></template>
+`,
+  [methods]: handlerComponent("methods: { save, submit: save }"),
+  [setup]: handlerComponent("setup() { return { save, submit: save } }"),
+  [aliases]: `<script setup lang="ts">
+import Badge from "./Badge.vue"
+const Alias = Badge
+const Chained = Alias
+let Mutable = Badge
+const Choice = Math.random() ? Badge : () => null
+</script>
+<template>
+  <Alias />
+  <Chained />
+  <Mutable />
+  <Choice />
+</template>
+`,
+  [bindings]: `<script setup lang="ts">
+import { ref } from "vue"
+import * as tools from "./format"
+interface Form { title: string }
+const form = ref<Form>({ title: "" })
+const title = ref("hello")
+const key = Math.random() ? "record" : "caption"
+</script>
+<template>
+  <button @click="tools['record']()" />
+  <button @click="tools['record']" />
+  <button @click="tools[key]()" />
+  <input v-model="form['title']" />
+  <div :title />
+  <div :title="title" />
+  <div v-for="title in ['local']" :title />
+</template>
+`,
+};

@@ -6,7 +6,7 @@ import type { ProjectDiagnostic } from "../../../project/typescript-project-diag
 import type { MappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
 import type { CompilerSite } from "../../source-mapping/source-locations.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
-import { vueBindings } from "./vue-bindings.ts";
+import { vueBindings, type VueTarget } from "./vue-bindings.ts";
 import { vueDocuments } from "./vue-parser.ts";
 import { propDependencies, registeredComponents } from "./vue-scripts.ts";
 import { templateDependencies } from "./vue-templates.ts";
@@ -28,9 +28,10 @@ export function vueRelationships(
     const owner = fileNode(file).id;
     const bindings = vueBindings(mapping, components, context.project.checker, index, declarations);
     const site = (offset: number) => ({ file, ...originalLocation(offset) });
+    let props: VueTarget | undefined;
     if (scriptSetup) {
       using setup = context.createSourceFile("setup." + scriptSetup.lang, scriptSetup.content);
-      propDependencies(setup.sourceFile, scriptSetup.offset, bindings, owner, (from, to, position) => {
+      props = propDependencies(setup.sourceFile, scriptSetup.offset, bindings, owner, (from, to, position) => {
         relationships.push({ from, kind: "TYPE_DEPENDS_ON", to, evidence: site(position) });
       });
     }
@@ -45,7 +46,7 @@ export function vueRelationships(
       using parsed = context.createSourceFile("script." + script.lang, script.content);
       registered = registeredComponents(parsed.sourceFile, script.offset, bindings);
     }
-    templateDependencies(context, document, bindings, registered,
+    templateDependencies(context, document, bindings, registered, props,
       (kind, to, offset) => relationships.push({ from: owner, kind, to, evidence: site(offset) }),
       offset => unresolvedCalls.push({ ...site(offset), reason: "no-local-target" }),
       (code, message, offset) => diagnostics.push({ code, message, severity: "warning", ...site(offset) }));

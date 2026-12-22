@@ -7,7 +7,7 @@ import {
 import { staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingIdentifiers } from "../../syntax/typescript-binding-patterns.ts";
 import { isTypeOnlyImport } from "../../syntax/typescript-imports.ts";
-import { pascalCase, type VueBindings } from "./vue-bindings.ts";
+import { pascalCase, type VueBindings, type VueTarget } from "./vue-bindings.ts";
 
 /** Only a static components option on the default export makes an Options API alias visible. */
 export function registeredComponents(script: SourceFile, offset: number, bindings: VueBindings) {
@@ -42,7 +42,7 @@ export function registeredComponents(script: SourceFile, offset: number, binding
           : isShorthandPropertyAssignment(member) ? member.name : undefined;
         const target = value && isIdentifier(value) && bindings.get(offset + value.getStart(script));
         const key = pascalCase(name);
-        registered.set(key, !registered.has(key) && target && target.kind === "component" ? target.id : undefined);
+        registered.set(key, !registered.has(key) && target ? target.componentId() : undefined);
       }
     }
   }
@@ -57,6 +57,7 @@ export function propDependencies(
   emit: (from: string, to: string, position: number) => void,
 ) {
   const at = (node: Node) => offset + node.getStart(setup);
+  let props: VueTarget | undefined;
   function collect(expression: Expression, variable?: VariableDeclaration) {
     let call = unwrapExpression(expression);
     if (isCallExpression(call) && isIdentifier(call.expression) && call.expression.text === "withDefaults"
@@ -65,6 +66,7 @@ export function propDependencies(
       || !call.typeArguments?.length || bindings.get(at(call.expression))) return;
     const type = call.typeArguments[0];
     const pattern = variable?.name;
+    if (pattern && isIdentifier(pattern)) props = bindings.get(at(pattern));
     function owners(key?: string) {
       if (!pattern) return [fileId];
       const names = key && isObjectBindingPattern(pattern)
@@ -99,4 +101,5 @@ export function propDependencies(
       }
     }
   }
+  return props;
 }
