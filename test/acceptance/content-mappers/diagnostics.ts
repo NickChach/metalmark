@@ -12,7 +12,7 @@ import {
   card, coverageProject, failedStartup, incompatibleVue, invalidOption, invalidResult, sourceErrors, suite, typeErrors,
 } from "./diagnostic-project.ts";
 import { checkMapper, config, id, invoke, optIn, panel, project, report, tsc, valid, vueProject, type Inspection } from "./project.ts";
-import { badge, controls, dynamicFiles } from "./vue-project.ts";
+import { badge, controls, dynamicFiles, files } from "./vue-project.ts";
 
 type Impact = ReturnType<typeof findDependents> & ProjectReportMetadata;
 type Selection = ReturnType<typeof testsForSymbols>;
@@ -107,6 +107,18 @@ test("CM-DIAGNOSTICS / a Vue option error belongs to the original configuration"
   assert.deepEqual(report<Inspection>(p.path, "-inspect", optIn).diagnostics, [option]);
 });
 
+test("CM-DIAGNOSTICS / an MDX-only Vue import preserves mapper option diagnostics", () => {
+  const settings = JSON.parse(invalidOption["tsconfig.json"]);
+  using p = vueProject({
+    ...invalidOption,
+    "tsconfig.json": JSON.stringify({ ...settings, include: ["src/*.ts"] }, null, 2),
+    "src/main.ts": "export const total = 1",
+    "guide.mdx": "import Card from './src/Card.vue'\n\n<Card />\n",
+  });
+  assert.deepEqual(report<Inspection>(p.path, "-inspect", optIn).sourceFiles, ["src/main.ts"]);
+  assert.deepEqual(report<GraphReport>(p.path, "-graph", optIn).diagnostics, [option]);
+});
+
 test("CM-DIAGNOSTICS / a Vue transform reporting an incompatible compiler cannot count as mapped", () => {
   using p = vueProject(incompatibleVue);
   const inspection = report<Inspection>(p.path, "-inspect", optIn);
@@ -132,6 +144,25 @@ test("CM-DIAGNOSTICS / MDX discovery retains both mapper findings on the importe
   assert.deepEqual(graph.diagnostics, authored);
 });
 
+test("CM-DIAGNOSTICS / MDX augmentation keeps a single disabled warning at the original JSONC entry", () => {
+  for (const roots of [["src/money.ts"], ["src/money.ts", panel]]) {
+    const text = `{
+  "files": ${JSON.stringify(roots)}, // explicit roots
+  "compilerOptions": ${JSON.stringify(config.compilerOptions)},
+  "contentMappers": ${JSON.stringify(config.contentMappers)},
+}`;
+    using p = project({
+      "tsconfig.json": text,
+      "src/guide.mdx": "import { total } from './Card.panel'\n\n{total}\n",
+    });
+    const graph = report<GraphReport>(p.dir, "-graph");
+    const warnings = graph.diagnostics?.filter(d => d.code === "TS18068");
+    assert.deepEqual(warnings?.map(d => [d.file, d.line, d.column]), [["tsconfig.json", 4, 3]]);
+    assert.deepEqual(p.events(), []);
+    assert.equal(readFileSync(join(p.dir, "tsconfig.json"), "utf8"), text);
+  }
+});
+
 test("CM-DIAGNOSTICS / failed initialisation cannot claim a successful transformation", () => {
   using p = project(failedStartup);
   const inspection = report<Inspection>(p.dir, "-inspect", optIn);
@@ -139,6 +170,16 @@ test("CM-DIAGNOSTICS / failed initialisation cannot claim a successful transform
     code: "TS18099", severity: "error", message: "The content mapper 'panel-mapper' could not be initialized.",
   }]);
   checkMapper(inspection, "panel-mapper", "failed", [], [panel]);
+});
+
+test("CM-DIAGNOSTICS / failed initialisation leaves a second mapper active", () => {
+  using p = project({
+    ...failedStartup, "src/Good.other": valid,
+    "tsconfig.json": JSON.stringify({ ...config, contentMappers: [...config.contentMappers, { package: "other-mapper" }] }),
+  });
+  const inspection = report<Inspection>(p.dir, "-inspect", optIn);
+  checkMapper(inspection, "panel-mapper", "failed", [], [panel]);
+  checkMapper(inspection, "other-mapper", "active", ["src/Good.other"], []);
 });
 
 test("CM-DIAGNOSTICS / a rejected verbatim mapping leaves only its healthy sibling mapped", () => {
@@ -172,6 +213,32 @@ test("CM-DIAGNOSTICS / a dynamic component warns at its original site and preser
   assert.equal(issue.line, 19);
   const line = dynamicFiles[controls].split("\n")[18];
   assert.ok(issue.column && issue.column >= 3 && issue.column <= line.length);
+});
+
+test("CM-DIAGNOSTICS / a statically resolved :is target needs no coverage warning", () => {
+  using p = vueProject({
+    ...dynamicFiles, [controls]: dynamicFiles[controls].replace("active ? Badge : Toolbar", "Badge"),
+  });
+  const graph = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(graph.diagnostics ?? [], []);
+  const render = graph.edges.find(e => e.from === "file:" + controls && e.to === "file:" + badge && e.kind === "RENDERS");
+  assert.deepEqual(render?.evidence.map(s => [s.line, s.column]), [[13, 4], [19, 19]]);
+});
+
+test("CM-DIAGNOSTICS / invalid and unsupported Vue blocks identify the affected original sources", () => {
+  using p = vueProject({
+    "tsconfig.json": files["tsconfig.json"],
+    "package.json": files["package.json"],
+    "src/Broken.vue": "<template>\n   <span></template>",
+    "src/Script.vue": "<script>const thing = 1</script>",
+    "src/Template.vue": '<template lang="pug">\n span hello\n</template>',
+  });
+  const graph = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(graph.diagnostics?.map(d => [d.file, d.line, d.column, d.severity, d.code]).sort(), [
+    ["src/Broken.vue", 2, 4, "warning", "VUE_PARSE_ERROR"],
+    ["src/Script.vue", 1, 9, "warning", "VUE_UNSUPPORTED_SCRIPT"],
+    ["src/Template.vue", 1, 22, "warning", "VUE_UNSUPPORTED_TEMPLATE"],
+  ]);
 });
 
 for (const command of ["impact", "tests"]) {
@@ -246,6 +313,18 @@ test("CM-DIAGNOSTICS / Git test selection discloses a mapper present only in the
   const messages = [...warnings, ...[...diagnostics.baseline, ...diagnostics.head].map((d: ProjectDiagnostic) => d.message)];
   assert.ok(messages.some(message => /mapper/i.test(message) && /differ|chang|inconsistent|compar|incomplete/i.test(message)),
     JSON.stringify(messages));
+});
+
+test("CM-DIAGNOSTICS / disabled Git comparisons disclose changed options even without eligible files", () => {
+  const settings = (mode: string) => JSON.stringify({
+    ...config, include: ["src/*.ts"], contentMappers: [{ package: "panel-mapper", options: { mode } }],
+  });
+  using p = project({ "tsconfig.json": settings("first") });
+  commitBaseline(p.dir);
+  writeFileSync(join(p.dir, "tsconfig.json"), settings("second"));
+  const diff = report<{ diagnostics: { head: ProjectDiagnostic[] } }>(p.dir, "-diff");
+  assert.ok(diff.diagnostics.head.some(d => d.severity === "warning" && /mapper.*differ/i.test(d.message)));
+  assert.deepEqual(p.events(), []);
 });
 
 test("CM-REGRESSION / clean native impact and test reports remain unchanged without mapper metadata", () => {

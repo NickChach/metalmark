@@ -24,8 +24,13 @@ function mapperPermission(configPath: string, snapshot: GitSnapshot) {
 }
 
 export function gitMapperPermissions(configPath: string, baseline: GitSnapshot, head: GitSnapshot, optedIn: boolean) {
-  return {
+  const permissions = {
     baseline: optedIn && mapperPermission(configPath, baseline),
     head: optedIn && mapperPermission(configPath, head),
   };
+  // An endpoint without registrations bypasses the local registration check above.
+  if (permissions.baseline !== permissions.head) {
+    throw new Error("Cannot compare snapshots with content mappers enabled in only one snapshot.");
+  }
+  return permissions;
 }

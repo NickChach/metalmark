@@ -57,5 +57,5 @@ export function projectRelationships(context: TypeScriptProjectContext, inputs: 
     if (edge.kind === "TYPE_DEPENDS_ON" && sources.mapped.has(edge.evidence.file)) additions.delete(key(edge));
     return true;
   });
-  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls };
+  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls, diagnostics: vue.diagnostics };
 }

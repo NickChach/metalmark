@@ -110,8 +110,10 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     const relationships = projection?.relationships.filter(edge => edge.kind === "CALLS") ?? inputs.relationships;
     const unresolvedCalls = projection && calls.unresolvedCalls
       ? projection.unresolvedCalls(calls.unresolvedCalls) : calls.unresolvedCalls;
+    const metadata = context.reportMetadata;
     return {
-      ...context.reportMetadata,
+      ...metadata,
+      ...(projection?.diagnostics?.length && { diagnostics: [...(metadata.diagnostics ?? []), ...projection.diagnostics] }),
       ...(unresolvedCalls && { unresolvedCalls }),
       calls: relationships.map(
         ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),

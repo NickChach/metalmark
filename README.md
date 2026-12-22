@@ -128,7 +128,7 @@ TypeScript's standard libraries and external dependency files. The report lists 
 config to `inspect` to inspect it individually. Project commands report a TypeScript error when a source file listed in the configuration is
 missing.
 
-Project reports include a `diagnostics` array when TypeScript reports errors or warnings for the selected project. Each diagnostic has a
+Project reports include a `diagnostics` array when TypeScript, a content mapper or Metalmark reports errors or warnings. Each diagnostic has a
 `code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. Diagnostics cover the
 configured compiler program, including loaded declarations when the compiler checks them under settings such as `skipLibCheck`. The CLI can
 return a partial report with exit status 0, so automated consumers should check `diagnostics` on every report. A solution-only config
@@ -165,6 +165,12 @@ the selected config. A type error in a successfully transformed file still count
 can stop the command with a configuration error. Inspection keeps the configured package name for aliases. If multiple registrations
 share the same mapper name and version and TypeScript cannot distinguish them, inspection reports an ambiguity error.
 
+Compiler and mapper diagnostics keep their source prefixes. For example, `TS2345` can identify a bad argument in a Vue
+template, while `vue1` identifies an unknown mapper option in the configuration. If a mapper fails to start, inspection
+lists its affected files in `incompleteFiles`. A failed transform leaves other successful transforms in `mappedFiles`.
+Metalmark warns with `MISSING_SOURCE_MAPPING` when it finds copied statements without usable source mappings.
+Entirely generated output can legitimately have no mappings.
+
 Reports use the original document's path and one-based UTF-16 locations. Metalmark combines supplemental compiler files with their
 original document, merges repeated evidence and omits generated helpers and imports. Calls require evidence of an authored
 invocation. A copied callee alone does not establish a call. A whole-token reference must resolve to an unambiguous target. Metalmark omits evidence
@@ -177,10 +183,11 @@ from a call such as `@click="save()"`. TypeScript resolves the targets. The comp
 including `RENDERS` edges to local Vue files, reads of setup bindings and writes through supported `v-model` bindings.
 Typed `defineProps` declarations can connect imported types to template consumers in impact reports.
 
-An active mapper confirms that TypeScript loaded the source. It does not guarantee complete dependency coverage.
-Runtime-selected components, unresolved globals and custom template preprocessors can leave gaps. Direct edits to mapped
-files are unsupported. Experiments on native files refuse to compare results if mapper execution is disabled or fails for
-a required source.
+An active mapper confirms that TypeScript loaded the source. Dependency coverage can still be incomplete.
+When Metalmark cannot resolve a dynamic `:is` expression, `VUE_DYNAMIC_COMPONENT` points to the expression in
+the template. The graph, impact and test reports retain the statically resolved dependencies. Unsupported script
+languages and template preprocessors also produce warnings. Direct edits to mapped files are unsupported.
+Experiments on native files refuse to compare results if mapper execution is disabled or fails for a required source.
 
 ### List symbols
 
@@ -368,7 +375,7 @@ Metalmark parses MDX and analyzes its module declarations, JSX, and embedded exp
 value dependencies with locations in the original document. Markdown prose and fenced examples are ignored. If a runtime import resolves to
 a per-file declaration such as `guide.d.mdx.ts`, Metalmark also links it to the discovered document with `resolution: "mdx-declaration"`.
 Invalid documents retain their file node and produce an `MDX_PARSE_ERROR` diagnostic. Compiler diagnostics come from the original TypeScript
-project. The graph also reports mapper failures for sources reached only through MDX imports.
+project. The graph also reports diagnostics on mapped sources reached only through MDX imports.
 
 The MDX analysis uses static bindings and does not execute content or load repository plugins. Framework-provided components, layouts, and
 routing conventions are outside its scope. The `inspect`, `symbols`, and `calls` commands describe the TypeScript program. Experiments
@@ -451,7 +458,9 @@ and uses the currently installed dependencies when analysing both snapshots.
 
 With `-run-external-code`, Metalmark checks both snapshots before running a mapper. Mapper registrations, including inherited options,
 must match the selected local project's registrations. Mapper-enabled snapshots require package names and locally installed dependencies.
-Metalmark refuses path-based mapper registrations and snapshots supplying their own `node_modules` files.
+Metalmark refuses comparisons with registrations in only one snapshot, path-based mapper registrations and snapshots
+supplying their own `node_modules` files. With execution disabled, differing registrations produce a
+`MAPPER_CONFIGURATION_CHANGED` warning in the head diagnostics.
 
 The JSON report lists added, modified, and deleted declarations in `changes`. Declarations retain their graph IDs, so a renamed or moved
 declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a shortest path for
@@ -578,7 +587,8 @@ Run one group with `npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests
 the visualiser dependencies and Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON.
 Run `npm run audit -- phase-iv` separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance).
 Unimplemented features fail their cases. Run `npm run audit -- content-mappers` with the
-[prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance) to check mapper execution, ingestion and source mapping. See the
+[prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance) to check mapper execution, ingestion, source mapping,
+dependencies, Vue semantics and diagnostics. See the
 [acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
 
 Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for Next.js hot reload

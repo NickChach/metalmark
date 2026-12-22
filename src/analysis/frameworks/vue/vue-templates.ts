@@ -15,10 +15,17 @@ export function templateDependencies(
   registered: ReadonlyMap<string, string | undefined>,
   emit: (kind: DependencyKind, to: string, offset: number) => void,
   unresolved: (offset: number) => void,
+  warn: (code: string, message: string, offset: number) => void,
 ) {
   const { parser, template } = document;
-  const syntax = template && templateSyntax(parser, template);
-  if (!syntax) return;
+  if (!template) return;
+  const syntax = templateSyntax(parser, template);
+  if (!syntax) {
+    warn("VUE_UNSUPPORTED_TEMPLATE", template.lang === "html"
+      ? "Metalmark could not parse the Vue template. Template dependencies may be missing."
+      : `Metalmark cannot analyse Vue templates written in ${template.lang}.`, template.offset);
+    return;
+  }
   for (const { name, offset, local } of syntax.tags) {
     if (local) continue;
     // For a namespace component the member carries the default export binding.
@@ -41,13 +48,20 @@ export function templateDependencies(
   if (!text) return;
   using parsed = context.createSourceFile("template.ts", text);
   const source = parsed.sourceFile;
-  if (source.statements.length !== parts.length) return;
+  if (source.statements.length !== parts.length) {
+    warn("VUE_TEMPLATE_EXPRESSION", "Metalmark could not separate the Vue template expressions.", template.offset);
+    return;
+  }
   for (const [i, statement] of source.statements.entries()) {
     const { start, end, delta, directive } = parts[i];
-    if (statement.getStart(source) !== start || statement.end > end) continue;
+    if (statement.getStart(source) !== start || statement.end > end) {
+      warn("VUE_TEMPLATE_EXPRESSION", "Metalmark could not analyse this Vue template expression.", syntax.expressions[i].offset);
+      continue;
+    }
     const at = (node: Node) => node.getStart(source) + delta;
     const body = isBlock(statement) && statement.statements.length === 1 ? statement.statements[0] : statement;
     const root = isExpressionStatement(body) && unwrapExpression(body.expression);
+    let rendered = false;
     walkTypeScriptNodes([statement], node => {
       if (isTypeNode(node)) return [];
       if (isCallExpression(node)) {
@@ -68,6 +82,7 @@ export function templateDependencies(
       const outer = outerExpression(value);
       if (outer.parent && isCallExpression(outer.parent) && outer.parent.expression === outer) return;
       if (directive === "component" && root === value && target.kind === "component") {
+        rendered = true;
         emit("RENDERS", target.id, at(value));
       } else if (target.kind === "function" || target.kind === "method"
         || directive === "on" && value === root && target.isCallable()) {
@@ -77,5 +92,9 @@ export function templateDependencies(
         if (directive === "model" && value === root) emit("WRITES", target.id, at(node));
       }
     });
+    if (directive === "component" && !rendered) {
+      warn("VUE_DYNAMIC_COMPONENT", "Metalmark cannot determine which component this dynamic :is expression renders.",
+        syntax.expressions[i].offset);
+    }
   }
 }

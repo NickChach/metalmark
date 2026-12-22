@@ -2,6 +2,7 @@ import type { DependencyRelationship } from "../../../graph/dependency-graph.ts"
 import { fileNode } from "../../../graph/source-identity.ts";
 import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
 import type { MappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
 import type { CompilerSite } from "../../source-mapping/source-locations.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
@@ -13,8 +14,9 @@ import { templateDependencies } from "./vue-templates.ts";
 export function vueRelationships(
   context: TypeScriptProjectContext, sources: SourceMappings, index: TypeScriptDeclarationIndex, declarations: MappedDeclarations,
 ) {
-  const documents = vueDocuments(context, sources);
-  if (!documents.length) return;
+  const diagnostics: ProjectDiagnostic[] = [];
+  const documents = vueDocuments(context, sources, diagnostics);
+  if (!documents.length && !diagnostics.length) return;
   const components = new Map(documents.map(({ mapping }) => [mapping.source.path, fileNode(mapping.file).id]));
   const templates = new Map<string, (site: CompilerSite) => boolean>();
   const relationships: DependencyRelationship[] = [];
@@ -43,9 +45,10 @@ export function vueRelationships(
       using parsed = context.createSourceFile("script." + script.lang, script.content);
       registered = registeredComponents(parsed.sourceFile, script.offset, bindings);
     }
-    templateDependencies(context, document, bindings, registered, (kind, to, offset) => {
-      relationships.push({ from: owner, kind, to, evidence: site(offset) });
-    }, offset => unresolvedCalls.push({ ...site(offset), reason: "no-local-target" }));
+    templateDependencies(context, document, bindings, registered,
+      (kind, to, offset) => relationships.push({ from: owner, kind, to, evidence: site(offset) }),
+      offset => unresolvedCalls.push({ ...site(offset), reason: "no-local-target" }),
+      (code, message, offset) => diagnostics.push({ code, message, severity: "warning", ...site(offset) }));
   }
-  return { relationships, unresolvedCalls, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
+  return { relationships, diagnostics, unresolvedCalls, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
 }

@@ -1,4 +1,5 @@
 import type { TypeScriptProjectContext } from "../typescript-project.ts";
+import { isMapperFailure } from "./mapper-diagnostics.ts";
 import { mapperRegistrations } from "./registrations.ts";
 import { sourceMappings } from "./source-mappings.ts";
 
@@ -42,7 +43,17 @@ export function inspectMappers(context: TypeScriptProjectContext): MapperInspect
 
   // A disabled or failed transformation can still have a mapper identity and an empty virtual source.
   // Conversely, successful, entirely generated content can have no span map.
-  const failed = new Set(diagnostics?.filter(d => d.code === "TS18069").map(d => d.file));
+  const failures = diagnostics?.filter(isMapperFailure) ?? [];
+  const failed = new Set(failures.map(d => d.file));
+  // TS18099 has no file. Match the quoted registration so a failed process
+  // cannot invalidate files handled by another mapper in the same project.
+  const unavailable = new Set<string>();
+  for (const entry of entries.values()) {
+    if (failures.some(d => d.code === "TS18099" && d.message.includes(`'${entry.package}'`))) {
+      entry.status = "failed";
+      unavailable.add(entry.package);
+    }
+  }
   for (const { source, file } of sourceMappings(context).mapped.values()) {
     if (!source.contentMapper || source.canonicalSourceFileName) continue;
     const identity = source.contentMapper;
@@ -52,7 +63,7 @@ export function inspectMappers(context: TypeScriptProjectContext): MapperInspect
     const entry = match === undefined ? entries.get(entries.size === 1 ? registrations[0].package : name) : match;
     if (!entry) throw new Error(`Cannot uniquely match content mapper '${identity}' to a registered package.`);
     if (version) entry.version = version;
-    if (!enabled || failed.has(file)) {
+    if (!enabled || unavailable.has(entry.package) || failed.has(file)) {
       entry.incompleteFiles.push(file);
       if (enabled) entry.status = "failed";
     } else {

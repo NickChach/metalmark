@@ -1,6 +1,8 @@
 import { dirname } from "node:path";
-import { DiagnosticCategory, type Diagnostic, type Project } from "typescript/sync";
+import { DiagnosticCategory, type Diagnostic } from "typescript/sync";
 import { relativeSourcePath } from "../graph/source-identity.ts";
+import { missingMappingDiagnostics } from "./content-mappers/mapper-diagnostics.ts";
+import type { TypeScriptProjectContext } from "./typescript-project.ts";
 
 export interface ProjectDiagnostic {
   code: string;
@@ -18,11 +20,10 @@ export interface ProjectReportMetadata {
 }
 
 export function projectReportMetadata(
-  configPath: string,
-  { program, parsedCommandLine }: Project,
-  sourceFiles: readonly string[],
+  context: TypeScriptProjectContext,
   initialDiagnostics: readonly Diagnostic[],
 ): ProjectReportMetadata {
+  const { configPath, sourceFiles, project: { program, parsedCommandLine } } = context;
   const directory = dirname(configPath);
   const references = parsedCommandLine.projectReferences ?? [];
   const solutionOnly = sourceFiles.length === 0 && references.length > 0 && parsedCommandLine.fileNames.length === 0;
@@ -46,6 +47,7 @@ export function projectReportMetadata(
     }
   }
   diagnostics.push(...formatProjectDiagnostics(directory, compilerDiagnostics));
+  diagnostics.push(...missingMappingDiagnostics(context));
   return diagnostics.length ? { configPath, diagnostics } : { configPath };
 }
 
@@ -54,6 +56,7 @@ export function formatProjectDiagnostics(directory: string, compilerDiagnostics:
   const seenDiagnostics = new Set<string>();
   for (const { category, code, text, fileName, startPosition, source } of compilerDiagnostics) {
     if (category !== DiagnosticCategory.Error && category !== DiagnosticCategory.Warning) continue;
+    // Both TypeScript and the mapper supply original positions here. Only convert the index base.
     const diagnostic: ProjectDiagnostic = {
       code: `${source || "TS"}${code}`,
       severity: category === DiagnosticCategory.Error ? "error" : "warning",

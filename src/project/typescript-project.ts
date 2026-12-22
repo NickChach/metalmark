@@ -1,7 +1,8 @@
 import { dirname } from "node:path";
+import { isExpressionStatement, isObjectLiteralExpression, isPropertyAssignment, isStringLiteral } from "typescript/ast/is";
 import { createFileSystemLayer, type FileSystemCallbacks, type RequestFileEntries } from "typescript/fs";
 import {
-  formatDiagnostics, ModuleKind, ModuleResolutionKind,
+  formatDiagnostics, ModuleKind, ModuleResolutionKind, type DocumentIdentifier,
   type CreateSnapshotParams, type RetainedSourceFile, type ModuleResolver, type Project, type ResolvedModule, type ResolutionMode,
 } from "typescript/sync";
 import { mapperRegistrations } from "./content-mappers/registrations.ts";
@@ -33,6 +34,28 @@ interface ProjectLoadOptions {
   hostIncludesLayer?: boolean;
   // Graph queries can discover MDX after loading. Comparisons can also lose configured roots.
   inputPolicy?: "strict" | "allow-empty" | "partial";
+}
+
+// Re-serialising the JSONC here would move mapper diagnostics to virtual config
+// coordinates. Pin the selected roots at the end, preserving every other property.
+function configWithRoots({ program }: Project, configPath: string, roots: DocumentIdentifier[]) {
+  const source = program.getConfigSourceFile(configPath);
+  const statement = source?.statements[0];
+  if (!source || !statement || !isExpressionStatement(statement) || !isObjectLiteralExpression(statement.expression)) {
+    throw new Error(`Invalid project configuration at ${configPath}`);
+  }
+  const { properties } = statement.expression;
+  const files = '"files":' + JSON.stringify(roots) + "}";
+  const last = properties.at(-1);
+  let prefix = source.text.slice(0, last?.end ?? statement.expression.getStart(source) + 1);
+  for (const [i, property] of properties.entries()) {
+    if (!isPropertyAssignment(property) || !isStringLiteral(property.name) || property.name.text !== "files") continue;
+    const start = property.getStart(source);
+    if (property === last) return prefix.slice(0, start) + files;
+    const end = properties[i + 1].getStart(source);
+    prefix = prefix.slice(0, start) + prefix.slice(start, end).replace(/[^\r\n]/g, " ") + prefix.slice(end);
+  }
+  return prefix + (last ? "," : "") + files;
 }
 
 /**
@@ -94,7 +117,7 @@ export function withTypeScriptProject<T>(
     return collect({
       configPath, project: selected, sourceFiles, runExternalCode, files: inputs,
       get reportMetadata() {
-        return metadata ??= projectReportMetadata(configPath, selected, sourceFiles, selected === project
+        return metadata ??= projectReportMetadata(this, selected === project
           ? [...configDiagnostics, ...programDiagnostics]
           : [...selected.program.getConfigFileParsingDiagnostics(), ...selected.program.getProgramDiagnostics()]);
       },
@@ -124,13 +147,8 @@ export function withTypeScriptProject<T>(
       withAdditionalSources<Output>(files: RequestFileEntries, collectAdditional: TypeScriptProjectQuery<Output>) {
         const rootFiles = [...selected.parsedCommandLine.fileNames, ...files.map(([path]) => path)];
         if (mapperRegistrations(selected.parsedCommandLine.raw).length) {
-          // Synthetic programs lose project-level mapper registrations. Keep the original JSONC
-          // config and its extends chain, pinning the already selected roots alongside MDX.
-          const text = inputs.readFile(configPath);
-          if (text === undefined) throw new Error(`Cannot read project configuration at ${configPath}`);
-          const { config, error } = api.parseConfigFileTextToJson(configPath, text);
-          if (error || !config || typeof config !== "object") throw new Error(`Invalid project configuration at ${configPath}`);
-          const updated = JSON.stringify({ ...config, files: rootFiles });
+          // Synthetic programs lose project-level mapper registrations and their extends chain.
+          const updated = configWithRoots(selected, configPath, rootFiles);
           using augmented = view.update({
             fileSystem: createFileSystemLayer([...files, [configPath, updated]]),
             fileNotifications: { changed: [configPath], created: files.map(([path]) => path) },

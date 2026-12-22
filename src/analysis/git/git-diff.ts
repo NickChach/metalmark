@@ -1,10 +1,12 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { findDependencyCycles, type DependencyCycle } from "../../graph/dependency-cycles.ts";
 import { buildDependencyGraph, dependencyKey, type DependencyEdge } from "../../graph/dependency-graph.ts";
 import type { ImpactPathEdge } from "../../graph/dependency-reachability.ts";
 import { findDependents } from "../../graph/dependency-traversal.ts";
+import { mapperRegistrations } from "../../project/content-mappers/registrations.ts";
 import { projectRequest, type ProjectInput } from "../../project/project-input.ts";
 import { withTypeScriptProject } from "../../project/typescript-project.ts";
 import { collectTypeScriptGraph, dependencyGraphOptions, mergeGraphDiagnostics } from "../graph/typescript-graph.ts";
@@ -43,7 +45,7 @@ interface GitChange extends DeclarationChange {
 function analyzeSnapshot(configPath: string, snapshot: GitSnapshot, runExternalCode: boolean) {
   if (snapshot.read(configPath) === undefined) {
     const graph = buildDependencyGraph<ReturnType<typeof collectTypeScriptGraph>["nodes"][number]>([], []);
-    return { graph, declarations: new Map<string, string[]>(), diagnostics: [] };
+    return { graph, declarations: new Map<string, string[]>(), diagnostics: [], registrations: [] };
   }
   return withTypeScriptProject({ configFile: configPath, runExternalCode }, context => {
     const graph = collectTypeScriptGraph(context, {
@@ -51,6 +53,7 @@ function analyzeSnapshot(configPath: string, snapshot: GitSnapshot, runExternalC
     });
     return {
       graph,
+      registrations: mapperRegistrations(context.project.parsedCommandLine.raw),
       declarations: graph.declarationTexts,
       diagnostics: mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics),
     };
@@ -91,6 +94,13 @@ export function compareGitDeclarations(configFile: ProjectInput, comparison: Git
   const permissions = gitMapperPermissions(configPath, baseline, head, request.runExternalCode);
   const before = analyzeSnapshot(configPath, baseline, permissions.baseline);
   const after = analyzeSnapshot(configPath, head, permissions.head);
+  // Execution can be disabled even when no eligible file triggers TS18068.
+  if (!isDeepStrictEqual(before.registrations, after.registrations)) {
+    after.diagnostics = [...after.diagnostics, {
+      code: "MAPPER_CONFIGURATION_CHANGED", severity: "warning",
+      message: "Content mapper registrations differ between snapshots. Dependency comparisons may be incomplete.",
+    }];
+  }
   const baselineNodes = new Map(before.graph.nodes.map(node => [node.id, node]));
   const nodes = new Map(baselineNodes);
   for (const node of after.graph.nodes) nodes.set(node.id, node);

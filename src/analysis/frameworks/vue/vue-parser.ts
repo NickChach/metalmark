@@ -5,6 +5,7 @@ import { inspectMappers } from "../../../project/content-mappers/mapped-sources.
 import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import { insideDirectory } from "../../../project/project-files.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
 
 export interface Block {
   content: string;
@@ -31,7 +32,12 @@ interface Element {
 // The analysed project's mapper supplies the SFC and template parsers. Keep its
 // types local so native TypeScript projects need no Vue installation.
 interface Parser {
-  parse(text: string): { errors: unknown[]; script?: Block; scriptSetup?: Block; template?: Block };
+  parse(text: string): {
+    errors: { loc?: { start: { offset: number } }; message?: string }[];
+    script?: Block;
+    scriptSetup?: Block;
+    template?: Block;
+  };
   resolveOptions(options: { onError(): void }): unknown;
   parseTemplate(text: string, options: unknown): unknown;
   forEachElementNode(root: unknown): Iterable<Element>;
@@ -40,7 +46,7 @@ interface Parser {
 
 const packageName = "@vue/content-mapper";
 
-export function vueDocuments(context: TypeScriptProjectContext, sources: SourceMappings) {
+export function vueDocuments(context: TypeScriptProjectContext, sources: SourceMappings, diagnostics: ProjectDiagnostic[]) {
   if (!context.runExternalCode) return [];
   const candidates = [...sources.mapped.values()].filter(({ source, file }) =>
     !source.canonicalSourceFileName && file.endsWith(".vue") && source.contentMapper?.startsWith(packageName + "@"));
@@ -63,8 +69,24 @@ export function vueDocuments(context: TypeScriptProjectContext, sources: SourceM
     for (const mapping of matches) {
       const blocks = parser.parse(mapping.source.originalText);
       const { script, scriptSetup, template } = blocks;
-      if (blocks.errors.length || (!script && !scriptSetup && !template)) continue;
-      if ([script, scriptSetup].some(s => s && s.lang !== "ts" && s.lang !== "tsx")) continue;
+      if (blocks.errors.length) {
+        const { loc, message } = blocks.errors[0];
+        diagnostics.push({
+          code: "VUE_PARSE_ERROR", severity: "warning", file: mapping.file,
+          ...(loc && mapping.originalLocation(loc.start.offset)),
+          message: `${message ?? "Metalmark could not parse the Vue component."} Template dependencies may be missing.`,
+        });
+        continue;
+      }
+      if (!script && !scriptSetup && !template) continue;
+      const unsupported = [script, scriptSetup].find(s => s && s.lang !== "ts" && s.lang !== "tsx");
+      if (unsupported) {
+        diagnostics.push({
+          code: "VUE_UNSUPPORTED_SCRIPT", severity: "warning", file: mapping.file, ...mapping.originalLocation(unsupported.offset),
+          message: "Vue dependency analysis requires TypeScript or TSX script blocks.",
+        });
+        continue;
+      }
       documents.push({ mapping, parser, script, scriptSetup, template });
     }
   }

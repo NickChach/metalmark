@@ -49,11 +49,12 @@ export function collectGraphInputs(
 /** IPC ownership and declaration syntax must both finish using compiler coordinates before projection. */
 export function originalGraphInputs(context: TypeScriptProjectContext, inputs: ReturnType<typeof collectGraphInputs>) {
   const projection = projectRelationships(context, inputs);
-  if (!projection) return inputs;
+  if (!projection) return { ...inputs, diagnostics: [] };
   const { symbols, relocateHandler, parameterSignatures, declarationTexts } = inputs;
   const { declarations, moduleNodes, relationships } = projection;
   return {
     symbols: declarations.symbols(symbols),
+    diagnostics: projection.diagnostics ?? [],
     moduleNodes, relationships,
     relocateHandler,
     parameterSignatures: parameterSignatures && declarations.signatures(parameterSignatures),

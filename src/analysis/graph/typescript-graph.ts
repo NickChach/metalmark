@@ -40,10 +40,7 @@ function assembleGraph(
   const { projections, diagnostics } = documents;
   const collect = (view: TypeScriptProjectContext) => {
     if (view !== context) {
-      for (const diagnostic of additionalMapperDiagnostics(view.project, dirname(context.configPath))) {
-        const reported = context.reportMetadata.diagnostics?.some(d => d.code === diagnostic.code && d.file === diagnostic.file);
-        if (!reported) diagnostics.push(diagnostic);
-      }
+      diagnostics.push(...additionalMapperDiagnostics(context, view));
     }
     if (includeMdxSemanticDiagnostics && projections.length) {
       diagnostics.push(...collectMdxSemanticDiagnostics(view.project.program, projections));
@@ -53,6 +50,7 @@ function assembleGraph(
   const inputs = projections.length
     ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
     : collect(context);
+  diagnostics.push(...inputs.diagnostics);
   // Even an unparseable document contributes a file node and can be an import target.
   const { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts } = documents.nodes.length
     ? remapMdxGraph(inputs, documents, dirname(context.configPath))
