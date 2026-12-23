@@ -5,6 +5,7 @@ import {
   isClassDeclaration, isHeritageClause, isIdentifier, isImportTypeNode, isIndexedAccessTypeNode, isQualifiedName,
   isStringLiteralLikeNode, isTypeQueryNode, isTypeReferenceNode,
 } from "typescript/ast/is";
+import { hasOriginalSyntax } from "../../source-mapping/source-locations.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import type { SourceDeclarations } from "../../symbols/typescript-declaration-index.ts";
 
@@ -35,7 +36,7 @@ function heritageTarget(expression: Expression): Pick<TypeReference, "name" | "m
   if (isIdentifier(name) || isStringLiteralLikeNode(name)) return { name, member };
 }
 
-export function collectExplicitTypeReferences({ source, declarations }: SourceDeclarations, fileId: string) {
+export function collectExplicitTypeReferences({ source, declarations, mapping }: SourceDeclarations, fileId: string) {
   const references: TypeReference[] = [];
   const indexedAccesses: { node: IndexedAccessTypeNode; fromIds: readonly string[] }[] = [];
   function collectReferences(root: Node, fromIds: readonly string[], fileScope = false): void {
@@ -53,6 +54,9 @@ export function collectExplicitTypeReferences({ source, declarations }: SourceDe
         const classBase = isClassDeclaration(root) && kind === "EXTENDS";
         const children: Node[] = [];
         for (const base of child.types) {
+          base.forEachChild(node => { children.push(node); });
+          // A copied identifier alone does not establish an authored heritage clause.
+          if (mapping && !hasOriginalSyntax(mapping, child, base.end)) continue;
           if (isTypeReferenceNode(base)) {
             const name = lastIdentifier(base.typeName);
             if (name) references.push({ name, fromIds, kind, classBase });
@@ -60,7 +64,6 @@ export function collectExplicitTypeReferences({ source, declarations }: SourceDe
             const target = heritageTarget(base.expression);
             if (target) references.push({ ...target, fromIds, kind, classBase });
           }
-          base.forEachChild(node => { children.push(node); });
         }
         return children;
       }

@@ -83,6 +83,8 @@ export function mappedDependencies(
   const modules = mappedModules(input.moduleNodes, input.relocateHandler, sources, declarations);
   const sites = originalEvidence();
   const resolvedCalls = new Set<string>();
+  const primaryTargets = new Map<string, Set<string>>();
+  const supplementalCalls: { key: string; edge: DependencyRelationship; mapping: MappedSource }[] = [];
   for (const edge of input.relationships) {
     const { evidence, kind } = edge;
     const mapping = mapped.get(evidence.file);
@@ -100,7 +102,6 @@ export function mappedDependencies(
     let site;
     if (original) {
       const { range } = original;
-      if (kind === "CALLS") resolvedCalls.add(siteKey(mapping, range));
       site = originalSite(mapping, evidence, range.pos);
     } else if (inferred) {
       // Inferred dependencies use the declaration itself as their anchor.
@@ -112,7 +113,26 @@ export function mappedDependencies(
 
     // An authored invocation may be nested inside a compiler-generated setup wrapper.
     const from = owner ?? (invocation ? fileNode(mapping.file).id : undefined);
-    if (from) sites.record({ from, kind, to, evidence: site }, mapping, original);
+    if (!from) continue;
+    const projected = { from, kind, to, evidence: site };
+    if (kind === "CALLS" && original) {
+      const key = siteKey(mapping, original.range);
+      resolvedCalls.add(key);
+      if (mapping.source.canonicalSourceFileName) {
+        supplementalCalls.push({ key, mapping, edge: projected });
+        continue;
+      }
+      const targets = primaryTargets.get(key) ?? new Set<string>();
+      targets.add(to);
+      primaryTargets.set(key, targets);
+    }
+    sites.record(projected, mapping, original);
+  }
+  // A supplemental copy can rebind the same syntax through a generated import.
+  // Keep supplemental-only sites and matching copies regardless of traversal order.
+  for (const { key, edge, mapping } of supplementalCalls) {
+    const targets = primaryTargets.get(key);
+    if (!targets || targets.has(edge.to)) sites.record(edge, mapping);
   }
   const relationships = sites.relationships();
   const endpoints = new Set(relationships.flatMap(edge => [edge.from, edge.to]));

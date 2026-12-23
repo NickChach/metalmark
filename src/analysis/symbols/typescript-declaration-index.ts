@@ -37,7 +37,7 @@ interface IndexedSourceFile extends SourceDeclarations {
 export interface TypeScriptDeclarationIndex {
   symbols: TopLevelSymbol[];
   resolveValue(binding: Symbol | undefined): Symbol | undefined;
-  isGeneratedTypeMember(member: Symbol): boolean;
+  isGeneratedTypeMember(declarations: readonly NodeHandle[]): boolean;
   generatedNames: ReadonlySet<string>;
   generatedIds: ReadonlySet<string>;
   sourceFiles(): Iterable<SourceDeclarations>;

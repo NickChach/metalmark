@@ -15,7 +15,7 @@ import { commitBaseline } from "../phase-iii/project.ts";
 import {
   anonymousTypesProject, card, collectorProject, consumerProject, copiedOperandsProject, edited, helperProject,
   hiddenTargetProject, inferredProject, money, moved, scopedScripts, splitHandlerProject, suite, utility, vueFiles,
-  vueScripts, wrappedProject,
+  heritageProject, printedTypesProject, supplementalCallsProject, vueScripts, wrappedProject,
 } from "./dependency-project.ts";
 import { id, optIn, panel, report, tsc } from "./project.ts";
 
@@ -561,5 +561,40 @@ test("CM-GENERATED / anonymous members and parameters preserve only authored nam
     for (const name of ["pass", "render"]) {
       assert.equal(result.parameterSignatures!.find(s => s.name === name)?.parameters[0].type, null);
     }
+  }
+});
+
+test("CM-GENERATED / supplemental rebinding cannot redirect an authored call", () => {
+  const graph = observe<GraphReport>(supplementalCallsProject, "-graph")();
+  const result = observe<Calls>(supplementalCallsProject, "-calls")();
+  checkCalls(result.calls, graph.edges, [
+    call("variable:" + panel + "#total", id, panel, 2, 22),
+    call("variable:" + panel + "#subtotal", id, panel, 3, 25),
+  ]);
+  const impact = observe<ReturnType<typeof findDependents> & { diagnostics?: unknown[] }>(
+    supplementalCallsProject, "-impact", "-symbol", "function:src/tax.ts#tax",
+  )();
+  assert.deepEqual(impact.dependents, []);
+});
+
+test("CM-GENERATED / only authored heritage clauses establish inheritance", () => {
+  const graph = observe<GraphReport>(heritageProject, "-graph")();
+  const file = "src/Derived.panel";
+  const owner = "class:" + file + "#C";
+  assert.deepEqual(locations(graph.edges.filter(e => e.kind === "EXTENDS" || e.kind === "IMPLEMENTS")), [
+    [owner, "EXTENDS", "class:src/base.ts#Base", file, 2, 24],
+    [owner, "IMPLEMENTS", "interface:src/base.ts#Shape", file, 2, 40],
+  ]);
+});
+
+test("CM-GENERATED / printed accessors and tuple labels preserve only authored names", () => {
+  for (const result of [observe<GraphReport>(printedTypesProject, "-graph")(), observe<Symbols>(printedTypesProject, "-symbols")()]) {
+    const nodes = "nodes" in result ? result.nodes : result.symbols;
+    assert.deepEqual(nodes.flatMap(n => n.kind === "variable" && n.file === panel
+      ? [[n.name, "inferredType" in n ? n.inferredType : null]] : []).sort(), [
+      ["getter", null], ["setter", null], ["tuple", null],
+      ["originalGetter", "{ readonly key: number; }"], ["originalSetter", "{ key: number; }"],
+      ["originalTuple", "[label: string]"],
+    ].sort());
   }
 });

@@ -51,8 +51,8 @@ export function reportedType(checker: Checker, index: TypeScriptDeclarationIndex
   for (const [name] of text.matchAll(/[$_\p{ID_Start}][$\u200c\u200d\p{ID_Continue}]*/gu)) {
     if (!index.generatedNames.has(name)) continue;
     let generatedMember = false;
-    const targets = inferredTypeTargetIds(type, checker, index, member => {
-      if (text.includes(member.name) && index.isGeneratedTypeMember(member)) generatedMember = true;
+    const targets = inferredTypeTargetIds(type, checker, index, (name, declarations) => {
+      if (index.generatedNames.has(name) && text.includes(name) && index.isGeneratedTypeMember(declarations)) generatedMember = true;
     });
     if (generatedMember) return;
     for (const id of targets) if (index.generatedIds.has(id)) return;

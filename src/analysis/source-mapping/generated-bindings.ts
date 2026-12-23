@@ -1,9 +1,9 @@
 import { NodeFlags, SpanMapFidelity, type Identifier, type Node } from "typescript/ast";
 import {
-  isIdentifier, isMethodDeclaration, isMethodSignatureDeclaration, isParameterDeclaration, isPropertyAssignment,
+  isAccessorDeclaration, isNamedTupleMember, isIdentifier, isMethodDeclaration, isMethodSignatureDeclaration, isParameterDeclaration, isPropertyAssignment,
   isPropertySignatureDeclaration, isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
-import type { Checker, Symbol } from "typescript/sync";
+import type { Checker, NodeHandle, Symbol } from "typescript/sync";
 import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
 import { staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias } from "../syntax/typescript-bindings.ts";
@@ -20,7 +20,8 @@ export function generatedBindings(checker: Checker) {
   // without ever acquiring a top-level symbol or a dependency edge.
   function recordTypeMembers(mapping: MappedSource) {
     walkTypeScriptNodes(mapping.source.statements, node => {
-      if (!isParameterDeclaration(node) && !isPropertySignatureDeclaration(node) && !isMethodSignatureDeclaration(node)
+      if (!isAccessorDeclaration(node) && !isNamedTupleMember(node)
+        && !isParameterDeclaration(node) && !isPropertySignatureDeclaration(node) && !isMethodSignatureDeclaration(node)
         && !isPropertyAssignment(node) && !isShorthandPropertyAssignment(node) && !isMethodDeclaration(node)) return;
       const name = staticPropertyName(node.name);
       if (!name || hasOriginalSyntax(mapping, name.name)) return;
@@ -29,8 +30,8 @@ export function generatedBindings(checker: Checker) {
     });
   }
 
-  function isGeneratedTypeMember(member: Symbol) {
-    return names.has(member.name) && member.declarations.some(handle => {
+  function isGeneratedTypeMember(declarations: readonly NodeHandle[]) {
+    return declarations.some(handle => {
       const declaration = handle.resolve();
       return declaration && typeMembers.has(declaration);
     });

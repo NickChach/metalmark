@@ -294,3 +294,60 @@ export const authored = { __internal: 1 }
     "src/consumer.ts": 'import { select, data } from "./Card.panel"\nexport const cb = select\nexport const value = data',
   });
 }
+
+export function supplementalCallsProject() {
+  const script = `import { price } from "./money"
+export const total = price(1)
+export const subtotal = price(2)`;
+  return project({
+    [panel]: script,
+    "src/tax.ts": "export function tax(n: number) { return n }",
+    "tsconfig.json": mapperConfig({
+      [script]: {
+        ...projection(script, script, ""),
+        supplemental: [
+          projection(script, "price(1)", 'import { tax as price } from "./tax"\n'),
+          projection(script, "price(2)", 'import { price } from "./money"\n'),
+        ],
+      },
+    }),
+  });
+}
+
+export function heritageProject() {
+  const header = 'import { Base, Shape } from "./base"\nexport class C';
+  const fields = header + " { field = Base; prop?: Shape }";
+  const authored = header + " extends Base implements Shape {}";
+  return project({
+    [panel]: fields, "src/Derived.panel": authored,
+    "src/base.ts": "export class Base {}\nexport interface Shape {}",
+    "tsconfig.json": mapperConfig({
+      [authored]: projection(authored, authored, ""),
+      [fields]: {
+        ...projection(fields, fields, ""),
+        supplemental: [{
+          text: authored, extension: ".ts",
+          mappings: [header, "Base", "Shape"].map(s =>
+            [authored.lastIndexOf(s), s.length, fields.lastIndexOf(s), s.length, SpanMapKind.Verbatim]),
+        }],
+      },
+    }),
+  });
+}
+
+export function printedTypesProject() {
+  const script = `export const getter = read()
+export const setter = write()
+export const tuple = pair()
+export const originalGetter = { get key() { return 1 } }
+export const originalSetter = { set key(value: number) {} }
+export const originalTuple = null! as [label: string]`;
+  const prefix = `function read() { return { get key() { return 1 } } }
+function write() { return { set key(value: number) {} } }
+function pair() { return null! as [label: string] }
+`;
+  return project({
+    [panel]: script,
+    "tsconfig.json": mapperConfig({ [script]: projection(script, script, prefix) }),
+  });
+}
