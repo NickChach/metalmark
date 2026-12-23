@@ -1,7 +1,7 @@
 import { NodeFlags, SpanMapFeature, type Node, type PathKey } from "typescript/ast";
 import {
   isElementAccessExpression, isIdentifier, isPropertyAccessExpression, isPropertyAssignment, isPropertySignatureDeclaration,
-  isShorthandPropertyAssignment, isVariableDeclaration,
+  isNamespaceImport, isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { SignatureKind, type Checker, type Symbol } from "typescript/sync";
 import type { MappedSource } from "../../../project/content-mappers/source-mappings.ts";
@@ -27,7 +27,7 @@ export function pascalCase(tag: string) {
 /** Join authored tokens to the checker's bindings, never to a same-named local by spelling alone. */
 export function vueBindings(
   mapping: MappedSource, components: ReadonlyMap<PathKey, string>, checker: Checker,
-  index: TypeScriptDeclarationIndex, declarations: MappedDeclarations,
+  index: TypeScriptDeclarationIndex, declarations: MappedDeclarations, offsets?: ReadonlyMap<number, number>,
 ) {
   const { source } = mapping;
   const tokens: { node: Node; offset: number; allowsCall: boolean }[] = [];
@@ -41,8 +41,8 @@ export function vueBindings(
     const span = nodeSpan(source, node);
     const original = originalSpan(mapping, span, SpanMapFeature.References);
     if (!original) return;
-    const { pos, end } = original.range;
-    const text = source.originalText.slice(pos, end);
+    const pos = offsets?.get(original.range.pos) ?? original.range.pos;
+    const text = source.originalText.slice(pos, pos + original.range.end - original.range.pos);
     if (text !== source.text.slice(span.pos, span.end) && (!isIdentifier(node) || pascalCase(text) !== node.text)) return;
     tokens.push({ node, offset: pos, allowsCall: !!originalSpan(mapping, span, SpanMapFeature.CallHierarchy) });
   });
@@ -60,8 +60,14 @@ export function vueBindings(
       if (!declaration?.initializer || !isIdentifier(declaration.name) || !(declaration.parent.flags & NodeFlags.Const)
         || !hasOriginalSyntax(mapping, declaration)) return;
       const value = unwrapExpression(declaration.initializer);
-      if (!isIdentifier(value)) return;
-      const next = resolveAlias(checker, checker.getSymbolAtLocation(value));
+      let name;
+      if (isIdentifier(value)) name = value;
+      else if (isPropertyAccessExpression(value) && isIdentifier(value.expression)) {
+        const receiver = checker.getSymbolAtLocation(value.expression);
+        if (!receiver?.declarations.some(d => isNamespaceImport.Handle(d))) return;
+        name = value.name;
+      } else return;
+      const next = resolveAlias(checker, checker.getSymbolAtLocation(name));
       if (!next) return;
       binding = next;
     }

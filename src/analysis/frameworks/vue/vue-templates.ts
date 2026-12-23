@@ -9,7 +9,7 @@ import { invocationTarget, isInvocation } from "../../relationships/calls/typesc
 import { accessKinds } from "../../relationships/values/typescript-value-access.ts";
 import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { pascalCase, type VueBindings, type VueTarget } from "./vue-bindings.ts";
-import { templateSyntax, type VueDocument } from "./vue-parser.ts";
+import type { VueDocument } from "./vue-parser.ts";
 
 export function templateDependencies(
   context: TypeScriptProjectContext, document: VueDocument, bindings: VueBindings,
@@ -18,14 +18,16 @@ export function templateDependencies(
   unresolved: (offset: number) => void,
   warn: (code: string, message: string, offset: number) => void,
 ) {
-  const { parser, template } = document;
+  const { syntax, template } = document;
   if (!template) return;
-  const syntax = templateSyntax(parser, template);
   if (!syntax) {
     warn("VUE_UNSUPPORTED_TEMPLATE", template.lang === "html"
       ? "Metalmark could not parse the Vue template. Template dependencies may be missing."
       : `Metalmark cannot analyse Vue templates written in ${template.lang}.`, template.offset);
     return;
+  }
+  for (const offset of syntax.unmapped) {
+    warn("VUE_TEMPLATE_EXPRESSION", "Metalmark could not map this decoded Vue template expression.", offset);
   }
   for (const { name, offset } of syntax.tags) {
     // For a namespace component the member carries the default export binding.
@@ -40,6 +42,12 @@ export function templateDependencies(
   let text = "";
   const parts = syntax.expressions.map(({ directive, offset, text: expression }) => {
     const start = text.length;
+    // Parse binding patterns as parameters so declarations stay distinct from
+    // references in default initializers and computed keys.
+    if (directive === "pattern") {
+      text += "(" + expression + ") => {};\n";
+      return { start, end: text.length, delta: offset - start - 1, directive };
+    }
     const handler = directive === "on";
     text += handler ? "{" + expression + "\n}\n" : "(" + expression + "\n);\n";
     return { start, end: text.length, delta: offset - start - 1, directive };
@@ -57,7 +65,10 @@ export function templateDependencies(
       warn("VUE_TEMPLATE_EXPRESSION", "Metalmark could not analyse this Vue template expression.", syntax.expressions[i].offset);
       continue;
     }
-    const at = (node: Node) => node.getStart(source) + delta;
+    const at = (node: Node) => {
+      const offset = node.getStart(source) + delta;
+      return syntax.offsets.get(offset) ?? offset;
+    };
     const body = isBlock(statement) && statement.statements.length === 1 ? statement.statements[0] : statement;
     const root = isExpressionStatement(body) && unwrapExpression(body.expression);
     let rendered = false;

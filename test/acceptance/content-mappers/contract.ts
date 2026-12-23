@@ -166,6 +166,10 @@ export const requiredCases = {
     "CM-VALUES / shorthand attributes read the same binding as explicit values outside local scopes",
     "CM-IMPACT / direct reads of inline props connect the component without capturing loop locals",
     "CM-TYPES / rest props own only the types left after explicit destructuring",
+    "CM-CALLS / decoded entities retain original positions and independent expressions",
+    "CM-CALLS / loop and slot defaults invoke functions without capturing shadowed locals",
+    "CM-RENDERS / namespace component aliases require immutable bindings",
+    "CM-IMPORTS / external scripts resolve local sources and warn for missing targets only",
     "CM-CALLS / constructors and tags retain local calls and unresolved template sites",
   ],
   "diagnostics.ts": [

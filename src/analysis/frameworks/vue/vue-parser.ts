@@ -15,6 +15,7 @@ export interface Block {
 }
 
 interface Expression {
+  content?: string;
   loc: { start: { offset: number }; source: string };
 }
 
@@ -28,7 +29,7 @@ interface Element {
     loc: Expression["loc"];
     exp?: Expression;
     arg?: Expression & { isStatic: boolean };
-    forParseResult?: { source: Expression };
+    forParseResult?: { source: Expression; value?: Expression; key?: Expression; index?: Expression };
   }[];
 }
 
@@ -37,7 +38,7 @@ interface Element {
 interface Parser {
   parse(text: string): {
     errors: { loc?: { start: { offset: number } }; message?: string }[];
-    script?: Block;
+    script?: Block & { src?: { text: string; offset: number } };
     scriptSetup?: Block;
     template?: Block;
   };
@@ -108,7 +109,9 @@ export function vueDocuments(context: TypeScriptProjectContext, sources: SourceM
           message: "Metalmark cannot analyse external Vue templates. Template dependencies may be missing.",
         });
       }
-      documents.push({ mapping, parser, script, scriptSetup, template: external === undefined ? template : undefined });
+      const inline = external === undefined ? template : undefined;
+      const syntax = inline && templateSyntax(parser, inline);
+      documents.push({ mapping, script, scriptSetup, template: inline, syntax });
     }
   }
   return documents;
@@ -116,15 +119,46 @@ export function vueDocuments(context: TypeScriptProjectContext, sources: SourceM
 
 export type VueDocument = ReturnType<typeof vueDocuments>[number];
 
-export function templateSyntax(parser: Parser, template: Block) {
+// The mapper counts decoded UTF-16 units from each expression's start.
+// Verify the entire conversion against Vue before relocating any token.
+function mapEntities(parser: Parser, raw: string, text: string, offset: number, offsets: Map<number, number>) {
+  const segments: { start: number; delta: number }[] = [];
+  let decoded = "";
+  let cursor = 0;
+  for (const match of raw.matchAll(/&(?:#(?:x[\da-f]+|\d+)|[a-z][a-z0-9]*);/giu)) {
+    // Use Vue's character reference rules for both named and numeric entities.
+    const fragment = parser.parseTemplate(`<i :x="${match[0]}"/>`, parser.resolveOptions({ onError() {} }));
+    const [element] = parser.forEachElementNode(fragment);
+    decoded += raw.slice(cursor, match.index) + (element?.props[0]?.exp?.content ?? match[0]);
+    cursor = match.index + match[0].length;
+    segments.push({ start: decoded.length, delta: cursor - decoded.length });
+  }
+  if (decoded + raw.slice(cursor) !== text) return false;
+  for (const [i, { start, delta }] of segments.entries()) {
+    const end = segments[i + 1]?.start ?? text.length;
+    for (let j = start; j < end; j++) offsets.set(offset + j, offset + j + delta);
+  }
+  return true;
+}
+
+function templateSyntax(parser: Parser, template: Block) {
   if (template.lang !== "html") return;
   let invalid = false;
   const root = parser.parseTemplate(template.content, parser.resolveOptions({ onError() { invalid = true; } }));
   if (invalid) return;
   const tags: { name: string; offset: number }[] = [];
   const expressions: { text: string; offset: number; directive: string }[] = [];
-  function add({ loc }: Expression, directive: string) {
-    expressions.push({ text: loc.source, offset: template.offset + loc.start.offset, directive });
+  const offsets = new Map<number, number>();
+  const unmapped: number[] = [];
+  function add({ loc, content }: Expression, directive: string) {
+    const offset = template.offset + loc.start.offset;
+    const text = content ?? loc.source;
+    if (text !== loc.source && loc.source.includes("&")
+      && !mapEntities(parser, loc.source, text, offset, offsets)) {
+      unmapped.push(offset);
+      return;
+    }
+    expressions.push({ text, offset, directive });
   }
   for (const element of parser.forEachElementNode(root)) {
     const offset = template.offset + element.loc.start.offset + 1;
@@ -132,17 +166,23 @@ export function templateSyntax(parser: Parser, template: Block) {
     for (const prop of element.props) {
       if (prop.arg && !prop.arg.isStatic) add(prop.arg, "argument");
       if (prop.name === "for") {
-        if (prop.forParseResult) add(prop.forParseResult.source, "for");
+        if (prop.forParseResult) {
+          const { source, value, key, index } = prop.forParseResult;
+          add(source, "for");
+          for (const pattern of [value, key, index]) if (pattern) add(pattern, "pattern");
+        }
+      } else if (prop.name === "slot") {
+        if (prop.exp) add(prop.exp, "pattern");
       } else if (component && prop.name === "bind" && prop.arg?.isStatic && prop.arg.loc.source === "is") {
         add(prop.exp ?? prop.arg, "component");
-      } else if (prop.exp && prop.name !== "slot") {
+      } else if (prop.exp) {
         add(prop.exp, prop.name);
-      } else if (!prop.exp && prop.name === "bind" && prop.arg?.isStatic) add(prop.arg, "bind");
+      } else if (prop.name === "bind" && prop.arg?.isStatic) add(prop.arg, "bind");
     }
     // A registered tag is resolved independently of loop variables. Expressions
     // such as :is="Badge" still use the checker's lexical binding.
     if (element.tagType === 1 && !component) tags.push({ name: element.tag, offset });
   }
   for (const node of parser.forEachInterpolationNode(root)) add(node.content, "interpolation");
-  return { tags, expressions };
+  return { tags, expressions, offsets, unmapped };
 }

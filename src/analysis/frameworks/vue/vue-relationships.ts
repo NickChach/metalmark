@@ -1,5 +1,7 @@
+import { dirname } from "node:path";
+import { ModuleKind } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
-import { fileNode } from "../../../graph/source-identity.ts";
+import { fileNode, relativeSourcePath } from "../../../graph/source-identity.ts";
 import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
@@ -20,14 +22,32 @@ export function vueRelationships(
   const components = new Map(documents.map(({ mapping }) => [mapping.source.path, fileNode(mapping.file).id]));
   const templates = new Map<string, (site: CompilerSite) => boolean>();
   const relationships: DependencyRelationship[] = [];
+  const scriptFiles = new Map<string, ReturnType<typeof fileNode>>();
   const unresolvedCalls: (CompilerSite & { reason: "no-local-target" })[] = [];
 
   for (const document of documents) {
     const { mapping, script, scriptSetup, template } = document;
     const { file, originalLocation } = mapping;
     const owner = fileNode(file).id;
-    const bindings = vueBindings(mapping, components, context.project.checker, index, declarations);
+    const bindings = vueBindings(mapping, components, context.project.checker, index, declarations, document.syntax?.offsets);
     const site = (offset: number) => ({ file, ...originalLocation(offset) });
+    if (script?.src) {
+      const { text: specifier, offset } = script.src;
+      const resolved = context.resolveModule(specifier, dirname(mapping.path), ModuleKind.ESNext);
+      if (resolved && !resolved.isExternalLibraryImport && context.sourceFiles.includes(resolved.resolvedFileName)) {
+        const target = fileNode(relativeSourcePath(sources.directory, resolved.resolvedFileName));
+        scriptFiles.set(target.id, target);
+        relationships.push({
+          from: owner, kind: "IMPORTS", to: target.id,
+          evidence: { ...site(offset), import: { specifier, kind: "runtime", resolution: "typescript" } },
+        });
+      } else {
+        diagnostics.push({
+          code: "VUE_UNSUPPORTED_SCRIPT", severity: "warning", ...site(offset),
+          message: `Metalmark could not resolve external Vue script '${specifier}' to a project source. Dependencies may be missing.`,
+        });
+      }
+    }
     let props: VueTarget | undefined;
     if (scriptSetup) {
       using setup = context.createSourceFile("setup." + scriptSetup.lang, scriptSetup.content);
@@ -51,5 +71,5 @@ export function vueRelationships(
       offset => unresolvedCalls.push({ ...site(offset), reason: "no-local-target" }),
       (code, message, offset) => diagnostics.push({ code, message, severity: "warning", ...site(offset) }));
   }
-  return { relationships, diagnostics, unresolvedCalls, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
+  return { relationships, diagnostics, scriptFiles, unresolvedCalls, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
 }

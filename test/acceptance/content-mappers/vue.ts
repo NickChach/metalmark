@@ -466,3 +466,92 @@ test("CM-CALLS / constructors and tags retain local calls and unresolved templat
   assert.deepEqual(result.unresolvedCalls?.filter(c => c.file === invocations).map(c => [c.line, c.column]),
     [[7, 6], [8, 6]]);
 });
+
+const expressionFiles = {
+  "package.json": files["package.json"], "tsconfig.json": files["tsconfig.json"],
+  "src/actions.ts": "export function show() { return true }\nexport function save() { return 1 }",
+  [badge]: '<script setup lang="ts">defineSlots<{default?(props:{value?:number}):any}>()</script><template><slot/></template>',
+  "src/ui.ts": 'export { default as Badge } from "./Badge.vue"',
+  [app]: `<script setup lang="ts">
+import { save, show } from "./actions"
+import Badge from "./Badge.vue"
+const items: {value?: number}[] = [{}]
+</script>
+<template>
+<div v-if="show() &amp;&amp; save()">{{ save() }}</div>
+<button @click="save">save()</button>
+<div v-if="show() &#38;&#38; save()"/>
+</template>`,
+  [list]: `<script setup lang="ts">
+import { save } from "./actions"
+import Badge from "./Badge.vue"
+const items: {value?: number}[] = [{}]
+</script>
+<template>
+<div v-for="{value = save()} in items" :key="value">{{value}}</div>
+<Badge v-slot="{value = save()}">{{value}}</Badge>
+<div v-for="{value: save} in items" :key="save">{{save}}</div>
+<Badge v-slot="{value: save}">{{save}}</Badge>
+</template>`,
+  [card]: `<script setup lang="ts">
+import * as UI from "./ui"
+const Named = UI.Badge
+let Mutable = UI.Badge
+</script>
+<template><UI.Badge/><Named/><Mutable/></template>`,
+};
+const action = "function:src/actions.ts#save";
+function expressionFixture(file: typeof app | typeof list | typeof card) {
+  return Object.fromEntries(Object.entries(expressionFiles).filter(([path]) =>
+    !path.endsWith(".vue") || path === badge || path === file));
+}
+
+function checkTemplateCalls(file: typeof app | typeof list, ...positions: Position[]) {
+  const sources = expressionFixture(file);
+  const graph = observeFiles<GraphReport>(sources, "-graph")();
+  const edges = graph.edges.filter(e => e.from === component(file) && e.kind === "CALLS" && e.to === action);
+  assert.deepEqual(edges, [template(file, "CALLS", action, ...positions)]);
+  const sites = observeFiles<Calls>(sources, "-calls")().calls.filter(c => c.file === file && c.calleeId === action);
+  sites.sort((a, b) => a.line - b.line || a.column - b.column);
+  assert.deepEqual(sites.map(c => [c.line, c.column]), positions);
+  return graph;
+}
+
+test("CM-CALLS / decoded entities retain original positions and independent expressions", () => {
+  const graph = checkTemplateCalls(app, [7, 30], [7, 41], [9, 30]);
+  assert.ok(graph.edges.some(e => e.from === component(app) && e.kind === "REFERENCES" && e.to === action));
+  assert.ok(graph.edges.some(e => e.kind === "CALLS" && e.to === "function:src/actions.ts#show"));
+});
+
+test("CM-CALLS / loop and slot defaults invoke functions without capturing shadowed locals", () => {
+  const graph = checkTemplateCalls(list, [7, 22], [8, 25]);
+  assert.ok(!graph.edges.some(e => e.from === component(list) && e.to === action && e.kind !== "CALLS"));
+  const result = observeFiles<Impact>(expressionFiles, "-impact", "-symbol", action, "-edge-kind", "CALLS")();
+  assert.deepEqual(result.dependents.map(d => d.id).sort(), [component(app), component(list)].sort());
+});
+
+test("CM-RENDERS / namespace component aliases require immutable bindings", () => {
+  const graph = observeFiles<GraphReport>(expressionFixture(card), "-graph")();
+  assert.deepEqual(graph.edges.filter(e => e.from === component(card) && e.kind === "RENDERS"),
+    [renders(card, badge, [6, 12], [6, 23])]);
+});
+
+test("CM-IMPORTS / external scripts resolve local sources and warn for missing targets only", () => {
+  using p = vueProject({
+    "package.json": files["package.json"], "tsconfig.json": files["tsconfig.json"],
+    "src/external.ts": "export default {}",
+    [app]: '<script lang="ts" src="./external.ts"></script><template><span/></template>',
+    [list]: '<script lang="ts" src="./missing.ts"></script><template><span/></template>',
+    [card]: '<script lang="ts" data-src="./external.ts">export default {}</script><template><span/></template>',
+  });
+  const result = report<GraphReport>(p.path, "-graph", optIn);
+  assert.deepEqual(result.edges.filter(e => e.kind === "IMPORTS"), [{
+    from: component(app), kind: "IMPORTS", to: component("src/external.ts"),
+    evidence: [{ file: app, line: 1, column: 24, import: { specifier: "./external.ts", kind: "runtime", resolution: "typescript" } }],
+  }]);
+  assert.deepEqual(result.diagnostics?.filter(d => d.code === "VUE_UNSUPPORTED_SCRIPT").map(d => [d.file, d.line, d.column]),
+    [[list, 1, 24]]);
+  const impact = report<Impact>(p.path, "-impact", "-symbol", "file:src/external.ts", "-edge-kind", "IMPORTS", optIn);
+  assert.deepEqual(impact.dependents.map(d => d.id), [component(app)]);
+  assert.deepEqual(impact.diagnostics, result.diagnostics);
+});

@@ -47,6 +47,12 @@ export function projectRelationships(context: TypeScriptProjectContext, inputs: 
   }
 
   if (!vue) return { declarations, moduleNodes, relationships, unresolvedCalls };
+  // Generic projection drops imports introduced by the mapper, including
+  // the rewritten .js import for an authored external TypeScript script.
+  if (vue.scriptFiles.size) {
+    for (const node of moduleNodes) vue.scriptFiles.delete(node.id);
+    moduleNodes.push(...vue.scriptFiles.values());
+  }
   // Template syntax supersedes the generated type-checking expressions. An
   // explicit script type may also have been recovered by the generic collector.
   const key = ({ from, kind, to, evidence: { file, line, column } }: DependencyRelationship) =>
