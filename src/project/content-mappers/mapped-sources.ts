@@ -26,6 +26,7 @@ export function inspectMappers(context: TypeScriptProjectContext): MapperInspect
 
   const entries = new Map<string, MapperInspection>();
   const identities = new Map<string, MapperInspection | null>();
+  const manifestNames = new Map<MapperInspection, string>();
   for (const { package: name } of registrations) {
     if (entries.has(name)) continue;
     const entry: MapperInspection = {
@@ -34,25 +35,28 @@ export function inspectMappers(context: TypeScriptProjectContext): MapperInspect
     entries.set(name, entry);
     // TypeScript reports the manifest name and version even when the registration uses an alias.
     const identity = resolveMapperIdentity(name);
-    if (identity) {
-      const { version } = mapperIdentity(identity);
-      if (version) entry.version = version;
-      identities.set(identity, identities.has(identity) ? null : entry);
-    }
+    const manifest = identity ? mapperIdentity(identity) : { name };
+    manifestNames.set(entry, manifest.name);
+    if (manifest.version) entry.version = manifest.version;
+    if (identity) identities.set(identity, identities.has(identity) ? null : entry);
   }
 
   // A disabled or failed transformation can still have a mapper identity and an empty virtual source.
   // Conversely, successful, entirely generated content can have no span map.
   const failures = diagnostics?.filter(isMapperFailure) ?? [];
   const failed = new Set(failures.map(d => d.file));
-  // TS18099 has no file. Match the quoted registration so a failed process
-  // cannot invalidate files handled by another mapper in the same project.
+  // TS18099 quotes the manifest name without a version or file. An alias can
+  // share that name with another installed version, even if one is registered directly.
   const unavailable = new Set<string>();
-  for (const entry of entries.values()) {
-    if (failures.some(d => d.code === "TS18099" && d.message.includes(`'${entry.package}'`))) {
-      entry.status = "failed";
-      unavailable.add(entry.package);
+  for (const { code, message } of failures) {
+    if (code !== "TS18099") continue;
+    const matches = [...manifestNames].filter(([, name]) => message.includes(`'${name}'`));
+    if (matches.length !== 1) {
+      throw new Error(`Cannot uniquely attribute mapper startup failure (TS18099): ${message}`);
     }
+    const [entry] = matches[0];
+    entry.status = "failed";
+    unavailable.add(entry.package);
   }
   for (const { source, file } of sourceMappings(context).mapped.values()) {
     if (!source.contentMapper || source.canonicalSourceFileName) continue;

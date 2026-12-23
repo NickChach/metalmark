@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync, renameSync } from "node:fs";
+import { readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fixture } from "../../feasibility/vue/fixture.ts";
@@ -125,6 +125,38 @@ test("CM-CONFIG / mapper identity distinguishes versions of the same package by 
   checkMapper(result, "panel-mapper", "disabled", [], [panel], "1.2.3");
   checkMapper(result, "./local", "disabled", [], ["src/Tile.other"], "2.0.0");
 });
+
+for (const scenario of ["package alias", "relative path", "shared manifest name"]) {
+  test(`CM-CONFIG / startup failure with ${scenario}`, () => {
+    const registration = scenario === "relative path" ? "./local" : "other-mapper";
+    const manifest = scenario === "shared manifest name" ? "panel-mapper" : "@fixture/original-mapper";
+    const contentMappers = [{ package: "panel-mapper" }, { package: registration }];
+    const tile = "src/Tile.other";
+    using p = project({
+      "tsconfig.json": JSON.stringify({ ...config, contentMappers }),
+      [panel]: valid, [tile]: valid,
+    });
+    p.installMapper("other-mapper", ".other", manifest, "2.0.0");
+    const directory = join(p.dir, "node_modules/other-mapper");
+    writeFileSync(join(directory, "mapper.mjs"), "process.exit(22)\n");
+    if (registration === "./local") renameSync(directory, join(p.dir, registration));
+
+    const result = invoke(p.dir, "-inspect", optIn);
+    assert.deepEqual(p.transforms().map(t => [t.name, t.file]), [["panel-mapper", panel]]);
+    if (scenario === "shared manifest name") {
+      // TS18099 identifies neither the version nor the original file.
+      assert.equal(result.status, 1);
+      assert.equal(result.stdout.trim(), "");
+      assert.match(result.stderr, /Cannot uniquely attribute .*TS18099.*panel-mapper/);
+      return;
+    }
+    assert.equal(result.status, 0, result.stderr);
+    const inspection: Inspection = JSON.parse(result.stdout);
+    assert.deepEqual(inspection.diagnostics?.map(d => d.code), ["TS18099"]);
+    checkMapper(inspection, registration, "failed", [], [tile], "2.0.0");
+    checkMapper(inspection, "panel-mapper", "active", [panel], [], "1.2.3");
+  });
+}
 
 test("CM-CONFIG / ambiguous mapper identity fails inspection without guessing", () => {
   const contentMappers = [{ package: "panel-mapper" }, { package: "other-mapper" }];

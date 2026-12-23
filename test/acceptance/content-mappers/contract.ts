@@ -31,6 +31,9 @@ export const requiredCases = {
     ...["scoped first", "unscoped first", "package alias"].flatMap(scenario =>
       ["active", "disabled", "failed"].map(status => `CM-CONFIG / mapper identity with ${scenario} when ${status}`)),
     "CM-CONFIG / mapper identity distinguishes versions of the same package by relative path",
+    "CM-CONFIG / startup failure with package alias",
+    "CM-CONFIG / startup failure with relative path",
+    "CM-CONFIG / startup failure with shared manifest name",
     "CM-CONFIG / ambiguous mapper identity fails inspection without guessing",
     "CM-CONFIG / mapper include narrows the project glob",
     "CM-CONFIG / child registrations replace inherited mappers",
