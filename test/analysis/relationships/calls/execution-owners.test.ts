@@ -261,3 +261,21 @@ test("attributes calls in nested destructuring defaults to the bindings they sup
     ["variable:checkout.ts#sibling", "function:checkout.ts#source"],
   ]);
 });
+
+test("attributes default callbacks to their parameter or destructured binding owner", () => {
+  using fixture = createTempDirectory("default-callbacks");
+  const config = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "checkout.ts": [
+      "function work() { return 1; }",
+      "export function execute(callback = (() => work())) { return callback(); }",
+      "export const { run = function () { return work(); }, other = 0 } = {};",
+      "export function stored() { return [{ callback: () => work() }]; }",
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.incoming.get("function:checkout.ts#work")?.map(edge => [edge.kind, edge.from])).toEqual([
+    ["CALLS", "function:checkout.ts#execute"],
+    ["CALLS", "variable:checkout.ts#run"],
+  ]);
+});

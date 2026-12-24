@@ -1,6 +1,6 @@
 import { SyntaxKind, type ClassLikeDeclaration, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
 import {
-  isAccessorDeclaration, isArrowFunction, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
+  isAccessorDeclaration, isArrowFunction, isBindingElement, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
   isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExportAssignment, isExpressionWithTypeArguments,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isMethodDeclaration, isNewExpression,
   isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isReturnStatement,
@@ -124,7 +124,8 @@ export function walkCallsInExecutionScope(
         const parent = expression.parent;
         if (runsInline(node, includeInlineCallbacks)
           || (includeLocalFunctions && parent && (
-            (isVariableDeclaration(parent) && parent.initializer === expression)
+            ((isVariableDeclaration(parent) || isParameterDeclaration(parent) || isBindingElement(parent))
+              && parent.initializer === expression)
             || (isExportAssignment(parent) && !parent.isExportEquals && parent.expression === expression)
           ))
           || (includeReturnedObjectMembers && parent && isPropertyAssignment(parent) && isReturnedObjectMember(parent))) {

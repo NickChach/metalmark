@@ -4,7 +4,7 @@ import {
   isTaggedTemplateExpression,
 } from "typescript/ast/is";
 import { CheckFlags, SignatureKind, type Checker } from "typescript/sync";
-import { isModuleMember, resolveExpressionBinding } from "../../syntax/typescript-bindings.ts";
+import { awaitedImportMember, isModuleMember, resolveExpressionBinding } from "../../syntax/typescript-bindings.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 
 export type Invocation = CallOrNewExpression | TaggedTemplateExpression;
@@ -20,7 +20,9 @@ export function invocationTarget(call: Invocation) {
 export function resolveTypeScriptCall(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex) {
   const callee = invocationTarget(call);
   const { binding, member: access } = resolveExpressionBinding(callee, checker);
-  const target = index.resolveValue(binding);
+  // A wrapped import literal can leave the receiver typed as any.
+  const imported = !binding && access ? awaitedImportMember(access, checker, index) : undefined;
+  const target = index.resolveValue(binding ?? imported);
   if (!target) return;
   const receiver = access?.receiver;
   const construction = isNewExpression(call);
@@ -49,7 +51,7 @@ export function resolveTypeScriptCall(call: Invocation, checker: Checker, index:
     const property = index.resolveMember(target, "property");
     if (property) return property;
   }
-  if (access && !isModuleMember(access, target, checker)) return;
+  if (access && !imported && !isModuleMember(access, target, checker, index)) return;
   if (construction && isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;
   if (!isFunctionDeclaration.Handle(handle)) return index.resolveVariable(handle);
 

@@ -135,3 +135,25 @@ test("resolves calls through top-level variable bindings", () => {
     [checkout, "variable:pricing.ts#quote", 9],
   ]);
 });
+
+test("resolves wrapped awaited import literals against the actual module exports", () => {
+  using fixture = createTempDirectory("wrapped-imports");
+  const config = writeTypeScriptProject(fixture.path, { ...checkoutConfig, files: ["checkout.ts", "lib.ts", "other.ts"] }, {
+    "lib.ts": "export function work() {}",
+    "other.ts": "export function work() {}",
+    "checkout.ts": [
+      'export async function inline() { (await import(("./lib"))).work(); }',
+      'export async function lazy() { const mod = await import("./lib" as const); mod["work"](); }',
+      'export async function typed() { const mod: typeof import("./lib") = await import(("./lib")); mod.work(); }',
+      'export async function wrong() { const mod: typeof import("./other") = await import(("./lib")); mod.work(); }',
+      'export async function mutable() { let mod = await import(("./lib")); mod.work(); }',
+    ].join("\n"),
+  });
+  const report = resolveTypeScriptCalls(config);
+  expect(report.diagnostics).toBeUndefined();
+  expect(report.calls.map(({ callerId, calleeId }) => [callerId, calleeId])).toEqual([
+    ["function:checkout.ts#inline", "function:lib.ts#work"],
+    ["function:checkout.ts#lazy", "function:lib.ts#work"],
+    ["function:checkout.ts#typed", "function:lib.ts#work"],
+  ]);
+});

@@ -34,7 +34,7 @@ function resolveValueRelationship(
     }
   } else if (target.flags & SymbolFlags.Function) {
     if (!destructured && !isFunctionValue(expression)) return;
-    if (member && !isModuleMember(member, target, checker)) return;
+    if (member && !isModuleMember(member, target, checker, index)) return;
     kinds = ["REFERENCES"];
     for (const handle of target.declarations) {
       const symbol = index.resolveDeclaration(handle)?.symbol;
@@ -65,7 +65,7 @@ function resolveValueRelationship(
     if (!property) return;
     targetIds.add(property.id);
   } else if (target.flags & SymbolFlags.Variable) {
-    if (member && !isModuleMember(member, target, checker)) return;
+    if (member && !isModuleMember(member, target, checker, index)) return;
     kinds = destructured ? ["READS"] : accessKinds(expression, mapping);
     for (const handle of target.declarations) {
       const variable = index.resolveVariable(handle);

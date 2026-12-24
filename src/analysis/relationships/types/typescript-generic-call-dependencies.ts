@@ -1,6 +1,6 @@
-import type { CallExpression, Node, SignatureDeclaration } from "typescript/ast";
+import type { CallExpression, Node, SignatureDeclaration, TypeNode } from "typescript/ast";
 import {
-  isIdentifier, isIndexedAccessTypeNode, isSignatureDeclaration, isSpreadElement, isTypeReferenceNode,
+  isIdentifier, isIndexedAccessTypeNode, isParenthesizedTypeNode, isSignatureDeclaration, isSpreadElement, isTypeReferenceNode,
 } from "typescript/ast/is";
 import type { Checker, Type } from "typescript/sync";
 import { indexedBinding, literalKeys } from "../../syntax/typescript-indexed-access.ts";
@@ -13,17 +13,24 @@ interface IndexedParameter {
   object: Type;
 }
 
+function unwrapType(type: TypeNode) {
+  while (isParenthesizedTypeNode(type)) type = type.type;
+  return type;
+}
+
 function indexedParameters(signature: SignatureDeclaration, checker: Checker): IndexedParameter[] {
   const { typeParameters, type } = signature;
   if (!typeParameters?.length) return [];
   const parameters = signature.parameters.filter(({ name }) => !isIdentifier(name) || name.text !== "this");
   const bindings = checker.getSymbolAtLocation(typeParameters.map(parameter => parameter.name));
-  const parameterTypes = parameters.map(parameter => parameter.type);
+  const parameterTypes = parameters.map(parameter => parameter.type && unwrapType(parameter.type));
   const annotations = [...parameterTypes, type].filter(node => node !== undefined);
   const accesses: IndexedParameter[] = [];
   walkTypeScriptNodes(annotations, node => {
-    if (!isIndexedAccessTypeNode(node) || !isTypeReferenceNode(node.indexType)) return;
-    const binding = checker.getSymbolAtLocation(node.indexType.typeName);
+    if (!isIndexedAccessTypeNode(node)) return;
+    const key = unwrapType(node.indexType);
+    if (!isTypeReferenceNode(key)) return;
+    const binding = checker.getSymbolAtLocation(key.typeName);
     if (!binding) return;
     const typeParameter = bindings.findIndex(candidate => candidate?.id === binding.id);
     if (typeParameter === -1) return;

@@ -1,6 +1,7 @@
 import { NodeFlags, SyntaxKind, type Expression, type Node } from "typescript/ast";
 import { isAwaitExpression, isCallExpression, isIdentifier, isPrivateIdentifier, isStringLiteralLikeNode, isVariableDeclaration } from "typescript/ast/is";
 import { type Checker, type Symbol, SymbolFlags } from "typescript/sync";
+import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { staticMemberAccess, unwrapExpression } from "./typescript-ast.ts";
 
 export function resolveAlias(checker: Checker, binding: Symbol | undefined): Symbol | undefined {
@@ -49,33 +50,33 @@ export function isNamespaceReference(expression: Expression, checker: Checker): 
   return !!binding && !!(binding.flags & SymbolFlags.Module);
 }
 
-export function isModuleMember(
-  { receiver, key }: NonNullable<ReturnType<typeof staticMemberAccess>>, target: Symbol, checker: Checker,
-): boolean {
-  return isNamespaceReference(receiver, checker) || isAwaitedImportMember(receiver, key, target, checker);
+type MemberAccess = NonNullable<ReturnType<typeof staticMemberAccess>>;
+
+export function isModuleMember(access: MemberAccess, target: Symbol, checker: Checker, index: TypeScriptDeclarationIndex) {
+  return isNamespaceReference(access.receiver, checker) || awaitedImportMember(access, checker, index)?.id === target.id;
 }
 
-/** Match a member of the actual imported module, even when the receiver has a type assertion. */
-function isAwaitedImportMember(
-  receiver: Expression, key: string, target: Symbol, checker: Checker,
-): boolean {
+/** Resolve the actual export independently of any type assertion on the receiver. */
+export function awaitedImportMember({ receiver, key }: MemberAccess, checker: Checker, index: TypeScriptDeclarationIndex) {
   let value = unwrapExpression(receiver);
   if (isIdentifier(value)) {
     const binding = checker.getSymbolAtLocation(value);
     const declaration = binding?.valueDeclaration?.resolve();
-    if (!declaration || !isVariableDeclaration(declaration) || !declaration.initializer
-      || !declaration.parent || !(declaration.parent.flags & NodeFlags.Const)) return false;
+    if (!declaration || !isVariableDeclaration(declaration) || !isIdentifier(declaration.name) || !declaration.initializer
+      || !declaration.parent || !(declaration.parent.flags & NodeFlags.Const)) return;
     value = unwrapExpression(declaration.initializer);
   }
-  if (!isAwaitExpression(value)) return false;
+  if (!isAwaitExpression(value)) return;
   const load = unwrapExpression(value.expression);
-  if (!isCallExpression(load) || load.expression.kind !== SyntaxKind.ImportKeyword) return false;
+  if (!isCallExpression(load) || load.expression.kind !== SyntaxKind.ImportKeyword) return;
   const argument = load.arguments[0];
-  if (!argument) return false;
+  if (!argument) return;
   const specifier = unwrapExpression(argument);
-  if (!isStringLiteralLikeNode(specifier)) return false;
-  const module = resolveAlias(checker, checker.getSymbolAtLocation(specifier));
-  if (!module || !(module.flags & SymbolFlags.Module)) return false;
+  if (!isStringLiteralLikeNode(specifier)) return;
+  const module = specifier === argument
+    ? resolveAlias(checker, checker.getSymbolAtLocation(specifier))
+    : index.resolveWrappedImport(specifier);
+  if (!module || !(module.flags & SymbolFlags.Module)) return;
   const exported = checker.getMemberInModuleExports(module, key);
-  return resolveAlias(checker, exported)?.id === target.id;
+  return resolveAlias(checker, exported);
 }

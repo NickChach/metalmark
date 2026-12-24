@@ -98,3 +98,23 @@ test("tracks every key argument sharing an indexed type parameter", () => {
     ["property:options.ts#Options%23retries", [[3, 14], [4, 6], [5, 6]]],
   ]);
 });
+
+test("tracks a generic key through parentheses on either side of the signature", () => {
+  using fixture = createTempDirectory("parenthesised-keys");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: { types: [] } }, {
+    "options.ts": [
+      "interface Options { size: number; name: string }",
+      "declare function param<K extends keyof Options>(key: ((K))): Options[K];",
+      "declare function index<K extends keyof Options>(key: K): Options[((K))];",
+      'function a() { return param("size"); }',
+      'function b() { return index("size"); }',
+    ].join("\n"),
+  });
+  const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
+  expect(graph.diagnostics).toBeUndefined();
+  expect(graph.incoming.get("property:options.ts#Options%23size")?.map(edge => [edge.kind, edge.from])).toEqual([
+    ["TYPE_DEPENDS_ON", "function:options.ts#a"],
+    ["TYPE_DEPENDS_ON", "function:options.ts#b"],
+  ]);
+  expect(graph.incoming.get("property:options.ts#Options%23name")).toEqual([]);
+});

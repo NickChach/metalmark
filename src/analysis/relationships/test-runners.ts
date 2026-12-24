@@ -12,7 +12,7 @@ export interface TestRunner {
   registrations: ReadonlyMap<string, RegistrationKind>;
   modifiers: readonly string[];
   factories?: readonly string[];
-  suiteMember?: string;
+  suiteMembers?: readonly string[];
   ambient?: boolean;
   callbackStart: number;
   skipped?(call: CallExpression): boolean;
@@ -32,9 +32,9 @@ const vitest: TestRunner = {
 };
 
 const nodeTest: TestRunner = {
-  registrations: new Map([["default", "test"], ["test", "test"], ["it", "test"], ["describe", "suite"]]),
+  registrations: new Map([["default", "test"], ["test", "test"], ["it", "test"], ["describe", "suite"], ["suite", "suite"]]),
   modifiers: ["only"],
-  suiteMember: "describe",
+  suiteMembers: ["describe", "suite"],
   ambient: true,
   callbackStart: 0,
   // Also accepts (options, callback) without a title, including string skip reasons.
@@ -45,7 +45,7 @@ const nodeTest: TestRunner = {
 const playwright: TestRunner = {
   registrations: new Map([["test", "test"]]),
   modifiers: ["only"],
-  suiteMember: "describe",
+  suiteMembers: ["describe"],
   callbackStart: 1,
   includeLocalFunctions: true,
 };

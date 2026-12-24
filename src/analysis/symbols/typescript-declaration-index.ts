@@ -1,10 +1,11 @@
 import { dirname } from "node:path";
-import type { Node, SourceFile, Statement } from "typescript/ast";
-import type { NodeHandle, Symbol } from "typescript/sync";
+import type { Node, SourceFile, Statement, StringLiteralLikeNode } from "typescript/ast";
+import { ModuleKind, type NodeHandle, type Symbol } from "typescript/sync";
 import { getSymbolIdentity, relativeSourcePath } from "../../graph/source-identity.ts";
 import { sourceMappings, type MappedSource } from "../../project/content-mappers/source-mappings.ts";
 import { declarationLocation, mappedDeclarationScopes, mappedStatements } from "../source-mapping/declaration-scope.ts";
 import { generatedBindings } from "../source-mapping/generated-bindings.ts";
+import { resolveLiteralModule } from "../syntax/typescript-imports.ts";
 import { locatedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 
@@ -36,6 +37,7 @@ interface IndexedSourceFile extends SourceDeclarations {
 
 export interface TypeScriptDeclarationIndex {
   symbols: TopLevelSymbol[];
+  resolveWrappedImport(literal: StringLiteralLikeNode): Symbol | undefined;
   resolveValue(binding: Symbol | undefined): Symbol | undefined;
   isGeneratedTypeMember(declarations: readonly NodeHandle[]): boolean;
   generatedNames: ReadonlySet<string>;
@@ -134,6 +136,11 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
   const index: TypeScriptDeclarationIndex = {
     symbols,
     resolveValue: generated.resolveValue,
+    resolveWrappedImport(literal) {
+      const resolved = resolveLiteralModule(context, literal, ModuleKind.ESNext);
+      const source = resolved && program.getSourceFile(resolved.resolvedFileName);
+      return source && project.checker.getSymbolAtLocation(source);
+    },
     isGeneratedTypeMember: generated.isGeneratedTypeMember,
     generatedNames: generated.names,
     generatedIds: generated.ids,

@@ -445,3 +445,23 @@ test("excludes skipped imported node:test registrations inside an active test", 
   expect(report.tests.flatMap(t => t.reasons.map(r => [r.targetId, r.path[0].evidence.map(e => e.line)])))
     .toEqual([["function:nested.test.ts#active", [11, 13]]]);
 });
+
+test("prioritises node:test suite aliases and excludes skipped suites", () => {
+  using fixture = createTempDirectory("node-suites");
+  const config = writeTypeScriptProject(fixture.path, { compilerOptions: { types: [] } }, {
+    "node.d.ts": 'declare module "node:test" { export const suite: any, it: any, test: any; export default test }',
+    "work.test.ts": [
+      'import test, { suite as group, it } from "node:test";',
+      'import * as runner from "node:test";',
+      "function named() {} function member() {} function namespace() {} function skipped() {}",
+      'group("named", () => it("case", () => named()));',
+      'test.suite("member", () => it("case", () => member()));',
+      'runner.suite.only("namespace", () => it("case", () => namespace()));',
+      'group.skip("skipped", () => it("case", () => skipped()));',
+    ].join("\n"),
+  });
+  const ids = ["member", "named", "namespace", "skipped"].map(name => "function:work.test.ts#" + name);
+  const report = testsForSymbols(config, ids);
+  expect(report.diagnostics).toBeUndefined();
+  expect(report.tests.flatMap(file => file.reasons.map(reason => reason.targetId))).toEqual(ids.slice(0, 3));
+});

@@ -7,6 +7,7 @@ import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
+import { resolveLiteralModule } from "../../syntax/typescript-imports.ts";
 import { collectImportSites } from "./import-sites.ts";
 
 export interface PackageNode {
@@ -50,10 +51,8 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
         if (lookup === "module-specifier") {
           resolved = program.getResolvedModuleFromModuleSpecifier(specifierNode);
         } else {
-          // The compiler may not have cached resolutions for wrapped literals or require calls.
           const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
-          resolved = program.getResolvedModule(source.fileName, specifier, mode)
-            ?? context.resolveModule(specifier, dirname(source.fileName), mode);
+          resolved = resolveLiteralModule(context, specifierNode, mode);
         }
       }
       let target: FileNode | PackageNode;

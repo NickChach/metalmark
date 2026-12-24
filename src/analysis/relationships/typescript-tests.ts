@@ -82,7 +82,7 @@ function resolveRegistration(expression: Expression, imports: ReadonlyMap<string
   if (factory !== undefined && !runner.factories?.includes(factory)) return;
   let kind = imported.kind === "namespace" ? runner.registrations.get(members.pop() ?? "") : imported.kind;
   if (!kind) return;
-  if (kind === "test" && runner.suiteMember && members.at(-1) === runner.suiteMember) {
+  if (kind === "test" && runner.suiteMembers?.includes(members.at(-1) ?? "")) {
     kind = "suite";
     members.pop();
   }
