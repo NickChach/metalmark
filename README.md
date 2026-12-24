@@ -16,6 +16,32 @@ The CLI runs locally and returns structured JSON reports. The optional visualise
 Metalmark uses the TypeScript compiler API to construct a symbol-level dependency graph and answer questions about change impact. It runs
 counterfactual refactoring experiments in a virtual filesystem, comparing compiler diagnostics before anything on disk is touched.
 
+## Table of contents
+
+- [Public preview](#public-preview)
+- [Requirements](#requirements)
+- [Quick start](#quick-start)
+- [Using Metalmark with AI coding agents](#using-metalmark-with-ai-coding-agents)
+    - [Example workflow](#example-workflow)
+    - [Example from Metalmark itself](#example-from-metalmark-itself)
+- [Troubleshooting](#troubleshooting)
+- [CLI reference](#cli-reference)
+    - [Inspect a TypeScript project](#inspect-a-typescript-project)
+    - [Use a TypeScript content mapper](#use-a-typescript-content-mapper)
+    - [List symbols](#list-symbols)
+    - [Resolve calls](#resolve-calls)
+    - [Build the dependency graph](#build-the-dependency-graph)
+        - [MDX dependencies](#mdx-dependencies)
+    - [Find affected symbols or files](#find-affected-symbols-or-files)
+    - [Prioritise tests](#prioritise-tests)
+    - [Compare Git snapshots](#compare-git-snapshots)
+    - [Detect circular dependencies](#detect-circular-dependencies)
+    - [Open the local dashboard](#open-the-local-dashboard)
+    - [Try a source transformation](#try-a-source-transformation)
+- [Build from source](#build-from-source)
+- [Development checks](#development-checks)
+- [Licences](#licences)
+
 ## Public preview
 
 The current preview is available on **Linux only**.
@@ -67,7 +93,7 @@ changing a function's return type, the agent can find its callers and check whic
 | Where does one function call another?                | [`-calls`](#resolve-calls)                                                     |
 | What depends on this symbol, directly or indirectly? | [`-impact -symbol <id>`](#find-affected-symbols-or-files)                      |
 | Which test files call it directly?                   | [`-impact -symbol <id> -edge-kind TESTS`](#find-affected-symbols-or-files)     |
-| Which tests should I run first for my edits?        | [`-tests -base HEAD -head WORKTREE`](#prioritise-tests)                        |
+| Which tests should I run first for my edits?         | [`-tests -base HEAD -head WORKTREE`](#prioritise-tests)                        |
 | Would a new return type introduce compiler errors?   | [`-experiment -symbol <id> -return-type <type>`](#try-a-source-transformation) |
 | Which declarations changed and who depends on them?  | [`-diff -base HEAD -head WORKTREE`](#compare-git-snapshots)                    |
 | Which dependencies form cycles?                      | [`-cycles`](#detect-circular-dependencies)                                     |
@@ -79,8 +105,8 @@ changing a function's return type, the agent can find its callers and check whic
    experiment produced a report. The proposed edit can still introduce errors.
 3. **Implement.** Read the affected code, then edit the declaration and any callers that need to change.
 4. **Review.** Compare `HEAD` with `WORKTREE` using `-diff`. Check for unexpected changes and affected dependents.
-5. **Validate.** Use `-tests` with a config that includes the tests. Review the paths and warnings, then run the project's typecheck
-   and tests. Static analysis can miss dependencies resolved at runtime.
+5. **Validate.** Use `-tests` with a config that includes the tests. Review the paths and warnings, then run the project's typecheck and
+   tests. Static analysis can miss dependencies resolved at runtime.
 
 ### Example from Metalmark itself
 
@@ -128,8 +154,8 @@ TypeScript's standard libraries and external dependency files. The report lists 
 config to `inspect` to inspect it individually. Project commands report a TypeScript error when a source file listed in the configuration is
 missing.
 
-Project reports include a `diagnostics` array when TypeScript, a content mapper or Metalmark reports errors or warnings. Each diagnostic has a
-`code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. Diagnostics cover the
+Project reports include a `diagnostics` array when TypeScript, a content mapper or Metalmark reports errors or warnings. Each diagnostic has
+a `code`, `severity`, and `message`, with a config-relative `file` and one-based `line` and `column` when available. Diagnostics cover the
 configured compiler program, including loaded declarations when the compiler checks them under settings such as `skipLibCheck`. The CLI can
 return a partial report with exit status 0, so automated consumers should check `diagnostics` on every report. A solution-only config
 reports a `SOLUTION_CONFIG` warning with its direct references. Pass one of those projects' configs to analyze its sources. If an impact
@@ -138,19 +164,19 @@ status 1.
 
 ### Use a TypeScript content mapper
 
-Metalmark leaves external code execution disabled by default. A mapped file may still appear in `sourceFiles` when its contents have
-not been analyzed. Check `diagnostics` for incomplete coverage. Use `-run-external-code` on any project command **only if you trust the
-project and its installed mappers**. The flag permits TypeScript to launch external programs with your user permissions. Metalmark's
-in-memory edits and Git snapshots do not sandbox a mapper or restrict its own access to the filesystem. The dashboard takes this
-permission at startup. Browser requests cannot enable it.
+Metalmark leaves external code execution disabled by default. A mapped file may still appear in `sourceFiles` when its contents have not
+been analyzed. Check `diagnostics` for incomplete coverage. Use `-run-external-code` on any project command **only if you trust the project
+and its installed mappers**. The flag permits TypeScript to launch external programs with your user permissions. Metalmark's in-memory edits
+and Git snapshots do not sandbox a mapper or restrict its own access to the filesystem. The dashboard takes this permission at startup.
+Browser requests cannot enable it.
 
-For example, a Vue 3.5 project with `@vue/content-mapper` already installed can register it at the top level of its tsconfig.
-Make sure the project's file selection includes the Vue sources. Metalmark never installs a mapper.
+For example, a Vue 3.5 project with `@vue/content-mapper` already installed can register it at the top level of its tsconfig. Make sure the
+project's file selection includes the Vue sources. Metalmark never installs a mapper.
 
 ```json
 {
-  "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"], "options": { "target": 3.5 } }],
-  "include": ["src/**/*"]
+	"contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"], "options": { "target": 3.5 } }],
+	"include": ["src/**/*"]
 }
 ```
 
@@ -159,38 +185,36 @@ metalmark -inspect -project ./tsconfig.app.json -run-external-code
 metalmark -graph -project ./tsconfig.app.json -run-external-code
 ```
 
-For registered mappers, `-inspect` includes a `contentMappers` array with the package, version when available, status
-(`active`, `disabled` or `failed`), `mappedSourceCount`, `mappedFiles` and `incompleteFiles`. The lists use original paths relative to
-the selected config. A type error in a successfully transformed file still counts as a mapped source. A missing or invalid mapper
-can stop the command with a configuration error. Inspection keeps the configured package name for aliases. If multiple registrations
-share the same mapper name and version and TypeScript cannot distinguish them, inspection reports an ambiguity error.
+For registered mappers, `-inspect` includes a `contentMappers` array with the package, version when available, status (`active`, `disabled`
+or `failed`), `mappedSourceCount`, `mappedFiles` and `incompleteFiles`. The lists use original paths relative to the selected config. A type
+error in a successfully transformed file still counts as a mapped source. A missing or invalid mapper can stop the command with a
+configuration error. Inspection keeps the configured package name for aliases. If multiple registrations share the same mapper name and
+version and TypeScript cannot distinguish them, inspection reports an ambiguity error.
 
-Compiler and mapper diagnostics keep their source prefixes. For example, `TS2345` can identify a bad argument in a Vue
-template, while `vue1` identifies an unknown mapper option in the configuration. If a mapper fails to start, inspection
-lists its affected files in `incompleteFiles`. A failed transform leaves other successful transforms in `mappedFiles`.
-Metalmark warns with `MISSING_SOURCE_MAPPING` when a copied statement contains unmapped code, even if other statements
-in the file are mapped. It checks the original ranges covered by both primary and supplemental compiler files.
-Entirely generated output can legitimately have no mappings.
+Compiler and mapper diagnostics keep their source prefixes. For example, `TS2345` can identify a bad argument in a Vue template, while
+`vue1` identifies an unknown mapper option in the configuration. If a mapper fails to start, inspection lists its affected files in
+`incompleteFiles`. A failed transform leaves other successful transforms in `mappedFiles`. Metalmark warns with `MISSING_SOURCE_MAPPING`
+when a copied statement contains unmapped code, even if other statements in the file are mapped. It checks the original ranges covered by
+both primary and supplemental compiler files. Entirely generated output can legitimately have no mappings.
 
-Reports use the original document's path and one-based UTF-16 locations. Metalmark combines supplemental compiler files with their
-original document, merges repeated evidence and omits generated helpers and imports. Calls require evidence of an authored
-invocation. A copied callee alone does not establish a call. A whole-token reference must resolve to an unambiguous target. Metalmark omits evidence
-when the mapper disables the relevant feature or the source range cannot be established precisely. It also omits inferred
-types for declarations whose initializers or bodies contain generated code.
+Reports use the original document's path and one-based UTF-16 locations. Metalmark combines supplemental compiler files with their original
+document, merges repeated evidence and omits generated helpers and imports. Calls require evidence of an authored invocation. A copied
+callee alone does not establish a call. A whole-token reference must resolve to an unambiguous target. Metalmark omits evidence when the
+mapper disables the relevant feature or the source range cannot be established precisely. It also omits inferred types for declarations
+whose initializers or bodies contain generated code.
 
-For Vue 3 TypeScript components, opting in also lets Metalmark load the registered `@vue/content-mapper` package's parser
-in the analysis process. Metalmark uses the original template to distinguish a handler reference such as `@click="save"`
-from a call such as `@click="save()"`. TypeScript resolves the targets. The component file owns template relationships,
-including `RENDERS` edges to local Vue files, reads of setup bindings and writes through supported `v-model` bindings.
-Typed `defineProps` declarations can connect imported types to template consumers in impact reports.
+For Vue 3 TypeScript components, opting in also lets Metalmark load the registered `@vue/content-mapper` package's parser in the analysis
+process. Metalmark uses the original template to distinguish a handler reference such as `@click="save"` from a call such as
+`@click="save()"`. TypeScript resolves the targets. The component file owns template relationships, including `RENDERS` edges to local Vue
+files, reads of setup bindings and writes through supported `v-model` bindings. Typed `defineProps` declarations can connect imported types
+to template consumers in impact reports.
 
-An active mapper confirms that TypeScript loaded the source. Dependency coverage can still be incomplete.
-When Metalmark cannot resolve a dynamic `:is` expression on `<component>` or `<Component>`, `VUE_DYNAMIC_COMPONENT`
-points to the expression or shorthand binding in the template. The graph, impact and test reports retain the
-statically resolved dependencies. Unsupported script languages and template preprocessors also produce warnings.
-For external templates, `VUE_UNSUPPORTED_TEMPLATE` points to the `src` attribute. Metalmark does not analyse the
-external template's contents. Direct edits to mapped files are unsupported.
-Experiments on native files refuse to compare results if mapper execution is disabled or fails for a required source.
+An active mapper confirms that TypeScript loaded the source. Dependency coverage can still be incomplete. When Metalmark cannot resolve a
+dynamic `:is` expression on `<component>` or `<Component>`, `VUE_DYNAMIC_COMPONENT` points to the expression or shorthand binding in the
+template. The graph, impact and test reports retain the statically resolved dependencies. Unsupported script languages and template
+preprocessors also produce warnings. For external templates, `VUE_UNSUPPORTED_TEMPLATE` points to the `src` attribute. Metalmark does not
+analyse the external template's contents. Direct edits to mapped files are unsupported. Experiments on native files refuse to compare
+results if mapper execution is disabled or fails for a required source.
 
 ### List symbols
 
@@ -212,12 +236,11 @@ introduced by destructuring. A variable initialized with an arrow function appea
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared
 name. For overloaded functions and methods, the location points to the implementation when available and to the first declaration otherwise.
-When separate scopes in a mapped document declare the same kind and name, later scopes receive a numeric suffix. For example, a Vue
-script and its setup block can both declare `measure`, with IDs `function:Card.vue#measure` and `function:Card.vue#measure#2`.
-Overloads in the same scope share one ID.
-Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when running `impact`. IDs
-follow the source paths selected by the compiler. If it loads both a symlink path and its physical target as separate source files, each
-receives its own IDs. Select both sets of affected IDs when tracing a physical-file edit.
+When separate scopes in a mapped document declare the same kind and name, later scopes receive a numeric suffix. For example, a Vue script
+and its setup block can both declare `measure`, with IDs `function:Card.vue#measure` and `function:Card.vue#measure#2`. Overloads in the
+same scope share one ID. Within the ID, `%` and `#` in file paths and symbol names are encoded as `%25` and `%23`. Use the reported ID when
+running `impact`. IDs follow the source paths selected by the compiler. If it loads both a symlink path and its physical target as separate
+source files, each receives its own IDs. Select both sets of affected IDs when tracing a physical-file edit.
 
 The `symbols` and `graph` reports include an `inferredType` string for unannotated variable bindings, class fields, object literal
 properties, and functions or methods with inferred returns. TypeScript formats the type in the declaration's scope. For example,
@@ -226,8 +249,8 @@ properties, and functions or methods with inferred returns. TypeScript formats t
 Both reports include `parameterSignatures` for callable declarations in the selected project's source files. This covers functions, arrows,
 callbacks, methods, constructors, accessors, and callable type declarations. Each overload and its implementation has its own entry. Entries
 identify the source location and include `ownerIds` when an indexed symbol contains the declaration. Each parameter lists its source name or
-binding pattern, its compiler-resolved `type`, and whether it uses `?`, a rest parameter, or a default value. The type is `null` when
-the compiler cannot resolve it or when printing it would expose names generated by a content mapper.
+binding pattern, its compiler-resolved `type`, and whether it uses `?`, a rest parameter, or a default value. The type is `null` when the
+compiler cannot resolve it or when printing it would expose names generated by a content mapper.
 
 ### Resolve calls
 
@@ -317,13 +340,13 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   declaration belongs to the bindings it supplies. Imported names resolve to their declarations. At file scope, standalone expressions can
   produce a reference from the file node. References also include indexed methods passed or stored as values, such as
   `items.map(Formatter.pad)`. Direct invocations use `CALLS`.
-- `RENDERS` links statically resolved Vue template tags to their local component files. An unused import contributes no render.
-  In TSX and JSX, it links component tags to local top-level functions, classes, and variable bindings. JSX files use the project's
-  `allowJs` setting. Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring
-  default belong to the bindings it supplies. Tags outside indexed declarations belong to the file, including those in top-level control
-  flow and default export expressions. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations.
-  Intrinsic tags, fragments, unresolved tags, and components outside the selected project's local files are skipped. Evidence points to the
-  start of each opening or self-closing tag name.
+- `RENDERS` links statically resolved Vue template tags to their local component files. An unused import contributes no render. In TSX and
+  JSX, it links component tags to local top-level functions, classes, and variable bindings. JSX files use the project's `allowJs` setting.
+  Tags inside nested callbacks and class methods belong to the enclosing top-level symbol. Tags in a destructuring default belong to the
+  bindings it supplies. Tags outside indexed declarations belong to the file, including those in top-level control flow and default export
+  expressions. Named and default imports, re-exports, and namespace-qualified tags resolve to their declarations. Intrinsic tags, fragments,
+  unresolved tags, and components outside the selected project's local files are skipped. Evidence points to the start of each opening or
+  self-closing tag name.
 - `READS` and `WRITES` link a symbol to variable bindings and indexed property declarations it uses. Accesses in indexed class methods,
   field initializers, and parameter property defaults belong to both the member and its class. Accesses in enum member and indexed
   object-literal property initializers belong to both the member and its enclosing enum or variable. Object binding patterns and
@@ -350,14 +373,14 @@ declarations and accesses. An expression such as `[key as "count"]` still uses a
   edge to `Base` and a `TYPE_DEPENDS_ON` edge to `Options`.
 - `TESTS` links a test file to local functions, callable variables, methods, and classes invoked or constructed in inline `test` or `it`
   callbacks. Metalmark recognizes named and namespace imports from `vitest`, `node:test`, and `@playwright/test`, the default import from
-  `node:test`, inline suites (`describe` or `test.describe` in Node and Playwright), and `.only`. Coverage includes tagged templates and immediately
-  invoked function expressions and arrows. All three runners support inline callbacks passed to calls or constructors in a test,
-  such as `expect(() => run()).toThrow()`. Vitest supports parameterised tests and suites using `.each` and `.for`, including tagged
-  tables, and the modifiers `.concurrent`, `.sequential` and `.fails`. One table call site produces one location regardless of row count.
-  Playwright also includes local function declarations and function-valued variable initializers inside the test body.
-  Metalmark excludes `.skip` registrations and inline `{ skip: true }` options in Vitest and Node, including nonempty string reasons
-  in Node. When the skip setting is dynamic or could be overridden by a later spread, the test remains eligible.
-  Global registrations, hooks and named registration callbacks are outside this analysis.
+  `node:test`, inline suites (`describe` or `test.describe` in Node and Playwright), and `.only`. Coverage includes tagged templates and
+  immediately invoked function expressions and arrows. All three runners support inline callbacks passed to calls or constructors in a test,
+  such as `expect(() => run()).toThrow()`. Vitest supports parameterised tests and suites using `.each` and `.for`, including tagged tables,
+  and the modifiers `.concurrent`, `.sequential` and `.fails`. One table call site produces one location regardless of row count. Playwright
+  also includes local function declarations and function-valued variable initializers inside the test body. Metalmark excludes `.skip`
+  registrations and inline `{ skip: true }` options in Vitest and Node, including nonempty string reasons in Node. When the skip setting is
+  dynamic or could be overridden by a later spread, the test remains eligible. Global registrations, hooks and named registration callbacks
+  are outside this analysis.
 
 TypeScript resolves named imports, namespace imports, and re-exports for these relationships. `TYPE_DEPENDS_ON` also includes type queries
 such as `typeof Mode` and inline references such as `import("…").Type` and `typeof import("…").Base`. Type queries also link to local value
@@ -429,21 +452,21 @@ metalmark -tests -project test/tsconfig.json
 metalmark -tests -project test/tsconfig.json -base HEAD -head INDEX
 ```
 
-Repeat `-symbol` to investigate multiple targets without Git. Copy IDs from `-symbols` using the same project config.
-Without `-symbol`, Metalmark compares HEAD with the working tree by default. It accepts the same `-base`, `-head` and `-patch`
-options as [Git comparisons](#compare-git-snapshots). Choose either symbols or a Git comparison.
+Repeat `-symbol` to investigate multiple targets without Git. Copy IDs from `-symbols` using the same project config. Without `-symbol`,
+Metalmark compares HEAD with the working tree by default. It accepts the same `-base`, `-head` and `-patch` options as
+[Git comparisons](#compare-git-snapshots). Choose either symbols or a Git comparison.
 
-The JSON report lists the selected or changed declarations in `targetIds`. Each entry in `tests` has a config-relative `file`,
-minimum `distance` and one reason per reachable target in `reasons`. Direct tests come first, followed by tests through helpers
-or other dependencies. Equal distances are ordered by file path. Each reason includes a shortest `path` beginning with a
-recognised `TESTS` edge, with evidence for every hop. An import or a call in a skipped test alone cannot qualify a file.
+The JSON report lists the selected or changed declarations in `targetIds`. Each entry in `tests` has a config-relative `file`, minimum
+`distance` and one reason per reachable target in `reasons`. Direct tests come first, followed by tests through helpers or other
+dependencies. Equal distances are ordered by file path. Each reason includes a shortest `path` beginning with a recognised `TESTS` edge,
+with evidence for every hop. An import or a call in a skipped test alone cannot qualify a file.
 
-In Git mode, `snapshot` identifies where each reason was found. The shorter path wins and ties favour the head.
-Baseline evidence can identify a path or test file that has since been deleted. Check `diagnostics.baseline` and
-`diagnostics.head` for problems in either snapshot. Symbol queries report diagnostics in a single array.
+In Git mode, `snapshot` identifies where each reason was found. The shorter path wins and ties favour the head. Baseline evidence can
+identify a path or test file that has since been deleted. Check `diagnostics.baseline` and `diagnostics.head` for problems in either
+snapshot. Symbol queries report diagnostics in a single array.
 
-Metalmark ranks files without executing tests. Review `warnings` if the config excludes tests or the analysis is incomplete.
-The report is always `advisory`. Empty results and missing files give no assurance that other tests can safely be skipped.
+Metalmark ranks files without executing tests. Review `warnings` if the config excludes tests or the analysis is incomplete. The report is
+always `advisory`. Empty results and missing files give no assurance that other tests can safely be skipped.
 
 ### Compare Git snapshots
 
@@ -459,18 +482,18 @@ The default comparison is HEAD to the working tree. `INDEX` includes staged chan
 untracked source changes. Two Git revisions are compared at their named endpoints. Metalmark applies proposed patches to isolated Git state
 and uses the currently installed dependencies when analysing both snapshots.
 
-With `-run-external-code`, Metalmark checks both snapshots before running a mapper. Mapper registrations, including inherited options,
-must match the selected local project's registrations. Mapper-enabled snapshots require package names and locally installed dependencies.
-Metalmark refuses comparisons with registrations in only one snapshot, path-based mapper registrations and snapshots
-supplying their own `node_modules` files. With execution disabled, differing registrations produce a
-`MAPPER_CONFIGURATION_CHANGED` warning in the head diagnostics.
+With `-run-external-code`, Metalmark checks both snapshots before running a mapper. Mapper registrations, including inherited options, must
+match the selected local project's registrations. Mapper-enabled snapshots require package names and locally installed dependencies.
+Metalmark refuses comparisons with registrations in only one snapshot, path-based mapper registrations and snapshots supplying their own
+`node_modules` files. With execution disabled, differing registrations produce a `MAPPER_CONFIGURATION_CHANGED` warning in the head
+diagnostics.
 
 The JSON report lists added, modified, and deleted declarations in `changes`. Declarations retain their graph IDs, so a renamed or moved
 declaration can appear as a deletion and an addition. Each dependent has its minimum distance across the snapshots and a shortest path for
 each snapshot where it reaches the declaration. Source locations are relative to the project configuration.
 
-Metalmark compares parsed declaration syntax and the dependencies resolved at each token. Redirecting an import can mark its caller
-as modified even when the caller's text stays the same. This applies to relationships that the graph resolves. Ordinary comments and spacing
+Metalmark compares parsed declaration syntax and the dependencies resolved at each token. Redirecting an import can mark its caller as
+modified even when the caller's text stays the same. This applies to relationships that the graph resolves. Ordinary comments and spacing
 between tokens are ignored. Changes to literal text, statement boundaries and TypeScript suppression directives can still count. Check
 `diagnostics.baseline` and `diagnostics.head` for problems in either snapshot.
 
@@ -585,13 +608,12 @@ metalmark -help
 
 Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts -help` to run the CLI directly from source.
 
-Run `npm run audit` for the full Vitest suite, Phases I–III and the v0.6.0 test prioritisation and discovery checks.
-Run one group with `npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests`. The release audit and Phase III require
-the visualiser dependencies and Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON.
-Run `npm run audit -- phase-iv` separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance).
-Unimplemented features fail their cases. Run `npm run audit -- content-mappers` with the
-[prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance) to check mapper execution, ingestion, source mapping,
-dependencies, Vue semantics and diagnostics. See the
+Run `npm run audit` for the full Vitest suite, Phases I–III and the v0.6.0 test prioritisation and discovery checks. Run one group with
+`npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests`. The release audit and Phase III require the visualiser dependencies and
+Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON. Run `npm run audit -- phase-iv`
+separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance). Unimplemented features fail their
+cases. Run `npm run audit -- content-mappers` with the [prepared Vue fixture](test/acceptance/README.md#content-mapper-acceptance) to check
+mapper execution, ingestion, source mapping, dependencies, Vue semantics and diagnostics. See the
 [acceptance guide](https://github.com/NickChach/metalmark/blob/main/test/acceptance/README.md) for setup, focused runs, and sign-off.
 
 Run `npm run check --prefix visualiser` to lint and typecheck the visualiser. Use `npm run dev --prefix visualiser` for Next.js hot reload
