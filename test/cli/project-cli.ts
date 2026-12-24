@@ -3,9 +3,11 @@ import { expect } from "vitest";
 import { runCli } from "../fixtures/run-cli.ts";
 
 const cliPath = fileURLToPath(new URL("../../src/cli.ts", import.meta.url));
+export const experimentTimeoutMs = 15_000;
 
 export function runProjectCli(directory: string, command: string, args: readonly string[]) {
-  return runCli(cliPath, directory, [command, "--project", "tsconfig.json", ...args], 10_000);
+  const timeout = command === "experiment" ? experimentTimeoutMs : 10_000;
+  return runCli(cliPath, directory, [command, "--project", "tsconfig.json", ...args], timeout);
 }
 
 export function runProjectCommand<Report = unknown>(

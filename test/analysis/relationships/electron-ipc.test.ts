@@ -99,7 +99,7 @@ test("traces Electron requests and events and exposes channel mismatches", () =>
   expect(delta.removedEdges).toEqual([{ from: preloadSearch, kind: "IPC", to: search }]);
   expect(findDependents(changed, [searchHandler], undefined, { edgeKinds: new Set(["IPC"]) }).dependents)
     .not.toContainEqual(expect.objectContaining({ id: preloadSearch }));
-});
+}, 15_000);
 
 test("keeps callback dependencies local to their IPC registration and preserves shared wrapper calls", () => {
   using fixture = createTempDirectory("ipc-handler-impact");

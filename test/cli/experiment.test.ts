@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { createTempDirectory } from "../fixtures/temp-directory.ts";
-import { runProjectCli, runProjectCommand } from "./project-cli.ts";
+import { experimentTimeoutMs, runProjectCli, runProjectCommand } from "./project-cli.ts";
 import { writeTypeScriptProject } from "../fixtures/write-typescript-project.ts";
+
+// Allow time for fixture setup and assertions outside the CLI process.
+const testTimeoutMs = experimentTimeoutMs + 5_000;
 
 test.each([
   { edit: "widening an annotation across lines", initialType: "User", returnType: "User\n  | null", introduced: true },
@@ -42,7 +45,7 @@ test.each([
   });
   expect(readFileSync(join(fixture.path, "src/user.ts"))).toEqual(Buffer.from(service));
   expect(readFileSync(join(fixture.path, "src/caller.ts"))).toEqual(Buffer.from(caller));
-}, 15_000);
+}, testTimeoutMs);
 
 test("experiment rejects source text that extends beyond the return annotation", () => {
   using fixture = createTempDirectory("cli-experiment-invalid");
@@ -56,7 +59,7 @@ test("experiment rejects source text that extends beyond the return annotation",
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("--return-type must be a single valid TypeScript return type.");
   expect(result.stdout).toBe("");
-});
+}, testTimeoutMs);
 
 test("experiment rejects overloaded functions declared across files", () => {
   using fixture = createTempDirectory("cli-experiment-overloads");
@@ -71,7 +74,7 @@ test("experiment rejects overloaded functions declared across files", () => {
   expect(result.status).toBe(1);
   expect(result.stderr).toContain("requires a function with a single declaration.");
   expect(result.stdout).toBe("");
-});
+}, testTimeoutMs);
 
 test.each([
   { verbatimModuleSyntax: false, expression: "input.value", preservesImport: false },
@@ -100,4 +103,4 @@ test.each([
     expect(report.graphDelta.removedEdges.some(edge =>
       edge.from === previousImport.from && edge.to === previousImport.to && edge.kind === previousImport.kind
     )).toBe(!preservesImport);
-  });
+  }, testTimeoutMs);

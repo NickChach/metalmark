@@ -4,6 +4,7 @@ import type { SourceMappings } from "../../project/content-mappers/source-mappin
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import type { ReportedSymbol } from "../symbols/typescript-inferred-types.ts";
 import type { ParameterSignature } from "../symbols/typescript-parameters.ts";
+import { declarationFeature } from "./declaration-scope.ts";
 import { nodeSpan, originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
 
 /** Leave compiler declarations available to the checker, even when they have no public identity. */
@@ -59,7 +60,7 @@ export function mappedDeclarations(index: TypeScriptDeclarationIndex, { mapped }
         continue;
       }
       const span = signature.compilerSpan;
-      const original = span && originalSpan(mapping, span, mapping.declarationFeature);
+      const original = span && originalSpan(mapping, span, declarationFeature(mapping));
       if (original?.fidelity !== SpanMapFidelity.Exact) continue;
       const site = originalSite(mapping, signature, original.range.pos);
       const ownerIds = site.ownerIds?.map(publicId).filter(id => id !== undefined);

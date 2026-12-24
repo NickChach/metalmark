@@ -9,7 +9,7 @@ export interface MappedSource {
   readonly path: string;
   readonly file: string;
   readonly spans: SpanMap | undefined;
-  readonly declarationFeature: SpanMapFeature;
+  readonly supportsDocumentSymbols: boolean | undefined;
   originalLocation(offset: number): { line: number; column: number };
 }
 
@@ -58,10 +58,8 @@ function collectMappings({ configPath, sourceFiles, project: { program, parsedCo
     if (identity && spans?.segments.some(s => s.features & SpanMapFeature.DocumentSymbols)) documentSymbols.add(identity);
     mapped.set(relativeSourcePath(directory, path), {
       ...document, source, spans,
-      get declarationFeature() {
-        // Use definitions only for mappers that provide no document-symbol service
-        // across the snapshot. An individual segment can still opt out.
-        return identity && !documentSymbols.has(identity) ? SpanMapFeature.Definition : SpanMapFeature.DocumentSymbols;
+      get supportsDocumentSymbols() {
+        return identity ? documentSymbols.has(identity) : undefined;
       },
     });
   }

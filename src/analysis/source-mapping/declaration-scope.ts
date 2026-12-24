@@ -1,4 +1,4 @@
-import { SpanMapFidelity, type Node, type Statement } from "typescript/ast";
+import { SpanMapFeature, SpanMapFidelity, type Node, type Statement } from "typescript/ast";
 import { isBlock, isStatement, isVariableDeclaration } from "typescript/ast/is";
 import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
 import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
@@ -38,6 +38,12 @@ export function mappedStatements({ source, spans }: MappedSource) {
   return statements;
 }
 
+// Fall back only when a known mapper lacks document symbols across the entire
+// snapshot. A single segment can opt out without enabling the fallback.
+export function declarationFeature(mapping: MappedSource) {
+  return mapping.supportsDocumentSymbols === false ? SpanMapFeature.Definition : SpanMapFeature.DocumentSymbols;
+}
+
 export function declarationLocation(
   mapping: MappedSource, { node, nameNode }: { node: Node; nameNode: Node },
   generated: ReadonlySet<Node>,
@@ -46,10 +52,10 @@ export function declarationLocation(
   for (let parent = node.parent; parent && !isBlock(parent); parent = parent.parent) {
     if (generated.has(parent)) return;
   }
-  const { source, declarationFeature } = mapping;
+  const { source } = mapping;
   const name = nodeSpan(source, nameNode);
   const start = isVariableDeclaration(node) ? node.parent.getStart(source) : node.getStart(source);
   // A reference copied into a generated "const" or "function" is not a declaration.
-  const header = originalSpan(mapping, { pos: start, end: name.end }, declarationFeature);
+  const header = originalSpan(mapping, { pos: start, end: name.end }, declarationFeature(mapping));
   if (header?.fidelity === SpanMapFidelity.Exact) return mapping.originalLocation(header.range.pos + name.pos - start);
 }
