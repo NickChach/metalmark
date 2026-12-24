@@ -6,6 +6,7 @@ import type { SourceMappings } from "../../../project/content-mappers/source-map
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
 import type { MappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
+import type { mappedDependencies } from "../../source-mapping/mapped-relationships.ts";
 import type { CompilerSite } from "../../source-mapping/source-locations.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { vueBindings, type VueTarget } from "./vue-bindings.ts";
@@ -13,7 +14,7 @@ import { vueDocuments } from "./vue-parser.ts";
 import { propDependencies, registeredComponents } from "./vue-scripts.ts";
 import { templateDependencies } from "./vue-templates.ts";
 
-export function vueRelationships(
+function vueRelationships(
   context: TypeScriptProjectContext, sources: SourceMappings, index: TypeScriptDeclarationIndex, declarations: MappedDeclarations,
 ) {
   const diagnostics: ProjectDiagnostic[] = [];
@@ -72,4 +73,36 @@ export function vueRelationships(
       (code, message, offset) => diagnostics.push({ code, message, severity: "warning", ...site(offset) }));
   }
   return { relationships, diagnostics, scriptFiles, unresolvedCalls, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
+}
+
+export function reconcileVueRelationships(
+  context: TypeScriptProjectContext, sources: SourceMappings, index: TypeScriptDeclarationIndex,
+  projection: ReturnType<typeof mappedDependencies>,
+) {
+  const { declarations, moduleNodes, relationships } = projection;
+  const vue = vueRelationships(context, sources, index, declarations);
+  if (!vue) return { ...projection, diagnostics: undefined };
+
+  const unresolvedCalls = <T extends CompilerSite>(calls: readonly T[]) => {
+    const mapped = projection.unresolvedCalls(calls);
+    return [...mapped.filter(site => !vue.inTemplate(site)), ...vue.unresolvedCalls];
+  };
+
+  // Generic projection drops imports introduced by the mapper, including
+  // the rewritten .js import for an authored external TypeScript script.
+  if (vue.scriptFiles.size) {
+    for (const node of moduleNodes) vue.scriptFiles.delete(node.id);
+    moduleNodes.push(...vue.scriptFiles.values());
+  }
+  // Template syntax supersedes the generated type-checking expressions. An
+  // explicit script type may also have been recovered by the generic collector.
+  const key = ({ from, kind, to, evidence: { file, line, column } }: DependencyRelationship) =>
+    JSON.stringify([from, kind, to, file, line, column]);
+  const additions = new Map(vue.relationships.map(edge => [key(edge), edge]));
+  const retained = relationships.filter(edge => {
+    if (vue.inTemplate(edge.evidence)) return false;
+    if (edge.kind === "TYPE_DEPENDS_ON" && sources.mapped.has(edge.evidence.file)) additions.delete(key(edge));
+    return true;
+  });
+  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls, diagnostics: vue.diagnostics };
 }

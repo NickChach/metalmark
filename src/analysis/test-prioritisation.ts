@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dependencyKinds, type DependencyKind } from "../graph/dependency-graph.ts";
 import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } from "../graph/dependency-reachability.ts";
-import { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
+import { resolveTargetIds, UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import type { ProjectInput } from "../project/project-input.ts";
 import type { ProjectReportMetadata } from "../project/typescript-project-diagnostics.ts";
 import { compareGitDeclarations, type GitComparison } from "./git/git-diff.ts";
@@ -97,10 +97,7 @@ export class UnknownTestTargetError extends UnknownSymbolIdError {
 
 export function testsForSymbols(configFile: ProjectInput, requestedIds: readonly string[]) {
   const graph = buildTypeScriptGraph(configFile, { ...dependencyGraphOptions, includeDiagnostics: true });
-  const targetIds = [...new Set(requestedIds)].sort();
-  for (const id of targetIds) {
-    if (!graph.incoming.has(id)) throw new UnknownTestTargetError(id, graph);
-  }
+  const targetIds = resolveTargetIds(graph, requestedIds, id => new UnknownTestTargetError(id, graph));
   const snapshots = [{ graph }];
   return {
     configPath: graph.configPath, advisory: true, targetIds, diagnostics: graph.diagnostics,

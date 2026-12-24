@@ -29,7 +29,7 @@ export class UnknownSymbolIdError extends Error {
 }
 
 function validateTargets(
-  { incoming }: IncomingGraph,
+  graph: IncomingGraph,
   requestedIds: readonly string[],
   maxDepth?: number,
 ) {
@@ -38,9 +38,16 @@ function validateTargets(
     throw new Error("Maximum depth must be a non-negative safe integer.");
   }
 
+  return resolveTargetIds(graph, requestedIds);
+}
+
+export function resolveTargetIds(
+  { incoming }: IncomingGraph, requestedIds: readonly string[],
+  unknown: (id: string) => UnknownSymbolIdError = id => new UnknownSymbolIdError(id),
+) {
   const targetIds = [...new Set(requestedIds)].sort();
   for (const id of targetIds) {
-    if (!incoming.has(id)) throw new UnknownSymbolIdError(id);
+    if (!incoming.has(id)) throw unknown(id);
   }
   return targetIds;
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
-import { inspectMappers } from "../../../project/content-mappers/mapped-sources.ts";
+import { attributeMapperSources } from "../../../project/content-mappers/mapper-attribution.ts";
 import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import { insideDirectory } from "../../../project/project-files.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
@@ -63,16 +63,15 @@ function externalTemplateOffset(parser: Parser, source: string, template: Block)
 
 export function vueDocuments(context: TypeScriptProjectContext, sources: SourceMappings, diagnostics: ProjectDiagnostic[]) {
   if (!context.runExternalCode) return [];
-  const candidates = [...sources.mapped.values()].filter(({ source, file }) =>
-    !source.canonicalSourceFileName && file.endsWith(".vue") && source.contentMapper?.startsWith(packageName + "@"));
-  if (!candidates.length) return [];
+  const candidates = new Set([...sources.mapped.values()].filter(({ source, file }) =>
+    !source.canonicalSourceFileName && file.endsWith(".vue") && source.contentMapper?.startsWith(packageName + "@")));
+  if (!candidates.size) return [];
 
   const require = createRequire(context.configPath);
   const documents = [];
-  for (const { package: name, mappedFiles, version } of inspectMappers(context)) {
-    const active = new Set(mappedFiles);
+  for (const { package: name, active, version } of attributeMapperSources(context)) {
     const identity = packageName + "@" + version;
-    const matches = candidates.filter(m => active.has(m.file) && m.source.contentMapper === identity);
+    const matches = active.filter(m => candidates.has(m) && m.source.contentMapper === identity);
     if (!matches.length) continue;
     const manifest = require.resolve(name + "/package.json");
     const installed = JSON.parse(readFileSync(manifest, "utf8"));

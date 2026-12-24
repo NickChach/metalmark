@@ -44,7 +44,7 @@ export function dependencyKey({ from, kind, to }: Dependency): string {
   return JSON.stringify([from, kind, to]);
 }
 
-export function compareDependencyGraphs(
+export function graphChanges(
   baseline: DependencyGraph<{ id: string }>,
   modified: DependencyGraph<{ id: string }>,
 ) {
@@ -52,14 +52,25 @@ export function compareDependencyGraphs(
   const modifiedIds = new Set(modified.nodes.map(({ id }) => id));
   const baselineEdges = new Set(baseline.edges.map(dependencyKey));
   const modifiedEdges = new Set(modified.edges.map(dependencyKey));
-  const edgeIdentity = ({ from, kind, to }: DependencyEdge): Dependency => ({ from, kind, to });
-
   return {
     addedNodeIds: [...modifiedIds].filter(id => !baselineIds.has(id)),
     removedNodeIds: [...baselineIds].filter(id => !modifiedIds.has(id)),
-    addedEdges: modified.edges.filter(edge => !baselineEdges.has(dependencyKey(edge))).map(edgeIdentity),
-    removedEdges: baseline.edges.filter(edge => !modifiedEdges.has(dependencyKey(edge))).map(edgeIdentity),
+    addedEdges: modified.edges.filter(edge => !baselineEdges.has(dependencyKey(edge))),
+    removedEdges: baseline.edges.filter(edge => !modifiedEdges.has(dependencyKey(edge))),
   };
+}
+
+export function graphDeltaReport(changes: ReturnType<typeof graphChanges>) {
+  const edgeIdentity = ({ from, kind, to }: DependencyEdge): Dependency => ({ from, kind, to });
+  return {
+    ...changes,
+    addedEdges: changes.addedEdges.map(edgeIdentity),
+    removedEdges: changes.removedEdges.map(edgeIdentity),
+  };
+}
+
+export function compareDependencyGraphs(baseline: DependencyGraph<{ id: string }>, modified: DependencyGraph<{ id: string }>) {
+  return graphDeltaReport(graphChanges(baseline, modified));
 }
 
 function compareText(left: string, right: string): number {

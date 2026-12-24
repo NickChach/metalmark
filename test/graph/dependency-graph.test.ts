@@ -1,5 +1,27 @@
 import { expect, test } from "vitest";
-import { buildDependencyGraph, type DependencyRelationship } from "../../src/graph/dependency-graph.ts";
+import {
+  buildDependencyGraph, graphChanges, graphDeltaReport, type DependencyRelationship,
+} from "../../src/graph/dependency-graph.ts";
+
+test("keeps evidence for changed edges internally and ignores location-only changes", () => {
+  const nodes = [{ id: "page" }, { id: "format" }];
+  const call = { from: "page", kind: "CALLS", to: "format" } as const;
+  const reference = { ...call, kind: "REFERENCES" } as const;
+  const read = { ...call, kind: "READS" } as const;
+  const first = { file: "page.mdx", line: 3, column: 2 };
+  const second = { ...first, line: 5 };
+  const before = buildDependencyGraph(nodes, [
+    { ...call, evidence: first }, { ...call, evidence: second }, { ...read, evidence: first },
+  ]);
+  const after = buildDependencyGraph(nodes, [{ ...reference, evidence: first }, { ...read, evidence: second }]);
+
+  const changes = graphChanges(before, after);
+  expect(changes.removedEdges).toEqual([{ ...call, evidence: [first, second] }]);
+  expect(changes.addedEdges).toEqual([{ ...reference, evidence: [first] }]);
+  expect(graphDeltaReport(changes)).toEqual({
+    addedNodeIds: [], removedNodeIds: [], addedEdges: [reference], removedEdges: [call],
+  });
+});
 
 test("sorts evidence on a shared edge by file, line, and column", () => {
   const nodes = [{ id: "caller" }, { id: "callee" }];

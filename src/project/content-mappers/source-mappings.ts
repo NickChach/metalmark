@@ -4,6 +4,10 @@ import { relativeSourcePath } from "../../graph/source-identity.ts";
 import type { TypeScriptProjectContext } from "../typescript-project.ts";
 import { mapperRegistrations } from "./registrations.ts";
 
+export function isContentMappedSource(source: SourceFile): boolean {
+  return Boolean(source.contentMapper || source.canonicalSourceFileName);
+}
+
 export interface MappedSource {
   readonly source: SourceFile;
   readonly path: string;
@@ -40,7 +44,7 @@ function collectMappings({ configPath, sourceFiles, project: { program, parsedCo
   // Keep native inspection independent of loading syntax trees.
   for (const path of registrations.length ? sourceFiles : []) {
     const source = program.getSourceFile(path);
-    if (!source || (!source.contentMapper && !source.canonicalSourceFileName)) continue;
+    if (!source || !isContentMappedSource(source)) continue;
 
     const original = source.canonicalSourceFileName ?? source.fileName;
     let document = documents.get(original);

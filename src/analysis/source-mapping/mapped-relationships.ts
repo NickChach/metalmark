@@ -137,10 +137,13 @@ export function mappedDependencies(
   const relationships = sites.relationships();
   const endpoints = new Set(relationships.flatMap(edge => [edge.from, edge.to]));
   const moduleNodes = modules.filter(node => endpoints.has(node.id) || node.kind === "file" && mapped.has(node.file));
-  return { relationships, moduleNodes, resolvedCalls };
+  function unresolvedCalls<T extends CompilerSite>(calls: readonly T[]) {
+    return mappedUnresolvedCalls(calls, sources, resolvedCalls);
+  }
+  return { declarations, relationships, moduleNodes, unresolvedCalls };
 }
 
-export function mappedUnresolvedCalls<T extends CompilerSite>(
+function mappedUnresolvedCalls<T extends CompilerSite>(
   calls: readonly T[], { mapped }: SourceMappings, resolvedCalls: ReadonlySet<string>,
 ) {
   const seen = new Set<string>();

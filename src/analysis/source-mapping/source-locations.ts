@@ -1,5 +1,5 @@
 import { SpanMapFeature, SpanMapFidelity, SpanMapKind, type Node, type ReadonlyTextRange, type SourceFile } from "typescript/ast";
-import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import { isContentMappedSource, type MappedSource } from "../../project/content-mappers/source-mappings.ts";
 import { sourceLocation } from "../syntax/typescript-ast.ts";
 
 export interface CompilerSite {
@@ -25,7 +25,7 @@ export function compilerLocation(
   source: SourceFile, node: Node, { syntax = node, end = syntax.end }: { syntax?: Node; end?: number } = {},
 ) {
   const location = sourceLocation(source, node);
-  if (!source.contentMapper && !source.canonicalSourceFileName) return location;
+  if (!isContentMappedSource(source)) return location;
   // The location of an import is its specifier, but its syntax includes the import keyword.
   const pos = syntax.getStart(source);
   const anchor = node === syntax ? 0 : node.getStart(source) - pos;

@@ -1,5 +1,6 @@
 import { collectTypeScriptGraph, dependencyGraphOptions } from "../../../analysis/graph/typescript-graph.ts";
-import { compareDependencyGraphs, dependencyKey } from "../../../graph/dependency-graph.ts";
+import { graphChanges, graphDeltaReport, type DependencyEdge } from "../../../graph/dependency-graph.ts";
+import { isContentMappedSource } from "../../../project/content-mappers/source-mappings.ts";
 import type { ProjectInput } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { createTypeScriptExperimentRunner } from "../../typescript-experiments.ts";
@@ -25,7 +26,7 @@ export function runSourceTransformation(
     }
     requireMapperCoverage(context.reportMetadata.diagnostics);
     const { edits, validate } = plan(context);
-    if (edits.some(({ source }) => source.contentMapper || source.canonicalSourceFileName)) {
+    if (edits.some(({ source }) => isContentMappedSource(source))) {
       throw new Error("Experiments cannot edit content-mapped sources.");
     }
     const files = applySourceEdits(edits, realpath);
@@ -46,19 +47,20 @@ export function runSourceTransformation(
     });
     const graph = collectTypeScriptGraph(context, graphOptions);
     const modified = locateDiagnostics(context, baseline.files, realpath, true, graph.diagnostics ?? []);
-    const graphDelta = compareDependencyGraphs(baseline.graph, graph);
-    const removed = new Set(graphDelta.removedEdges.map(dependencyKey));
-    const affectedMdxReferences = baseline.graph.edges.flatMap(edge => {
-      if (!removed.has(dependencyKey(edge))) return [];
-      const evidence = edge.evidence.filter(({ file }) => file.endsWith(".mdx"));
-      const { from, to, kind } = edge;
-      return evidence.length ? [{ from, to, kind, evidence }] : [];
-    });
+    const changes = graphChanges(baseline.graph, graph);
+    const affectedMdxReferences = removedMdxReferences(changes.removedEdges);
     return {
       configPath: context.configPath,
       ...compareDiagnostics(baseline.diagnostics, modified),
-      graphDelta,
+      graphDelta: graphDeltaReport(changes),
       ...(affectedMdxReferences.length > 0 && { affectedMdxReferences }),
     };
   }, { files });
+}
+
+function removedMdxReferences(edges: readonly DependencyEdge[]) {
+  return edges.flatMap(({ from, to, kind, evidence }) => {
+    const sites = evidence.filter(({ file }) => file.endsWith(".mdx"));
+    return sites.length ? [{ from, to, kind, evidence: sites }] : [];
+  });
 }
