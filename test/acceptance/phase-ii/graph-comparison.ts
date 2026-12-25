@@ -192,7 +192,7 @@ for (const experiment of transformations) {
   test(`graph comparison for ${experiment.name}`, () => verifyGraphExperiment(experiment));
 }
 
-function verifyFullGraph(experiment: GraphExperiment, repeat = false) {
+function verifyFullGraph(experiment: GraphExperiment, checkSurvivingImport = false) {
   using project = createProjectPair(experiment);
   const disk = snapshotFixture(project.before);
   const expected = runBuiltProjectCommand(project.after, "graph", ["--include-unresolved"]);
@@ -209,8 +209,11 @@ function verifyFullGraph(experiment: GraphExperiment, repeat = false) {
   assert.equal(compact.status, 0, compact.stderr);
   assert.equal(compact.stderr, "");
   assert.deepEqual(JSON.parse(compact.stdout), delta, "expansion must preserve every compact report field");
-  if (repeat) {
-    assert.equal(runBuiltProjectCommand(project.before, "experiment", args).stdout, result.stdout);
+  const repeated = runBuiltProjectCommand(project.before, "experiment", args);
+  assert.equal(repeated.status, 0, repeated.stderr);
+  assert.equal(repeated.stderr, "");
+  assert.equal(repeated.stdout, result.stdout, "expanded reports must be byte-for-byte deterministic");
+  if (checkSurvivingImport) {
     const expanded = runBuiltProjectCommand(project.before, "experiment", [...experiment.args, "--include-graph"]);
     const { unresolved, ...ordinary } = graph;
     assert.deepEqual(JSON.parse(expanded.stdout), { ...delta, graph: ordinary });

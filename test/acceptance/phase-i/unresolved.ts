@@ -5,10 +5,10 @@ import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
 export function unresolvedCases(cli: string) {
-  function fixture(source: string, file = "main.cts") {
+  function fixture(source: string, file = "main.cts", extra: Record<string, string> = {}) {
     const dir = createTempDirectory("unresolved");
     writeTypeScriptProject(dir.path, { compilerOptions: { types: [], module: "nodenext", allowJs: true } }, {
-      [file]: source, "other.cts": "export const value = 1;",
+      ...extra, [file]: source, "other.cts": "export const value = 1;",
       "node_modules/good/package.json": '{"name":"good","types":"index.d.ts"}',
       "node_modules/good/index.d.ts": "export declare const value: number;",
     });
@@ -73,6 +73,24 @@ export function unresolvedCases(cli: string) {
       ]);
       assert.deepEqual(ordinary.diagnostics?.filter(item => item.code === "TS2307").map(item => item.line), [1, 2]);
       assert.ok(!ordinary.nodes.some(node => node.id.includes("missing")));
+    } },
+    { name: "gaps.ambient", run() {
+      using project = fixture([
+        'import type { A } from "ambient";',
+        'export type T = import("ambient").A;',
+        'export type U = A;',
+        'export type { A } from "ambient";',
+        'import type { B } from "absent";',
+        'export type V = import("absent").B;',
+      ].join("\n"), "main.cts", { "types.d.ts": 'declare module "ambient" { export interface A {} }' });
+      const { unresolved, ...ordinary } = project.graph();
+      assert.deepEqual(ordinary, project.report("-graph"));
+      assert.deepEqual(ordinary.diagnostics?.map(d => [d.code, d.line]), [["TS2307", 5], ["TS2307", 6]]);
+      assert.deepEqual(unresolved?.map(site => site.kind === "IMPORTS" &&
+        [site.line, site.importKind, site.specifier, site.reason]), [
+        [5, "type-only", "absent", "unresolved-module"],
+        [6, "type-only", "absent", "unresolved-module"],
+      ]);
     } },
     { name: "gaps.chained", run() {
       using project = fixture("export function run(f: () => () => void) {\n  f()();\n  f()(\n  );\n}");

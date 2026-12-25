@@ -91,9 +91,10 @@ export function collectTypeScriptImports(
         const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
         return resolveLiteralModule(context, specifierNode, mode);
       });
-      if (result.reason) {
-        if (lookup === "inline-type" && context.project.checker.getSymbolAtLocation(specifierNode)) continue;
-        record(result.reason);
+      if (includeUnresolved && result.reason) {
+        // Ambient declarations can satisfy type imports without a physical module.
+        const declared = kind === "type-only" && context.project.checker.getSymbolAtLocation(specifierNode);
+        if (!declared) record(result.reason);
       }
       if (!result.target || lookup === "inline-type") continue;
       const { target, resolution } = result;

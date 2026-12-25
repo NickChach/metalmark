@@ -12,6 +12,7 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "cycles / reports all relationship kinds internal to a mixed component",
   ],
   "git-graph.ts": [
+    "snapshot / a live link to another repository cannot redirect historical analysis",
     "snapshot / a retargeted project symlink follows each tree, index and patch",
     "snapshot / branch, hash, parent and HEAD preserve import-only edits",
     "snapshot / staged side effects and unstaged moves, deletions and untracked files",

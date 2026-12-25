@@ -16,10 +16,13 @@ const flag = "-include-unresolved";
 function compare(dir: string, files: Files, selection: string[], project = "tsconfig.json") {
   using physical = createTempDirectory("physical-graph");
   writeFixtureFiles(physical.path, files);
-  const args = ["-graph", "-project", project, flag];
-  const expected = report<GraphReport>(physical.path, ...args);
+  const args = ["-graph", "-project", project];
+  const expected = report<GraphReport>(physical.path, ...args, flag);
   const before = snapshotFixture(dir);
-  const { snapshot, ...graph } = report<GraphReport & { snapshot: Record<string, string> }>(dir, ...args, ...selection);
+  const { snapshot, ...graph } = report<GraphReport & { snapshot: Record<string, string> }>(dir, ...args, ...selection, flag);
+  const { unresolved, ...ordinary } = graph;
+  assert.ok(Array.isArray(unresolved));
+  assert.deepEqual(report(dir, ...args, ...selection), { snapshot, ...ordinary });
   assert.deepEqual(snapshotFixture(dir), before);
   assert.equal(snapshot.repository, basename(dir));
   if (selection[0] === "-revision") {
@@ -90,6 +93,15 @@ test("snapshot / patch adds and removes imports against a non-current baseline",
   commitBaseline(dir);
   writeFixtureFiles(dir, sideEffect);
   const patch = git(dir, "diff");
+  writeFixtureFiles(dir, { "proposal.patch": patch });
+  const before = snapshotFixture(dir);
+  const explicit = compare(dir, sideEffect, ["-base", "HEAD", "-patch", "proposal.patch"]);
+  const implicit = report<GraphReport & { snapshot: unknown }>(dir, "-graph", "-patch", "proposal.patch", flag);
+  assert.deepEqual(implicit, {
+    ...explicit, snapshot: { repository: basename(dir), base: "HEAD",
+      baseTree: git(dir, "rev-parse", "HEAD^{tree}").trim(), patch: "proposal.patch" },
+  });
+  assert.deepEqual(snapshotFixture(dir), before);
   writeFixtureFiles(dir, { "app.ts": "// removed" });
   git(dir, "commit", "-qam", "removed");
   writeFixtureFiles(dir, { "proposal.patch": patch, "app.ts": "export const dirty = 1;" });
@@ -198,6 +210,30 @@ test("snapshot / mapper coverage and inherited execution permission follow the s
     assert.match(result.stderr, /mapper/i);
     assert.equal(result.stdout, "");
     assert.deepEqual(p.events(), events);
+  }
+});
+
+test("snapshot / a live link to another repository cannot redirect historical analysis", () => {
+  using repo = createTempDirectory("graph-owner");
+  using other = createTempDirectory("graph-other");
+  const dir = repo.path;
+  writeFixtureFiles(dir, { "a/tsconfig.json": settings, "a/main.ts": "export const expected = 1;" });
+  const link = join(dir, "active");
+  symlinkSync("a", link, "dir");
+  commitBaseline(dir);
+  writeFixtureFiles(other.path, { "tsconfig.json": settings, "other.ts": "export const wrong = 1;" });
+  commitBaseline(other.path);
+  unlinkSync(link);
+  symlinkSync(other.path, link, "dir");
+  const expected = report(dir, "-graph", "-project", "a/tsconfig.json");
+  const before = snapshotFixture(dir);
+  for (const rev of ["HEAD", "INDEX"]) {
+    const { snapshot, ...graph } = report<GraphReport & { snapshot: { repository: string } }>(
+      dir, "-graph", "-project", "active/tsconfig.json", "-revision", rev,
+    );
+    assert.equal(snapshot.repository, basename(dir));
+    assert.deepEqual(graph, expected);
+    assert.deepEqual(snapshotFixture(dir), before);
   }
 });
 

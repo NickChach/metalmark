@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, lstatSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 
 export function runGit(directory: string, args: string[], options: { env?: Record<string, string>; allowDifference?: boolean } = {}) {
@@ -21,11 +21,18 @@ export function openGitProject(configFile: string) {
   const requestedPath = resolve(configFile);
   // Keep the path inside the repository lexical. A directory link in the
   // checkout may point somewhere different from the one in a selected tree.
-  let directory = dirname(requestedPath);
-  while (dirname(directory) !== directory && !existsSync(join(directory, ".git"))) {
-    directory = dirname(directory);
+  const ancestors: string[] = [];
+  for (let path = dirname(requestedPath); dirname(path) !== path; path = dirname(path)) {
+    ancestors.push(path);
   }
-  if (dirname(directory) === directory) {
+  let directory: string | undefined;
+  for (const path of ancestors.reverse()) {
+    // Once inside a worktree, a link belongs to the selected snapshot.
+    // Looking for .git through it could switch to a different repository.
+    if (directory && lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) break;
+    if (existsSync(join(path, ".git"))) directory = path;
+  }
+  if (!directory) {
     // Git can also discover a worktree through environment configuration.
     directory = dirname(requestedPath);
     while (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) directory = dirname(directory);
