@@ -191,3 +191,84 @@ test("a return annotation can replace a type edge while preserving all node IDs"
 for (const experiment of transformations) {
   test(`graph comparison for ${experiment.name}`, () => verifyGraphExperiment(experiment));
 }
+
+function verifyFullGraph(experiment: GraphExperiment, repeat = false) {
+  using project = createProjectPair(experiment);
+  const disk = snapshotFixture(project.before);
+  const expected = runBuiltProjectCommand(project.after, "graph", ["--include-unresolved"]);
+  assert.equal(expected.status, 0, expected.stderr);
+  const args = [...experiment.args, "--include-graph", "--include-unresolved"];
+  const result = runBuiltProjectCommand(project.before, "experiment", args);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "");
+  const { graph, ...delta } = JSON.parse(result.stdout);
+  assert.equal(graph.configPath, project.configPath);
+  const physical = JSON.parse(expected.stdout);
+  assert.deepEqual(graph, { ...physical, configPath: project.configPath });
+  const compact = runBuiltProjectCommand(project.before, "experiment", experiment.args);
+  assert.equal(compact.status, 0, compact.stderr);
+  assert.equal(compact.stderr, "");
+  assert.deepEqual(JSON.parse(compact.stdout), delta, "expansion must preserve every compact report field");
+  if (repeat) {
+    assert.equal(runBuiltProjectCommand(project.before, "experiment", args).stdout, result.stdout);
+    const expanded = runBuiltProjectCommand(project.before, "experiment", [...experiment.args, "--include-graph"]);
+    const { unresolved, ...ordinary } = graph;
+    assert.deepEqual(JSON.parse(expanded.stdout), { ...delta, graph: ordinary });
+    assert.equal(unresolved.length, 1);
+    assert.equal(unresolved[0].reason, "computed-specifier");
+    assert.deepEqual(delta.graphDelta.removedEdges, []);
+    assert.deepEqual(delta.graphDelta.addedEdges, []);
+    assert.equal(graph.edges.find((edge: EdgeIdentity) => edge.kind === "IMPORTS").evidence[0].import.kind, "side-effect");
+  }
+  assert.deepEqual(snapshotFixture(project.before), disk);
+}
+
+for (const experiment of transformations) {
+  test(`full graph for ${experiment.name}`, () => verifyFullGraph(experiment));
+}
+
+test("full graph separates MDX experiment diagnostics from document evidence", () => {
+  verifyFullGraph({
+    baseline: {
+      "entry.ts": "export function read(value?: number) { return value; }",
+      "guide.mdx": "import { read } from './entry'\n\n{read()}\n\n{import(path)}",
+    },
+    modified: { "entry.ts": "export function read(value: string) { return value; }" },
+    args: ["--symbol", "function:entry.ts#read", "--parameters", "value: string"],
+  });
+});
+
+test("full graph retains changed evidence on a surviving import edge", () => {
+  verifyFullGraph({
+    baseline: {
+      "app.ts": "import type { T } from './model';\nimport './model';\nexport function load(s: string) { return import(s); }",
+      "model.ts": "export interface T {}",
+    },
+    modified: { "app.ts": "\nimport './model';\nexport function load(s: string) { return import(s); }" },
+    args: ["--remove-import", "app.ts:1:1"],
+  }, true);
+});
+
+test("graph options preserve transformation rejections and require an expanded report", () => {
+  using fixture = createProjectPair({ baseline: { "x.ts": "export const x = 1;", "entry.ts": "import './x';" }, modified: {}, args: [] });
+  const before = snapshotFixture(fixture.before);
+  const valid = ["--remove-import", "entry.ts:1:1"];
+  const rejected = runBuiltProjectCommand(fixture.before, "experiment", [...valid, "--include-unresolved"]);
+  assert.equal(rejected.status, 1);
+  assert.equal(rejected.stdout, "");
+  assert.match(rejected.stderr, /--include-unresolved requires --include-graph for experiments/);
+  const accepted = runBuiltProjectCommand(fixture.before, "experiment", [...valid, "--include-graph", "--include-unresolved"]);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.deepEqual(JSON.parse(accepted.stdout).graph.unresolved, []);
+  for (const args of [
+    ["--include-graph", "--symbol", "variable:x.ts#x", "--delete-function"],
+    ["--include-graph", "--delete-function", "--rename", "y"],
+    ["--include-graph", "--remove-import", "x.ts:1:1"],
+  ]) {
+    const result = runBuiltProjectCommand(fixture.before, "experiment", args);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr);
+  }
+  assert.deepEqual(snapshotFixture(fixture.before), before);
+});

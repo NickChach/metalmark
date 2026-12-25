@@ -1,11 +1,10 @@
 import { SyntaxKind, type Node } from "typescript/ast";
 import { isInterfaceDeclaration, isPropertySignatureDeclaration } from "typescript/ast/is";
 import { staticPropertyName } from "../../../analysis/syntax/typescript-ast.ts";
-import type { ProjectInput } from "../../../project/project-input.ts";
-import { runSourceTransformation } from "../engine/run-transformation.ts";
+import { type ExperimentInput, runSourceTransformation } from "../engine/run-transformation.ts";
 import { editedDeclarationSpan, findEditedDeclaration, findInterface, token } from "../transformation-targets.ts";
 
-export function editTypeScriptInterfaceProperty(configFile: ProjectInput, symbolId: string, property: string, propertyType: string) {
+export function editTypeScriptInterfaceProperty(configFile: ExperimentInput, symbolId: string, property: string, propertyType: string) {
   propertyType = propertyType.trim();
   if (!propertyType) throw new Error("--property-type requires a TypeScript type.");
 

@@ -12,9 +12,11 @@ import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
 } from "../symbols/typescript-inferred-types.ts";
 import { collectParameterSignatures } from "../symbols/typescript-parameters.ts";
+import type { UnresolvedRelationship } from "./unresolved.ts";
 import { declarationSyntax } from "../syntax/declaration-syntax.ts";
 
 export interface GraphOptions {
+  includeUnresolved?: boolean;
   includeParameterSignatures?: boolean;
   includeInferredTypes?: boolean;
   includeDeclarationTexts?: boolean;
@@ -22,7 +24,7 @@ export interface GraphOptions {
 
 export function collectGraphInputs(
   context: TypeScriptProjectContext,
-  { includeParameterSignatures = true, includeInferredTypes = true, includeDeclarationTexts = false }: GraphOptions,
+  { includeParameterSignatures = true, includeInferredTypes = true, includeUnresolved = false, includeDeclarationTexts = false }: GraphOptions,
 ) {
   const index = indexTypeScriptDeclarations(context);
   const { checker, program } = context.project;
@@ -32,8 +34,13 @@ export function collectGraphInputs(
   const symbols: readonly ReportedSymbol[] = includeInferredTypes
     ? formatInferredSymbolTypes(checker, index, inferredTypes)
     : index.symbols;
-  const calls = collectTypeScriptCalls(checker, index, { includeCallTypes: true });
-  const imports = collectTypeScriptImports(context, index);
+  const imports = collectTypeScriptImports(context, index, includeUnresolved);
+  const calls = collectTypeScriptCalls(checker, index, {
+    includeCallTypes: true, includeUnresolved, loaders: imports.loaders,
+  });
+  const unresolved: UnresolvedRelationship[] | undefined = calls.unresolvedCalls && [
+    ...imports.unresolved, ...calls.unresolvedCalls.map(site => ({ kind: "CALLS" as const, ...site })),
+  ];
   const renders = collectTypeScriptRenderRelationships(checker, index);
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index, inferredTypes);
   const values = collectTypeScriptValueRelationships(checker, index);
@@ -43,7 +50,7 @@ export function collectGraphInputs(
   });
   const parameterSignatures = includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined;
   const declarationTexts = includeDeclarationTexts ? collectDeclarationTexts(index, inputs.relationships) : undefined;
-  return { symbols, ...inputs, parameterSignatures, declarationTexts };
+  return { symbols, unresolved, ...inputs, parameterSignatures, declarationTexts };
 }
 
 /** IPC ownership and declaration syntax must both finish using compiler coordinates before projection. */
@@ -54,6 +61,10 @@ export function originalGraphInputs(context: TypeScriptProjectContext, inputs: R
   const { declarations, moduleNodes, relationships } = projection;
   return {
     symbols: declarations.symbols(symbols),
+    unresolved: inputs.unresolved && projection.unresolvedCalls(inputs.unresolved).map((site): UnresolvedRelationship => {
+      if (!("kind" in site)) return { ...site, kind: "CALLS" };
+      return { ...site, from: site.from && declarations.publicId(site.from) };
+    }).concat(projection.unresolvedImports),
     diagnostics: projection.diagnostics ?? [],
     moduleNodes, relationships,
     relocateHandler,

@@ -150,12 +150,19 @@ function mappedUnresolvedCalls<T extends CompilerSite>(
   return calls.flatMap(call => {
     const mapping = mapped.get(call.file);
     if (!mapping) return [call];
-    const original = reference(mapping, call, true);
-    if (!original) return [];
+    const invocation = !("kind" in call && call.kind === "IMPORTS");
+    const original = reference(mapping, call, invocation);
+    if (original?.fidelity !== SpanMapFidelity.Exact) return [];
     const key = siteKey(mapping, original.range);
-    if (resolvedCalls.has(key) || seen.has(key)) return [];
+    if ((invocation && resolvedCalls.has(key)) || seen.has(key)) return [];
     seen.add(key);
-    return [originalSite(mapping, call, original.range.pos)];
+    const projected = { ...call, ...originalSite(mapping, call, original.range.pos) };
+    delete projected.compilerSpan;
+    if (invocation && "endLine" in call) {
+      const end = mapping.originalLocation(original.range.end);
+      return [{ ...projected, endLine: end.line, endColumn: end.column }];
+    }
+    return [projected];
   });
 }
 

@@ -2,14 +2,13 @@ import { isFunctionDeclaration, isIdentifier, isStringLiteralLikeNode } from "ty
 import { isIdentifierText } from "typescript/ast/scanner";
 import { walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
 import { resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
-import type { ProjectInput } from "../../../project/project-input.ts";
-import { runSourceTransformation, type TransformationMode } from "../engine/run-transformation.ts";
+import { type ExperimentInput, runSourceTransformation, type TransformationMode } from "../engine/run-transformation.ts";
 import type { SourceEdit } from "../engine/source-edits.ts";
 import { findFunction } from "../transformation-targets.ts";
 import { assignmentProperties, renameBinding, renameSites, type RenameSite } from "./rename-sites.ts";
 
 export function renameTypeScriptFunction(
-  configFile: ProjectInput, symbolId: string, newName: string, mode: TransformationMode,
+  configFile: ExperimentInput, symbolId: string, newName: string, mode: TransformationMode,
 ) {
   if (!isIdentifierText(newName)) throw new Error("--rename requires a valid TypeScript identifier.");
 

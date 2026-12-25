@@ -1,12 +1,13 @@
-import { collectTypeScriptGraph, dependencyGraphOptions } from "../../../analysis/graph/typescript-graph.ts";
+import { collectTypeScriptGraph, dependencyGraphOptions, graphReportFromContext } from "../../../analysis/graph/typescript-graph.ts";
 import { graphChanges, graphDeltaReport, type DependencyEdge } from "../../../graph/dependency-graph.ts";
 import { isContentMappedSource } from "../../../project/content-mappers/source-mappings.ts";
-import type { ProjectInput } from "../../../project/project-input.ts";
+import type { ProjectRequest } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { createTypeScriptExperimentRunner } from "../../typescript-experiments.ts";
 import { compareDiagnostics, locateDiagnostics, requireMapperCoverage } from "./diagnostic-delta.ts";
 import { applySourceEdits, editedOffset, type SourceEdit } from "./source-edits.ts";
 
+export type ExperimentInput = string | (ProjectRequest & { includeGraph?: boolean; includeUnresolved?: boolean });
 export type TransformationMode = "isolated" | "coordinated";
 
 interface Transformation {
@@ -15,7 +16,7 @@ interface Transformation {
 }
 
 export function runSourceTransformation(
-  configFile: ProjectInput,
+  configFile: ExperimentInput,
   plan: (context: TypeScriptProjectContext) => Transformation,
 ) {
   const { analyze, realpath } = createTypeScriptExperimentRunner(configFile);
@@ -45,7 +46,10 @@ export function runSourceTransformation(
       const ranges = baseline.files.get(realpath(path))?.ranges ?? [];
       return offset => editedOffset(offset, ranges);
     });
-    const graph = collectTypeScriptGraph(context, graphOptions);
+    const expanded = typeof configFile !== "string" && configFile.includeGraph;
+    const graph = collectTypeScriptGraph(context, expanded
+      ? { includeMdxSemanticDiagnostics: true, includeUnresolved: configFile.includeUnresolved }
+      : graphOptions);
     const modified = locateDiagnostics(context, baseline.files, realpath, true, graph.diagnostics ?? []);
     const changes = graphChanges(baseline.graph, graph);
     const affectedMdxReferences = removedMdxReferences(changes.removedEdges);
@@ -53,6 +57,7 @@ export function runSourceTransformation(
       configPath: context.configPath,
       ...compareDiagnostics(baseline.diagnostics, modified),
       graphDelta: graphDeltaReport(changes),
+      ...(expanded && { graph: graphReportFromContext(context, graph) }),
       ...(affectedMdxReferences.length > 0 && { affectedMdxReferences }),
     };
   }, { files });

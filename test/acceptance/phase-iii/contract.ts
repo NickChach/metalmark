@@ -11,6 +11,16 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "cycles / breaking the return edge dissolves the component",
     "cycles / reports all relationship kinds internal to a mixed component",
   ],
+  "git-graph.ts": [
+    "snapshot / a retargeted project symlink follows each tree, index and patch",
+    "snapshot / branch, hash, parent and HEAD preserve import-only edits",
+    "snapshot / staged side effects and unstaged moves, deletions and untracked files",
+    "snapshot / patch adds and removes imports against a non-current baseline",
+    "snapshot / inherited paths and re-exports redirect an unchanged consumer",
+    "snapshot / a cycle and a compiler error appear and disappear",
+    "snapshot / invalid selectors, absent projects and bad patches fail without JSON",
+    "snapshot / mapper coverage and inherited execution permission follow the selected config",
+  ],
   "git-diff.ts": [
     "git / HEAD to INDEX chooses the correct staged and unstaged declarations",
     "git / HEAD to WORKTREE chooses the correct staged and unstaged declarations",

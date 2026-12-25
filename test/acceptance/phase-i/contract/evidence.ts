@@ -15,7 +15,7 @@ interface ContractCase {
   evidence: AcceptanceEvidence | UnitEvidence;
 }
 
-export const deliverables = ["ingestion", "symbols", "relationships", "traversal", "cli", "reports"] as const;
+export const deliverables = ["ingestion", "symbols", "relationships", "unresolved", "traversal", "cli", "reports"] as const;
 
 export interface Claim {
   id: string;

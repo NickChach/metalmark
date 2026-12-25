@@ -9,7 +9,7 @@ import { impactCommand } from "./cli/impact-command.ts";
 import { testsCommand } from "./cli/tests-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { visualiserCommand } from "./cli/visualiser-command.ts";
-import { graphReport } from "./analysis/graph/typescript-graph.ts";
+import { graphCommand } from "./cli/graph-command.ts";
 import { inspectTypeScriptProject } from "./project/project-inspection.ts";
 import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
 
@@ -20,7 +20,7 @@ const commands = new Map<string, ProjectCommand>([
     listTypeScriptSymbols,
   )],
   ["calls", callsCommand],
-  ["graph", projectCommand("Build the symbol dependency graph with source locations.", graphReport)],
+  ["graph", graphCommand],
   ["impact", impactCommand],
   ["tests", testsCommand],
   ["cycles", cyclesCommand],

@@ -4,7 +4,7 @@ import type { originalGraphInputs } from "../graph/graph-inputs.ts";
 import type { collectMdxDocuments, MdxProjection } from "./mdx-documents.ts";
 
 export function remapMdxGraph(
-  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, relocateHandler }: ReturnType<typeof originalGraphInputs>,
+  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved, relocateHandler }: ReturnType<typeof originalGraphInputs>,
   { projections, nodes }: ReturnType<typeof collectMdxDocuments>,
   directory: string,
 ) {
@@ -65,6 +65,20 @@ export function remapMdxGraph(
   }));
   return {
     symbols: graphSymbols,
+    unresolved: unresolved?.flatMap(record => {
+      const projection = projectedFiles.get(record.file);
+      if (!projection) return [record];
+      const site = relocateSite(projection, record);
+      if (!site) return [];
+      if (site.kind === "CALLS") {
+        // The exclusive end can be just past the copied MDX segment.
+        const last = projection.originalLocation(site.endLine, site.endColumn - 1);
+        if (!last) return [];
+        site.endLine = last.line;
+        site.endColumn = last.column + 1;
+      }
+      return [{ ...site, from: site.from && relocateId(site.from) }];
+    }),
     moduleNodes: [...nodes, ...relocatedModules],
     relationships: graphRelationships,
     parameterSignatures: signatures,

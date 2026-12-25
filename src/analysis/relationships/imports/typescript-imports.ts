@@ -1,8 +1,9 @@
 import { isBuiltin } from "node:module";
 import { dirname, resolve } from "node:path";
+import type { Node } from "typescript/ast";
 import { ModuleKind, type ResolvedModule } from "typescript/sync";
+import { enclosingDeclaration, type UnresolvedRelationship } from "../../graph/unresolved.ts";
 import type { CompilerRelationship } from "../file-relationships.ts";
-import type { ImportEvidence } from "../../../graph/dependency-graph.ts";
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "../../../graph/source-identity.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
@@ -36,42 +37,66 @@ function resolvedPackageName(specifier: string, resolved: ResolvedModule): strin
   return installed ?? requested;
 }
 
-export function collectTypeScriptImports(context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex) {
+/** Classify a literal using the caller's compiler view and the original source path. */
+export function importTarget(
+  directory: string, sourcePath: string, specifier: string, lookup: () => ResolvedModule | undefined,
+) {
+  const builtin = specifier.startsWith("node:") && isBuiltin(specifier);
+  const resolved = builtin ? undefined : lookup();
+  if (builtin || resolved?.isExternalLibraryImport) {
+    const name = resolved ? resolvedPackageName(specifier, resolved) : specifier;
+    if (!name) return { reason: "unknown-package" } as const;
+    const target: PackageNode = { id: `package:${escapeIdComponent(name)}`, kind: "package", name };
+    return { target, resolution: builtin ? "node-builtin" : "typescript" } as const;
+  }
+  if (resolved?.resolvedFileName) {
+    return { target: fileNode(relativeSourcePath(directory, resolved.resolvedFileName)), resolution: "typescript" } as const;
+  }
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    // Bundlers can load literal assets that TypeScript leaves unresolved, such as CSS.
+    const target = fileNode(relativeSourcePath(directory, resolve(dirname(sourcePath), specifier)));
+    return { target, resolution: "relative-path", reason: "relative-path" } as const;
+  }
+  return { reason: "unresolved-module" } as const;
+}
+
+export function collectTypeScriptImports(
+  context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex, includeUnresolved = false,
+) {
   const projectDirectory = dirname(context.configPath);
   const { program } = context.project;
   const nodes = new Map<string, FileNode | PackageNode>();
   const relationships: CompilerRelationship[] = [];
-  for (const { source, file } of index.sourceFiles()) {
+  const loaders = includeUnresolved ? new Set<Node>() : undefined;
+  const unresolved: UnresolvedRelationship[] = [];
+  for (const { source, file, declarations } of index.sourceFiles()) {
     const importer = fileNode(file);
-    for (const { syntax, specifierNode, kind, lookup } of collectImportSites(source, context)) {
-      const specifier = specifierNode.text;
-      const builtin = specifier.startsWith("node:") && isBuiltin(specifier);
-      let resolved: ResolvedModule | undefined;
-      if (!builtin) {
-        if (lookup === "module-specifier") {
-          resolved = program.getResolvedModuleFromModuleSpecifier(specifierNode);
-        } else {
-          const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
-          resolved = resolveLiteralModule(context, specifierNode, mode);
-        }
+    for (const { syntax, specifierNode, kind, lookup } of collectImportSites(source, context, loaders)) {
+      function record(reason: Extract<UnresolvedRelationship, { kind: "IMPORTS" }>["reason"]) {
+        if (!includeUnresolved) return;
+        unresolved.push({
+          kind: "IMPORTS", file, ...compilerLocation(source, specifierNode ?? syntax, { syntax }),
+          from: enclosingDeclaration(syntax, declarations), reason, importKind: kind, specifier: specifierNode?.text,
+        });
       }
-      let target: FileNode | PackageNode;
-      let resolution: ImportEvidence["resolution"] = "typescript";
-      if (builtin || resolved?.isExternalLibraryImport) {
-        const name = resolved ? resolvedPackageName(specifier, resolved) : specifier;
-        if (!name) continue;
-        target = { id: `package:${escapeIdComponent(name)}`, kind: "package", name };
-        if (builtin) resolution = "node-builtin";
-      } else if (resolved?.resolvedFileName) {
-        target = fileNode(relativeSourcePath(projectDirectory, resolved.resolvedFileName));
-      } else if (specifier.startsWith("./") || specifier.startsWith("../")) {
-        // Bundlers can load literal assets that TypeScript leaves unresolved, such as CSS.
-        target = fileNode(relativeSourcePath(projectDirectory, resolve(dirname(source.fileName), specifier)));
-        resolution = "relative-path";
-      } else {
+      if (!specifierNode) {
+        record("computed-specifier");
         continue;
       }
-
+      const specifier = specifierNode.text;
+      const result = importTarget(projectDirectory, source.fileName, specifier, () => {
+        if (lookup === "module-specifier" || lookup === "inline-type") {
+          return program.getResolvedModuleFromModuleSpecifier(specifierNode);
+        }
+        const mode = lookup === "require-call" ? ModuleKind.CommonJS : ModuleKind.ESNext;
+        return resolveLiteralModule(context, specifierNode, mode);
+      });
+      if (result.reason) {
+        if (lookup === "inline-type" && context.project.checker.getSymbolAtLocation(specifierNode)) continue;
+        record(result.reason);
+      }
+      if (!result.target || lookup === "inline-type") continue;
+      const { target, resolution } = result;
       nodes.set(importer.id, importer);
       nodes.set(target.id, target);
       relationships.push({
@@ -85,5 +110,5 @@ export function collectTypeScriptImports(context: TypeScriptProjectContext, inde
       });
     }
   }
-  return { nodes: nodes.values(), relationships };
+  return { nodes: nodes.values(), relationships, unresolved, loaders };
 }

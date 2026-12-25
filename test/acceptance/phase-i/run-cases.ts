@@ -3,10 +3,11 @@ import { cliInputCases } from "./cli-input.ts";
 import { constructorCase } from "./constructors.ts";
 import { depthOneCases } from "./depth-one.ts";
 import { electronCases } from "./electron.ts";
+import { unresolvedCases } from "./unresolved.ts";
 import { mdxCase } from "./mdx.ts";
 
 const cli = fileURLToPath(new URL("../../../dist/metalmark", import.meta.url));
-const cases = [...depthOneCases(cli), constructorCase(cli), mdxCase(cli), ...electronCases(cli), ...cliInputCases(cli)];
+const cases = [...depthOneCases(cli), constructorCase(cli), mdxCase(cli), ...electronCases(cli), ...cliInputCases(cli), ...unresolvedCases(cli)];
 const results = cases.map(({ name, run }) => {
   try {
     run();

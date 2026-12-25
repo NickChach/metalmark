@@ -1,9 +1,8 @@
 import { isImportDeclaration } from "typescript/ast/is";
-import type { ProjectInput } from "../../../project/project-input.ts";
-import { runSourceTransformation } from "../engine/run-transformation.ts";
+import { type ExperimentInput, runSourceTransformation } from "../engine/run-transformation.ts";
 import { findProjectSource } from "../transformation-targets.ts";
 
-export function removeTypeScriptImport(configFile: ProjectInput, location: string) {
+export function removeTypeScriptImport(configFile: ExperimentInput, location: string) {
   const match = /^(.*):(\d+):(\d+)$/u.exec(location);
   const line = Number(match?.[2]);
   const column = Number(match?.[3]);

@@ -11,7 +11,7 @@ interface Segment {
 
 // Literal strings are generated only. A segment names a unique piece of the original
 // document. Reusing the same piece creates multiple compiler projections of one site.
-function output(document: string, ...parts: (string | Segment)[]) {
+export function output(document: string, ...parts: (string | Segment)[]) {
   let text = "";
   const mappings: SpanMapSegmentTuple[] = [];
   for (const part of parts) {

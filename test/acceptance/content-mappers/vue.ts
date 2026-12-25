@@ -555,3 +555,37 @@ test("CM-IMPORTS / external scripts resolve local sources and warn for missing t
   assert.deepEqual(impact.dependents.map(d => d.id), [component(app)]);
   assert.deepEqual(impact.diagnostics, result.diagnostics);
 });
+
+test("CM-IMPORTS / template dynamic imports preserve literal, missing and computed evidence", () => {
+  using p = vueProject({
+    "tsconfig.json": files["tsconfig.json"],
+    "src/other.ts": "export const value = 1;",
+    [app]: [
+      '<script setup lang="ts">const path = "./other"</script>',
+      '<template>',
+      '  <button @click="import(path)">computed</button>',
+      '  <button @click="import(\'./other\')">literal</button>',
+      '  <button @click="import(\'./missing\')">missing</button>',
+      '  <button @click="import(\'missing-pkg\')">external</button>',
+      '</template>',
+    ].join("\n"),
+  });
+  const { unresolved, ...graph } = report<GraphReport>(p.path, "-graph", optIn, "-include-unresolved");
+  assert.deepEqual(graph, report(p.path, "-graph", optIn));
+  const owner = { kind: "IMPORTS", file: app, importKind: "dynamic", from: "file:" + app };
+  assert.deepEqual(unresolved, [
+    { ...owner, line: 3, column: 19, reason: "computed-specifier" },
+    { ...owner, line: 5, column: 26, reason: "relative-path", specifier: "./missing" },
+    { ...owner, line: 6, column: 26, reason: "unresolved-module", specifier: "missing-pkg" },
+  ]);
+  assert.deepEqual(graph.edges.filter(edge => edge.kind === "IMPORTS").map(edge => [
+    edge.from, edge.to, edge.evidence,
+  ]), [
+    ["file:" + app, "file:src/missing", [{ file: app, line: 5, column: 26,
+      import: { kind: "dynamic", specifier: "./missing", resolution: "relative-path" } }]],
+    ["file:" + app, "file:src/other.ts", [{ file: app, line: 4, column: 26,
+      import: { kind: "dynamic", specifier: "./other", resolution: "typescript" } }]],
+  ]);
+  const calls = report<Calls>(p.path, "-calls", optIn, "-include-unresolved");
+  assert.deepEqual(calls.unresolvedCalls, []);
+});

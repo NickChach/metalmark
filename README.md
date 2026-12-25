@@ -400,6 +400,77 @@ metalmark -graph
 The JSON report contains `configPath`, `sourceFiles`, `nodes`, `edges`, and `parameterSignatures`. Every symbol from the `symbols` report
 appears as a node, including symbols with no edges.
 
+#### Inspect unresolved relationships
+
+```sh
+metalmark -graph -include-unresolved
+```
+
+This adds an `unresolved` array in file, line and column order. For example, a computed import inside a function can produce
+the following report excerpt.
+
+```json
+{
+  "unresolved": [
+    {
+      "kind": "IMPORTS",
+      "file": "src/load.ts",
+      "line": 2,
+      "column": 10,
+      "from": "function:src/load.ts#load",
+      "reason": "computed-specifier",
+      "importKind": "dynamic"
+    }
+  ]
+}
+```
+
+Locations are one-based. `from` identifies an enclosing indexed declaration when available. Import records include
+`importKind` and the literal `specifier` when known. Literal locations point to the quoted specifier. Computed sites
+and calls point to the expression. Unresolved graph calls include exclusive `endLine` and `endColumn` coordinates
+so a chain such as `f()()` has two distinct source ranges. Columns count UTF-16 code units.
+
+Inline types such as `import("pkg").T` and `typeof import("./module")` report missing modules with
+`importKind: "type-only"`. They retain the existing type relationships without adding file import edges.
+In supported Vue templates, `import()` follows the same literal and computed rules as in scripts.
+
+- `computed-specifier` covers nonliteral `import()` and recognised CommonJS loaders. No destination is inferred.
+- `unresolved-module` means module lookup supplied no target. `relative-path` retains a relative literal as an
+  source reference even when TypeScript cannot resolve it. Ordinary imports retain their `IMPORTS` edge. The path may refer to a bundler asset or a missing file.
+- `unknown-package` means an external resolution supplied no usable package identity. Resolved packages and explicit
+  Node built-ins with known identities stay in the graph.
+- `CALLS` uses the same `no-local-target` and `unsupported-scope` reasons as `-calls`. External calls and callbacks can
+  be valid. A recognised loader is handled once as an import. A shadowed function named `require` is an ordinary call.
+
+The option adds analysis and output cost. Read compiler diagnostics and framework warnings alongside these records.
+An empty array does not establish that every runtime dependency was discovered.
+
+#### Select a Git snapshot
+
+```sh
+metalmark -graph -revision HEAD
+metalmark -graph -revision HEAD~1 -project packages/app/tsconfig.json
+metalmark -graph -revision main
+metalmark -graph -revision INDEX
+metalmark -graph -revision WORKTREE -include-unresolved
+metalmark -graph -base HEAD -patch ./proposal.patch
+```
+
+Without a selector, Metalmark reads the project on disk and requires no Git repository. Use a branch, commit hash or
+Git tree expression for history. `INDEX` reads staged contents. `WORKTREE` includes unstaged edits and non-ignored
+untracked files. A patch uses an isolated index and object directory with `HEAD` as the default base. Use a Git revision
+as its base. The patch and revision selectors are mutually exclusive.
+
+Selected reports add `snapshot` with the repository name and requested `revision` (plus its resolved `tree` for history),
+or `base`, `baseTree` and `patch` for a proposal. Index, working files and patch contents can change between runs.
+The project path defaults to `tsconfig.json` in the current directory and must exist in the selected snapshot.
+Directory symlinks in project paths, source files and inherited configuration inside the repository come from that snapshot. Locally installed dependencies
+and the current compiler can affect historical results. Mapper execution requires explicit trust, matching local
+registrations and locally installed packages. Check each graph's diagnostics for differences in coverage.
+
+Use two graph reports to compare import forms or files with no declarations. The declaration-based `-diff` can have
+an empty change list for an import-only edit.
+
 #### Graph structure
 
 Each edge points from the dependent node (`from`) to the dependency (`to`). References of the same kind between the same pair share one
@@ -440,8 +511,8 @@ Expand a group for the resolution rules and limitations.
   `file:app/layout.tsx`. Unresolved literal relative paths such as `./globals.css` are recorded as references with
   `resolution: "relative-path"`, which identifies the path in the source without checking whether it exists. Package nodes cover resolved
   external imports and explicit `node:` specifiers recognized by the Node.js runtime running Metalmark. Built-in nodes keep the full
-  specifier, such as `package:node:fs/promises`, and their evidence uses `resolution: "node-builtin"`. Calls with computed specifiers and
-  calls to shadowed `require` bindings are skipped.
+  specifier, such as `package:node:fs/promises`, and their evidence uses `resolution: "node-builtin"`. Computed module specifiers appear
+  only in optional unresolved evidence. A shadowed `require` binding is analysed as an ordinary call.
 
 </details>
 
@@ -706,6 +777,17 @@ The JSON report includes `configPath` and transformation details, along with `in
 `graphDelta` lists `addedNodeIds`, `removedNodeIds`, `addedEdges`, and `removedEdges`. Edges are identified by their `from`, `kind`, and
 `to` fields, so a change in source location alone leaves the edge intact. The command exits with status 0 when the experiment produces a
 report, including when the proposed change introduces compiler errors.
+
+Add `-include-graph` to any supported experiment to get the complete edited project under `graph`. For example,
+
+```sh
+metalmark -experiment -symbol 'function:src/load.ts#load' -move-to src/service.ts -include-graph -include-unresolved
+```
+
+The embedded report has the same fields as `-graph`, including unchanged relationships, signatures, inferred types
+and applicable diagnostics. Compare its evidence with the original graph even when `graphDelta` is empty.
+`-include-unresolved` requires `-include-graph` here. Expanded reports use more memory and produce more JSON.
+Omit both flags for the compact report. The edited files stay in the virtual filesystem.
 
 The return-type command reports `returnType`. The other transformations report an `operation` and the selected target and arguments
 alongside the diagnostic and graph changes. Run `npm run audit -- phase-ii` to check the experiments against the pinned compiler and

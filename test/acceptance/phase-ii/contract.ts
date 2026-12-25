@@ -31,6 +31,16 @@ const transformationCases = [
 
 export const contract = [
   {
+    deliverable: "Complete transformed dependency graphs",
+    suite: "graph-comparison.ts",
+    cases: [
+      ...transformationCases.map(name => `full graph for ${name}`),
+      "full graph separates MDX experiment diagnostics from document evidence",
+      "full graph retains changed evidence on a surviving import edge",
+      "graph options preserve transformation rejections and require an expanded report",
+    ],
+  },
+  {
     deliverable: "Virtual filesystem overlay",
     suite: "overlay.ts",
     cases: [

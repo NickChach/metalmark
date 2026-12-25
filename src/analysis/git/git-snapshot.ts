@@ -39,10 +39,18 @@ export function gitSnapshots(root: string) {
     return snapshotFileSystem(root, files);
   }
 
+  function revision(treeId: string) {
+    return fromGit(git(["ls-tree", "-r", "-z", treeId]), false);
+  }
+
   return {
     tree,
-    revision(treeId: string) {
-      return fromGit(git(["ls-tree", "-r", "-z", treeId]), false);
+    revision,
+    select(name: string) {
+      if (name === "INDEX") return { snapshot: this.index(), revision: name };
+      if (name === "WORKTREE") return { snapshot: this.worktree(), revision: name };
+      const treeId = tree(name);
+      return { snapshot: revision(treeId), revision: name, tree: treeId };
     },
     index() {
       return fromGit(git(["ls-files", "--stage", "-z"]), true);
@@ -176,6 +184,9 @@ function snapshotFileSystem(root: string, files: ReadonlyMap<string, SnapshotEnt
 
   return {
     host,
+    resolveProject(path: string) {
+      return join(follow(dirname(path)), basename(path));
+    },
     hasDependencyOverrides() {
       for (const path of files.keys()) {
         if (relative(root, path).split(sep).includes("node_modules")) return true;

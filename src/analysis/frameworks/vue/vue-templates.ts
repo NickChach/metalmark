@@ -1,7 +1,7 @@
-import type { Node } from "typescript/ast";
+import { SyntaxKind, type Node } from "typescript/ast";
 import {
-  isAccessExpression, isBlock, isExpressionStatement, isIdentifier, isNewExpression, isShorthandPropertyAssignment,
-  isTypeNode,
+  isAccessExpression, isBlock, isCallExpression, isExpressionStatement, isIdentifier, isNewExpression, isShorthandPropertyAssignment,
+  isStringLiteralLikeNode, isTypeNode,
 } from "typescript/ast/is";
 import type { DependencyKind } from "../../../graph/dependency-graph.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
@@ -15,7 +15,8 @@ export function templateDependencies(
   context: TypeScriptProjectContext, document: VueDocument, bindings: VueBindings,
   registered: ReadonlyMap<string, string | undefined>, props: VueTarget | undefined,
   emit: (kind: DependencyKind, to: string, offset: number) => void,
-  unresolved: (offset: number) => void,
+  unresolved: (offset: number, end: number) => void,
+  dynamicImport: (offset: number, specifier?: string) => void,
   warn: (code: string, message: string, offset: number) => void,
 ) {
   const { syntax, template } = document;
@@ -74,6 +75,14 @@ export function templateDependencies(
     let rendered = false;
     walkTypeScriptNodes([statement], node => {
       if (isTypeNode(node)) return [];
+      if (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword) {
+        const argument = node.arguments[0];
+        if (!argument) return;
+        const value = unwrapExpression(argument);
+        if (isStringLiteralLikeNode(value)) dynamicImport(at(value), value.text);
+        else dynamicImport(at(node));
+        return;
+      }
       if (isInvocation(node)) {
         const callee = unwrapExpression(invocationTarget(node));
         const name = isIdentifier(callee) ? callee : staticMemberAccess(callee)?.name;
@@ -81,7 +90,10 @@ export function templateDependencies(
         const kinds = isNewExpression(node) ? ["class", "variable", "property"] : ["function", "method", "variable", "property"];
         if (target?.allowsCall && kinds.includes(target.kind)) {
           emit("CALLS", target.id, at(node));
-        } else unresolved(at(node));
+        } else {
+          const last = node.end - 1 + delta;
+          unresolved(at(node), (syntax.offsets.get(last) ?? last) + 1);
+        }
       }
       const name = isAccessExpression(node) ? staticMemberAccess(node)?.name : isIdentifier(node) ? node : undefined;
       if (!name || !node.parent) return;

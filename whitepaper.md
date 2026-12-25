@@ -4,7 +4,7 @@
 
 **Technical Whitepaper, v0.2.0**
 
-November 2026
+November 2026 | Last update: December 2026
 
 ---
 
@@ -277,6 +277,11 @@ Semantic resolution enables the analyser to investigate relationships involving:
 More complex constructs, including higher-order functions and dynamic dispatch, require additional analysis and may remain partially
 unresolved.
 
+A dependency site can supply useful evidence even when its destination is unknown. A literal relative import can identify a source path
+without proving that the file exists. A computed module name identifies a loading operation without identifying a module. The graph records
+the former as a relative-path reference and keeps the latter out of the edge set. Compiler resolution and explicit Node.js built-ins have
+separate evidence classifications.
+
 ### 5.4 Graph construction
 
 Resolved software entities are converted into graph vertices.
@@ -353,6 +358,11 @@ Supported analysis modes may include:
 - Branch versus branch.
 - Proposed patch versus baseline.
 
+A single snapshot can also be inspected as a complete dependency graph. A revision, the index, the working tree or a patch applied to a
+baseline supplies the project sources and configuration. Temporary Git state keeps a proposal separate from the checkout and index. Local
+dependencies and the installed compiler affect resolution even for an immutable Git tree. Snapshot configuration alone cannot authorise
+execution of a content mapper.
+
 The analyser maps textual modifications to affected software entities.
 
 Rather than relying exclusively on changed line numbers, Metalmark compares declaration structures, signatures and normalised syntax
@@ -383,6 +393,11 @@ A hypothetical transformation T is applied to a virtual representation of its so
 The transformed snapshot is analysed to produce a new dependency graph, G₁.
 
 Metalmark then compares the two graphs and their associated compiler diagnostics.
+
+An experiment can additionally return G₁ in the same form as an ordinary graph report, including unchanged declarations, inferred types,
+signatures, source evidence and optional unresolved sites. The compact delta identifies edges by source, relationship kind and destination.
+Changing a type-only import to a side-effect import can preserve all three. Comparing the complete graphs reveals this change even if
+neither the delta nor a declaration-level Git comparison flags it.
 
 The resulting analysis may identify:
 
@@ -723,6 +738,11 @@ Conversely, unresolved dynamic relationships may cause relevant dependencies to 
 Metalmark should communicate these limitations through evidence classifications, unresolved relationship reports and explicit analysis
 boundaries.
 
+Optional unresolved records locate computed imports, unresolved literal module references and invocations without a local target or
+supported execution scope. A callback can have several possible implementations. An external call can be valid without a local declaration.
+Neither warrants a speculative edge. Compiler diagnostics and framework coverage warnings remain separate evidence. An empty list covers
+only the sites the analyser recognised.
+
 No report should imply that an empty impact set guarantees a safe modification.
 
 ## 15. Comparison with Existing Approaches
@@ -801,6 +821,7 @@ No performance or productivity improvement should be claimed before experimental
 - TypeScript project ingestion.
 - Semantic symbol extraction.
 - Typed dependency graph construction.
+- Structured reporting of unresolved and incompletely analysed dependency relationships.
 - Reverse dependency traversal.
 - Command-line interface.
 - Machine-readable impact reports.
@@ -813,6 +834,7 @@ No performance or productivity improvement should be claimed before experimental
 - Hypothetical source transformations.
 - Baseline and modified compiler diagnostics.
 - Dependency graph comparison.
+- Complete dependency graph reporting for hypothetical source transformations.
 - Isolated refactoring experiments.
 
 **Objective:** Enable non-destructive software change experimentation.
@@ -823,6 +845,7 @@ No performance or productivity improvement should be claimed before experimental
 - Interactive graph visualisation.
 - Dependency path inspection.
 - Git diff integration.
+- Dependency graph generation for historical Git revisions, staged changes, working trees and proposed patches.
 - Direct and transitive impact reporting.
 - Circular dependency detection.
 

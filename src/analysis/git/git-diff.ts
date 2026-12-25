@@ -84,9 +84,7 @@ export function compareGitDeclarations(configFile: ProjectInput, comparison: Git
   const baseline = snapshots.revision(baseTree);
   const head = "patch" in comparison
     ? snapshots.patch(baseTree, comparison.patch, scratch)
-    : comparison.head === "INDEX" ? snapshots.index()
-    : comparison.head === "WORKTREE" ? snapshots.worktree()
-    : snapshots.revision(snapshots.tree(comparison.head));
+    : snapshots.select(comparison.head).snapshot;
   if (baseline.read(configPath) === undefined && head.read(configPath) === undefined) {
     throw new Error(`The selected snapshots do not contain the project configuration at ${configPath}.`);
   }

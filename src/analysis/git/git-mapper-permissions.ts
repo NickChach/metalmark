@@ -5,13 +5,13 @@ import type { GitSnapshot } from "./git-snapshot.ts";
 
 // A Git endpoint supplies source text, never permission to execute a new mapper.
 // Compare the effective registrations (including inherited options) before enabling either endpoint.
-function mapperPermission(configPath: string, snapshot: GitSnapshot) {
+export function mapperPermission(configPath: string, snapshot: GitSnapshot, localPath = configPath) {
   if (snapshot.read(configPath) === undefined) return false;
   using candidate = startCompiler(false, snapshot.host);
   const registrations = mapperRegistrations(candidate.parseConfigFile(configPath).raw);
   if (!registrations.length) return false;
   using local = startCompiler(false);
-  const trusted = mapperRegistrations(local.parseConfigFile(configPath).raw);
+  const trusted = mapperRegistrations(local.parseConfigFile(localPath).raw);
   if (!isDeepStrictEqual(registrations, trusted)) {
     throw new Error("Cannot run content mappers with Git registrations that differ from the local project.");
   }

@@ -50,6 +50,7 @@ export const requiredCases = {
     "CM-UI / workers inherit startup permission",
   ],
   "mapping.ts": [
+    "CM-MAPPING / chained calls keep both original ranges across supplemental copies",
     "CM-MAPPING / compiler control verifies projections, capabilities and supplemental ownership",
     "CM-IDENTITY / inspection lists only canonical inputs",
     "CM-MAPPING / nested snapshots keep compiler offsets and independent original locations",
@@ -125,6 +126,7 @@ export const requiredCases = {
     "CM-TESTS / Git selection explains the native edit using the mapped head path",
   ],
   "vue.ts": [
+    "CM-IMPORTS / template dynamic imports preserve literal, missing and computed evidence",
     "CM-CONFIG / compiler control accepts the Vue component tree and template expressions",
     "CM-CONFIG / compiler control locates only the unresolved global beside a local component",
     "CM-IDENTITY / the active Vue mapper covers ordinary, setup, combined and template-only components",

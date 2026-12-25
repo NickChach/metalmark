@@ -1,9 +1,8 @@
 import { isFunctionDeclaration } from "typescript/ast/is";
-import type { ProjectInput } from "../../../project/project-input.ts";
-import { runSourceTransformation } from "../engine/run-transformation.ts";
+import { type ExperimentInput, runSourceTransformation } from "../engine/run-transformation.ts";
 import { editedDeclarationSpan, findEditedDeclaration, findFunction } from "../transformation-targets.ts";
 
-export function experimentWithTypeScriptReturnType(configFile: ProjectInput, symbolId: string, proposedType: string) {
+export function experimentWithTypeScriptReturnType(configFile: ExperimentInput, symbolId: string, proposedType: string) {
   const returnType = proposedType.trim();
   if (!returnType) throw new Error("--return-type requires a TypeScript return type.");
 

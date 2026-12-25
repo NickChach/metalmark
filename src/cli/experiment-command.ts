@@ -1,11 +1,12 @@
 import { parseArgs } from "node:util";
-import type { TransformationMode } from "../experiments/transformations/engine/run-transformation.ts";
+import type { ExperimentInput, TransformationMode } from "../experiments/transformations/engine/run-transformation.ts";
 import { deleteTypeScriptFunction, replaceTypeScriptParameters } from "../experiments/transformations/local/function-edits.ts";
 import { editTypeScriptInterfaceProperty } from "../experiments/transformations/local/interface-property.ts";
 import { removeTypeScriptImport } from "../experiments/transformations/local/remove-import.ts";
 import { experimentWithTypeScriptReturnType } from "../experiments/transformations/local/return-type.ts";
 import { moveTypeScriptFunction } from "../experiments/transformations/move/move-function.ts";
 import { renameTypeScriptFunction } from "../experiments/transformations/rename/rename-function.ts";
+import { unresolvedHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
 const transformationFlags = {
@@ -29,18 +30,26 @@ type ExperimentOperation =
     | { kind: "rename" | "move-to"; target: string; mode: TransformationMode }
   ));
 
-function parseExperiment(command: string, args: string[]): { configFile: ReturnType<typeof requireProject>; operation: ExperimentOperation } {
+function parseExperiment(command: string, args: string[]): { configFile: ExperimentInput; operation: ExperimentOperation } {
   const { values } = parseArgs({
     args,
     options: {
       ...projectOptions,
+      "include-graph": { type: "boolean" },
+      "include-unresolved": { type: "boolean" },
       symbol: { type: "string" },
       "property-type": { type: "string" },
       mode: { type: "string" },
       ...transformationFlags,
     },
   });
-  const configFile = requireProject(command, values);
+  const configFile = {
+    ...requireProject(command, values),
+    includeGraph: values["include-graph"], includeUnresolved: values["include-unresolved"],
+  };
+  if (configFile.includeUnresolved && !configFile.includeGraph) {
+    throw new Error("--include-unresolved requires --include-graph for experiments.");
+  }
   const selected = transformationNames.filter(name => values[name] !== undefined);
   if (selected.length !== 1) {
     throw new Error("Select exactly one experiment transformation. See metalmark --help.");
@@ -78,8 +87,12 @@ function parseExperiment(command: string, args: string[]): { configFile: ReturnT
 }
 
 export const experimentCommand: ProjectCommand = {
-  description: "Compare compiler diagnostics and dependency graphs after a hypothetical source transformation.",
-  extraUsage: " [--symbol <id>] (" + transformationNames.map(name => "--" + name + transformationFlags[name].usage).join(" | ") + ")",
+  description: "Compare compiler diagnostics and dependency graphs after a hypothetical source transformation."
+    + "\n  -include-graph adds the complete edited graph alongside graphDelta and increases report size."
+    + "\n  Omit it for the compact report. -include-unresolved requires -include-graph here."
+    + "\n" + unresolvedHelp
+    + "\n  Example: metalmark -experiment -remove-import src/app.ts:1:1 -include-graph",
+  extraUsage: " [--include-graph [--include-unresolved]] [--symbol <id>] (" + transformationNames.map(name => "--" + name + transformationFlags[name].usage).join(" | ") + ")",
   run(command, args) {
     const { configFile, operation } = parseExperiment(command, args);
     switch (operation.kind) {

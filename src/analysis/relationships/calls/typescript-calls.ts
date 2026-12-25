@@ -1,9 +1,10 @@
-import { SyntaxKind } from "typescript/ast";
+import { SyntaxKind, type Node } from "typescript/ast";
 import {
   isAccessorDeclaration, isCallExpression, isClassDeclaration, isEnumMember, isObjectLiteralExpression,
   isPropertyDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
+import { enclosingDeclaration } from "../../graph/unresolved.ts";
 import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { projectRelationships, withIpcOwnership } from "../../source-mapping/relationship-projection.ts";
@@ -27,11 +28,17 @@ interface ResolvedCall {
 }
 
 interface UnresolvedCall extends Pick<ResolvedCall, "file" | "line" | "column"> {
+  from?: string;
+  endLine: number;
+  endColumn: number;
   reason: "unsupported-scope" | "no-local-target";
 }
 
 export function collectTypeScriptCalls(
-  checker: Checker, index: TypeScriptDeclarationIndex, { includeCallTypes = false, includeUnresolved = false } = {},
+  checker: Checker, index: TypeScriptDeclarationIndex,
+  { includeCallTypes = false, includeUnresolved = false, loaders }: {
+    includeCallTypes?: boolean; includeUnresolved?: boolean; loaders?: ReadonlySet<Node>;
+  } = {},
 ) {
   const { nodes, relationships, forFile } = fileRelationships();
   const unresolvedCalls: UnresolvedCall[] = [];
@@ -87,12 +94,17 @@ export function collectTypeScriptCalls(
     }, { ...options, skipDeclarations: declarations });
     if (includeUnresolved) {
       walkTypeScriptNodes(source.statements, node => {
-        if (!isInvocation(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
+        if (!isInvocation(node) || loaders?.has(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
         const site = resolvedSites.get(node);
         // A compiler-only target will be dropped during projection. Keep the invocation
         // as a candidate until all copies of its original site have been reconciled.
         if (!site?.some(edge => edge.kind === "CALLS" && !index.generatedIds.has(edge.to))) {
-          unresolvedCalls.push({ file, ...compilerLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope" });
+          const end = source.getLineAndCharacterOfPosition(node.end);
+          unresolvedCalls.push({
+            endLine: end.line + 1, endColumn: end.character + 1,
+            file, ...compilerLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope",
+            ...(loaders && { from: enclosingDeclaration(node, declarations) }),
+          });
         }
       });
     }
@@ -114,7 +126,9 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     return {
       ...metadata,
       ...(projection?.diagnostics?.length && { diagnostics: [...(metadata.diagnostics ?? []), ...projection.diagnostics] }),
-      ...(unresolvedCalls && { unresolvedCalls }),
+      // Keep the existing calls command's location-only JSON contract.
+      ...(unresolvedCalls && { unresolvedCalls: unresolvedCalls.map(({ file, line, column, reason }) =>
+        ({ file, line, column, reason })) }),
       calls: relationships.map(
         ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),
       ),

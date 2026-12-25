@@ -214,7 +214,7 @@ export const renameAndMove: readonly ExperimentCase[] = [
     modified: {
       "user.ts": "import { state } from './state';\nstate.name = 'Ada';\nimport { getUser } from './destination';\nexport { getUser };",
       "index.ts": "import './user';\nexport { getUser } from './destination';",
-      "destination.ts": "export {};\nimport { state } from './state';\nexport function getUser<T = string>() { return state.name; }",
+      "destination.ts": "export {};\n\nimport { state } from './state';\n\nexport function getUser<T = string>() { return state.name; }",
       "app.ts": "import './user';\nimport { getUser } from './destination';\nexport const name = getUser();",
       "generic.ts": "import './user';\nimport { getUser } from './destination';\nexport const lookup = getUser<string>;",
       "type-ref.ts": "import type { getUser } from './destination';\nexport type Lookup = typeof getUser;",
@@ -237,6 +237,7 @@ export const renameAndMove: readonly ExperimentCase[] = [
         "import { type Details } from './model-types';",
         "import { User } from './model';",
         "export type Record = User & Details;",
+        "",
         "export function getUser(): User { return new User(); }",
       ].join("\n"),
     },
@@ -264,6 +265,7 @@ export const renameAndMove: readonly ExperimentCase[] = [
     },
     modified: {
       "user.ts": [
+        "",
         "import { getUser } from './feature/destination';",
         "export { getUser };",
         "export const existing = 1;",
@@ -276,11 +278,13 @@ export const renameAndMove: readonly ExperimentCase[] = [
         "export function getUser(): User { return { name: 'Ada' }; }",
       ].join("\n"),
       "index.ts": [
+        "import './user';",
         "export { existing } from './user';",
         "export { getUser as lookup } from './feature/destination';",
       ].join("\n"),
       "app.ts": [
         "import { lookup, existing } from './index';",
+        "import './user';",
         "import { existing as original } from './user';",
         "import { getUser as direct } from './feature/destination';",
         "import * as users from './user';",

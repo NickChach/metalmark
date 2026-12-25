@@ -1,7 +1,7 @@
 import { SyntaxKind, type ExportDeclaration, type Node, type ImportDeclaration, type SourceFile, type StringLiteralLikeNode } from "typescript/ast";
 import {
   isCallExpression, isExportDeclaration, isExternalModuleReference, isImportDeclaration,
-  isImportEqualsDeclaration, isNamedExports, isStringLiteralLikeNode,
+  isImportEqualsDeclaration, isImportTypeNode, isLiteralTypeNode, isNamedExports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
 import type { ImportEvidence } from "../../../graph/dependency-graph.ts";
@@ -12,9 +12,9 @@ import { isTypeOnlyImport } from "../../syntax/typescript-imports.ts";
 
 interface ImportSite {
   syntax: Node;
-  specifierNode: StringLiteralLikeNode;
+  specifierNode?: StringLiteralLikeNode;
   kind: ImportEvidence["kind"];
-  lookup: "module-specifier" | "require-call" | "wrapped-dynamic-import";
+  lookup: "module-specifier" | "inline-type" | "require-call" | "wrapped-dynamic-import";
 }
 
 function importKind(statement: ImportDeclaration | ExportDeclaration): ImportEvidence["kind"] {
@@ -36,9 +36,18 @@ function isCommonJsRequire(name: Node, source: SourceFile, checker: Checker, pro
   return binding === "node" || (binding === "unresolved" && (format === ModuleKind.CommonJS || /\.c[jt]s$/iu.test(source.fileName)));
 }
 
-export function collectImportSites(source: SourceFile, { project: { checker, program } }: TypeScriptProjectContext) {
+export function collectImportSites(
+  source: SourceFile, { project: { checker, program } }: TypeScriptProjectContext, loaders?: Set<Node>,
+) {
   const sites: ImportSite[] = [];
   walkTypeScriptNodes(source.statements, node => {
+    // Inline types already have semantic type edges. Only collect missing
+    // module evidence here, preserving the ordinary graph's edge set.
+    if (loaders && isImportTypeNode(node) && isLiteralTypeNode(node.argument)
+      && isStringLiteralLikeNode(node.argument.literal)) {
+      sites.push({ syntax: node, specifierNode: node.argument.literal, kind: "type-only", lookup: "inline-type" });
+      // Keep walking nested import types in generic arguments.
+    }
     if (isImportEqualsDeclaration(node)) {
       const { moduleReference } = node;
       if (isExternalModuleReference(moduleReference) && isStringLiteralLikeNode(moduleReference.expression)) {
@@ -60,8 +69,9 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
     if (!isCallExpression(node)) return;
     const [argument] = node.arguments;
     if (!argument) return;
-    const specifierNode = unwrapExpression(argument);
-    if (!isStringLiteralLikeNode(specifierNode)) return;
+    const value = unwrapExpression(argument);
+    const specifierNode = isStringLiteralLikeNode(value) ? value : undefined;
+    if (!specifierNode && !loaders) return;
     const callee = unwrapExpression(node.expression);
     if (callee.kind === SyntaxKind.ImportKeyword) {
       sites.push({
@@ -69,6 +79,7 @@ export function collectImportSites(source: SourceFile, { project: { checker, pro
         lookup: specifierNode === argument ? "module-specifier" : "wrapped-dynamic-import",
       });
     } else if (node.arguments.length === 1 && isCommonJsRequire(callee, source, checker, program)) {
+      loaders?.add(node);
       sites.push({ syntax: node, specifierNode, kind: "require", lookup: "require-call" });
     }
   });

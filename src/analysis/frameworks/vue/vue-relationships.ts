@@ -5,6 +5,8 @@ import { fileNode, relativeSourcePath } from "../../../graph/source-identity.ts"
 import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
+import type { UnresolvedRelationship } from "../../graph/unresolved.ts";
+import { importTarget, type PackageNode } from "../../relationships/imports/typescript-imports.ts";
 import type { MappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
 import type { mappedDependencies } from "../../source-mapping/mapped-relationships.ts";
 import type { CompilerSite } from "../../source-mapping/source-locations.ts";
@@ -23,8 +25,9 @@ function vueRelationships(
   const components = new Map(documents.map(({ mapping }) => [mapping.source.path, fileNode(mapping.file).id]));
   const templates = new Map<string, (site: CompilerSite) => boolean>();
   const relationships: DependencyRelationship[] = [];
-  const scriptFiles = new Map<string, ReturnType<typeof fileNode>>();
-  const unresolvedCalls: (CompilerSite & { reason: "no-local-target" })[] = [];
+  const importTargets = new Map<string, ReturnType<typeof fileNode> | PackageNode>();
+  const unresolvedCalls: (CompilerSite & { reason: "no-local-target"; endLine: number; endColumn: number })[] = [];
+  const unresolvedImports: UnresolvedRelationship[] = [];
 
   for (const document of documents) {
     const { mapping, script, scriptSetup, template } = document;
@@ -37,7 +40,7 @@ function vueRelationships(
       const resolved = context.resolveModule(specifier, dirname(mapping.path), ModuleKind.ESNext);
       if (resolved && !resolved.isExternalLibraryImport && context.sourceFiles.includes(resolved.resolvedFileName)) {
         const target = fileNode(relativeSourcePath(sources.directory, resolved.resolvedFileName));
-        scriptFiles.set(target.id, target);
+        importTargets.set(target.id, target);
         relationships.push({
           from: owner, kind: "IMPORTS", to: target.id,
           evidence: { ...site(offset), import: { specifier, kind: "runtime", resolution: "typescript" } },
@@ -69,10 +72,32 @@ function vueRelationships(
     }
     templateDependencies(context, document, bindings, registered, props,
       (kind, to, offset) => relationships.push({ from: owner, kind, to, evidence: site(offset) }),
-      offset => unresolvedCalls.push({ ...site(offset), reason: "no-local-target" }),
+      (offset, end) => {
+        const { line: endLine, column: endColumn } = originalLocation(end);
+        unresolvedCalls.push({ ...site(offset), endLine, endColumn, reason: "no-local-target" });
+      },
+      (offset, specifier) => {
+        const location = site(offset);
+        const kind = "dynamic";
+        const origin = { ...location, from: owner, kind: "IMPORTS", importKind: kind } as const;
+        if (specifier === undefined) {
+          unresolvedImports.push({ ...origin, reason: "computed-specifier" });
+          return;
+        }
+        const result = importTarget(sources.directory, mapping.path, specifier,
+          () => context.resolveModule(specifier, dirname(mapping.path), ModuleKind.ESNext));
+        if (result.reason) unresolvedImports.push({ ...origin, specifier, reason: result.reason });
+        if (!result.target) return;
+        const { target, resolution } = result;
+        importTargets.set(target.id, target);
+        relationships.push({
+          from: owner, kind: "IMPORTS", to: target.id,
+          evidence: { ...location, import: { specifier, kind, resolution } },
+        });
+      },
       (code, message, offset) => diagnostics.push({ code, message, severity: "warning", ...site(offset) }));
   }
-  return { relationships, diagnostics, scriptFiles, unresolvedCalls, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
+  return { relationships, diagnostics, importTargets, unresolvedCalls, unresolvedImports, inTemplate: (site: CompilerSite) => templates.get(site.file)?.(site) };
 }
 
 export function reconcileVueRelationships(
@@ -81,7 +106,7 @@ export function reconcileVueRelationships(
 ) {
   const { declarations, moduleNodes, relationships } = projection;
   const vue = vueRelationships(context, sources, index, declarations);
-  if (!vue) return { ...projection, diagnostics: undefined };
+  if (!vue) return { ...projection, diagnostics: undefined, unresolvedImports: [] };
 
   const unresolvedCalls = <T extends CompilerSite>(calls: readonly T[]) => {
     const mapped = projection.unresolvedCalls(calls);
@@ -90,9 +115,9 @@ export function reconcileVueRelationships(
 
   // Generic projection drops imports introduced by the mapper, including
   // the rewritten .js import for an authored external TypeScript script.
-  if (vue.scriptFiles.size) {
-    for (const node of moduleNodes) vue.scriptFiles.delete(node.id);
-    moduleNodes.push(...vue.scriptFiles.values());
+  if (vue.importTargets.size) {
+    for (const node of moduleNodes) vue.importTargets.delete(node.id);
+    moduleNodes.push(...vue.importTargets.values());
   }
   // Template syntax supersedes the generated type-checking expressions. An
   // explicit script type may also have been recovered by the generic collector.
@@ -104,5 +129,5 @@ export function reconcileVueRelationships(
     if (edge.kind === "TYPE_DEPENDS_ON" && sources.mapped.has(edge.evidence.file)) additions.delete(key(edge));
     return true;
   });
-  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls, diagnostics: vue.diagnostics };
+  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls, unresolvedImports: vue.unresolvedImports, diagnostics: vue.diagnostics };
 }

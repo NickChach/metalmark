@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { realpathSync, statSync } from "node:fs";
-import { dirname, relative, resolve } from "node:path";
+import { existsSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 
 export function runGit(directory: string, args: string[], options: { env?: Record<string, string>; allowDifference?: boolean } = {}) {
   const { status, signal, stdout, stderr, error } = spawnSync("git", args, {
@@ -19,9 +19,16 @@ export function runGit(directory: string, args: string[], options: { env?: Recor
 
 export function openGitProject(configFile: string) {
   const requestedPath = resolve(configFile);
+  // Keep the path inside the repository lexical. A directory link in the
+  // checkout may point somewhere different from the one in a selected tree.
   let directory = dirname(requestedPath);
-  while (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+  while (dirname(directory) !== directory && !existsSync(join(directory, ".git"))) {
     directory = dirname(directory);
+  }
+  if (dirname(directory) === directory) {
+    // Git can also discover a worktree through environment configuration.
+    directory = dirname(requestedPath);
+    while (!statSync(directory, { throwIfNoEntry: false })?.isDirectory()) directory = dirname(directory);
   }
   const location = realpathSync(directory);
   const root = runGit(location, ["rev-parse", "--show-toplevel"]).replace(/\r?\n$/u, "");

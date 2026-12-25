@@ -12,7 +12,7 @@ import type { listTypeScriptSymbols } from "../../../src/analysis/symbols/typesc
 import { sourceLocation } from "../../../src/analysis/syntax/typescript-ast.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../src/project/typescript-project.ts";
 import {
-  conflictingAliasProject, document, documents, empty, fidelity, generated, mapperConfig, mappingProject, partialProject, repeat, shifted,
+  conflictingAliasProject, document, documents, empty, fidelity, generated, mapperConfig, mappingProject, output, partialProject, repeat, shifted,
 } from "./mapping-project.ts";
 import { checkMapper, id, invoke, optIn, panel, project, report, vueProject, type Inspection } from "./project.ts";
 
@@ -340,4 +340,21 @@ test("CM-MAPPING / an exact reference rules out a conflicting supplemental alias
     from: "variable:" + panel + "#selected", kind: "REFERENCES", to: id,
     evidence: [{ file: panel, line: 1, column: 25 }],
   }]);
+});
+
+test("CM-MAPPING / chained calls keep both original ranges across supplemental copies", () => {
+  const expression = "f()()";
+  const original = "<panel>🙂 " + expression + "</panel>";
+  const copy = { original: expression };
+  const declaration = "declare const f: () => () => void;\n";
+  const main = output(original, declaration, copy, "; ", copy, "; export {}");
+  const extra = output(original, declaration, copy, "; export {}");
+  using p = project({
+    [panel]: original,
+    "tsconfig.json": mapperConfig({ [original]: { ...main, supplemental: [extra] } }),
+  });
+  const result = report<GraphReport>(p.dir, "-graph", "-include-unresolved", optIn);
+  const calls = result.unresolved?.filter(record => record.file === panel);
+  const site = { file: panel, line: 1, column: 11, endLine: 1, kind: "CALLS", reason: "no-local-target" };
+  assert.deepEqual(calls, [{ ...site, endColumn: 14 }, { ...site, endColumn: 16 }]);
 });
