@@ -185,8 +185,15 @@ In TSX and JSX, Metalmark links component tags to local declarations through `RE
 Vue analysis requires a [TypeScript content mapper](#use-a-typescript-content-mapper). **Only use `-run-external-code` if you trust the
 project and its installed mappers.** TypeScript can run external programs with your user permissions.
 
-For a Vue 3.5 project with `@vue/content-mapper` already installed, register it at the top level of the project's tsconfig. Make sure the
-project's file selection includes the Vue sources. Metalmark never installs a mapper.
+Add `@vue/content-mapper` to the `devDependencies` of the Vue project you're analysing. Metalmark never installs a mapper.
+Run this command from the root of that Vue project.
+
+```sh
+npm install --save-dev @vue/content-mapper
+```
+
+Register the mapper at the top level of the project's tsconfig and make sure the project includes the Vue sources.
+This example targets Vue 3.5.
 
 ```json
 {
