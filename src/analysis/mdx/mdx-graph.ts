@@ -71,6 +71,11 @@ export function remapMdxGraph(
       const site = relocateSite(projection, record);
       if (!site) return [];
       if (site.kind === "CALLS") {
+        const declaration = site.evidence?.declaration;
+        const document = declaration && projectedFiles.get(declaration.file);
+        if (document && declaration && site.evidence) {
+          site.evidence = { ...site.evidence, declaration: relocateSite(document, declaration) };
+        }
         // The exclusive end can be just past the copied MDX segment.
         const last = projection.originalLocation(site.endLine, site.endColumn - 1);
         if (!last) return [];

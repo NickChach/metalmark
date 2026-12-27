@@ -26,7 +26,7 @@ function findDeclaration<T extends Node & { name?: Identifier }>(
       if (file !== target.file) continue;
       const declarations = symbolDeclarations.filter(({ symbol }) => symbol.id === symbolId);
       const node = declarations[0]?.node;
-      if (!node || !matches(node)) continue;
+      if (!node || node.parent !== source || !matches(node)) continue;
       if (source.scriptKind !== ScriptKind.TS && source.scriptKind !== ScriptKind.TSX) break;
 
       const binding = node.name && context.project.checker.getSymbolAtLocation(node.name);

@@ -21,7 +21,7 @@ function packageName(specifier: string): string | undefined {
   return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier)?.[0];
 }
 
-function resolvedPackageName(specifier: string, resolved: ResolvedModule): string | undefined {
+export function resolvedPackageName(specifier: string, resolved: ResolvedModule): string | undefined {
   const requested = packageName(specifier);
   // Use the installed name even when a path mapping supplies a different specifier.
   const path = (resolved.originalPath ?? resolved.resolvedFileName).replaceAll("\\", "/");

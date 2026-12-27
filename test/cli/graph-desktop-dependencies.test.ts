@@ -53,6 +53,9 @@ test("follows desktop startup, mapped members, callback properties and error che
   for (const [target, owner, kind, file, line, column] of expected) {
     expect(report.edges.filter(edge => edge.to === target && edge.kind === kind)).toEqual([
       { from: owner, kind, to: target, evidence: [{ file, line, column }] },
+      ...(target === "function:entry.ts#save" ? [
+        { from: owner + "::toggle", kind, to: target, evidence: [{ file, line, column }] },
+      ] : []),
     ]);
   }
 });

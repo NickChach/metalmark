@@ -1,9 +1,11 @@
 import { parseArgs } from "node:util";
 import { resolveTypeScriptCalls } from "../analysis/relationships/calls/typescript-calls.ts";
+import { callEvidenceHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const callsCommand: ProjectCommand = {
-  description: "Resolve calls and construction sites to local symbols.",
+  description: "Resolve calls and construction sites to local symbols.\n"
+    + "  -include-unresolved adds unresolvedCalls with source ranges, reasons and destinations.\n" + callEvidenceHelp,
   extraUsage: " [--include-unresolved]",
   run(command, args) {
     const { values } = parseArgs({

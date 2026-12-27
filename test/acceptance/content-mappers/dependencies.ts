@@ -149,8 +149,8 @@ test("CM-CALLS / calls and graph attribute setup invocations to their original d
 
 test("CM-CALLS / a shadowing parameter and a built-in remain unresolved at their Vue sites", () => {
   assert.deepEqual(calls().unresolvedCalls?.filter(c => c.file === preview), [
-    { ...site(preview, 4, 10), reason: "no-local-target" },
-    { ...site(preview, 6, 15), reason: "no-local-target" },
+    { ...site(preview, 4, 10), endLine: 4, endColumn: 19, destination: "dynamic", evidence: { basis: "parameter" }, reason: "no-local-target" },
+    { ...site(preview, 6, 15), endLine: 6, endColumn: 24, destination: "standard-library", evidence: { basis: "value-binding" }, reason: "no-local-target" },
   ]);
   assert.deepEqual(calls().calls.filter(c => c.file === preview), []);
   assert.deepEqual(vue().edges.filter(e => e.kind !== "IMPORTS" && e.evidence.some(s => s.file === preview)), []);
@@ -236,8 +236,8 @@ test("CM-CALLS / authored calls to hidden targets remain unresolved once per ori
   const result = observe<Calls>(hiddenTargetProject, "-calls", "-include-unresolved")();
   assert.deepEqual(result.calls, []);
   assert.deepEqual(result.unresolvedCalls?.filter(c => c.file !== utility).sort((a, b) => a.file.localeCompare(b.file)), [
-    { ...site(panel, 1, 23), reason: "no-local-target" },
-    { ...site("src/consumer.ts", 2, 1), reason: "no-local-target" },
+    { ...site(panel, 1, 23), endLine: 1, endColumn: 32, destination: "unknown", reason: "no-local-target" },
+    { ...site("src/consumer.ts", 2, 1), endLine: 2, endColumn: 12, destination: "unknown", reason: "no-local-target" },
   ]);
 });
 

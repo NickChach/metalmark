@@ -6,7 +6,7 @@ import { sourceMappings, type MappedSource } from "../../project/content-mappers
 import { declarationLocation, mappedDeclarationScopes, mappedStatements } from "../source-mapping/declaration-scope.ts";
 import { generatedBindings } from "../source-mapping/generated-bindings.ts";
 import { resolveLiteralModule } from "../syntax/typescript-imports.ts";
-import { locatedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
+import { indexedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 
 export interface TopLevelSymbol extends Pick<TopLevelDeclaration, "kind" | "name" | "file" | "line" | "column"> {
@@ -27,6 +27,7 @@ export interface SourceDeclarations {
   statements: readonly Statement[];
   file: string;
   declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>;
+  topLevel: ReadonlySet<Node>;
   symbolDeclarations: readonly SymbolDeclaration[];
 }
 
@@ -55,11 +56,12 @@ function indexSourceDeclarations(
   scopeSuffix: ReturnType<typeof mappedDeclarationScopes>,
 ): IndexedSourceFile {
   const declarations = new Map<Node, TopLevelSymbol[]>();
+  const topLevel = new Set<Node>();
   const variableBindings = new Map<Node, TopLevelSymbol>();
   const symbolDeclarations: SymbolDeclaration[] = [];
   const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
   const statements = mapping ? mappedStatements(mapping) : source.statements;
-  for (const declaration of locatedDeclarations(source, path, statements)) {
+  for (const declaration of indexedDeclarations(source, path, statements)) {
     const identity = getSymbolIdentity(directory, declaration);
     const { node, nameNode, kind, name, line, column, hasImplementation } = declaration;
     const originalLocation = mapping && declarationLocation(mapping, declaration, generated.hidden);
@@ -84,6 +86,7 @@ function indexSourceDeclarations(
       declarations.set(node, [symbol]);
     }
 
+    if (!declaration.scoped) topLevel.add(node);
     const earlier = representatives.get(symbol.id);
     if (!earlier || (hasImplementation && !earlier.hasImplementation)) {
       representatives.set(symbol.id, { symbol, hasImplementation });
@@ -93,7 +96,7 @@ function indexSourceDeclarations(
   return {
     source, mapping, statements,
     file: relativeSourcePath(directory, path),
-    declarations,
+    declarations, topLevel,
     variableBindings,
     symbolDeclarations,
     symbols: Array.from(representatives.values(), ({ symbol }) => symbol),

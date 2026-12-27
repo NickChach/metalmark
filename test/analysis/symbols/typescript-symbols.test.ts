@@ -32,6 +32,10 @@ test("function IDs distinguish modules and survive declaration line shifts", () 
         line: 2, column: 10, inferredType: "() => () => void",
       },
       {
+        id: "function:admin.ts#getUser::nested", kind: "function", name: "getUser::nested", file: "admin.ts",
+        line: 3, column: 12, inferredType: "() => void",
+      },
+      {
         id: "function:users.ts#getUser", kind: "function", name: "getUser", file: "users.ts",
         line: 1, column: 17, inferredType: "() => string",
       },
@@ -41,7 +45,8 @@ test("function IDs distinguish modules and survive declaration line shifts", () 
   writeFileSync(usersPath, `\n${usersSource}`);
   expect(listTypeScriptSymbols(configPath).symbols).toEqual([
     before.symbols[0],
-    { ...before.symbols[1], line: 2 },
+    before.symbols[1],
+    { ...before.symbols[2], line: 2 },
   ]);
 });
 

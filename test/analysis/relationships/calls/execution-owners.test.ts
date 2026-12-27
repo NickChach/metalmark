@@ -56,13 +56,17 @@ test("tracks local functions and file calls while respecting shadowing and the p
       file: "checkout.ts", line: 10, column: 13,
     }],
     calls: [
+      ["function:checkout.ts#checkout", 4, 29, "variable:checkout.ts#checkout::price"],
       ["function:checkout.ts#checkout", 5, 23],
       ["function:checkout.ts#checkout", 6, 26],
+      ["function:checkout.ts#checkout", 9, 27],
       ["function:checkout.ts#checkout", 11, 3],
+      ["function:checkout.ts#checkout::nested", 5, 23],
+      ["variable:checkout.ts#checkout::callback", 6, 26],
+      ["method:checkout.ts#checkout::item.method", 7, 29],
       ["file:checkout.ts", 14, 1],
-    ].map(([callerId, line, column]) => ({
-      callerId,
-      calleeId: "function:checkout.ts#price",
+    ].map(([callerId, line, column, calleeId = "function:checkout.ts#price"]) => ({
+      callerId, calleeId,
       file: "checkout.ts",
       line,
       column,
@@ -176,6 +180,7 @@ test("attributes class initialization calls to the top-level class", () => {
     ["class:checkout.ts#Child", "function:checkout.ts#chooseBase", 7],
     ["class:checkout.ts#Child", "function:checkout.ts#initialize", 9],
     ["class:checkout.ts#Child", "function:checkout.ts#stored", 10],
+    ["variable:checkout.ts#Child::later", "function:checkout.ts#stored", 10],
   ]);
 });
 
@@ -270,12 +275,16 @@ test("attributes default callbacks to their parameter or destructured binding ow
       "export function execute(callback = (() => work())) { return callback(); }",
       "export const { run = function () { return work(); }, other = 0 } = {};",
       "export function stored() { return [{ callback: () => work() }]; }",
+      "export function returned() { return function* iterate() { yield work(); }; }",
+      "export const arrow = () => () => work();",
     ].join("\n"),
   });
   const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   expect(graph.incoming.get("function:checkout.ts#work")?.map(edge => [edge.kind, edge.from])).toEqual([
     ["CALLS", "function:checkout.ts#execute"],
+    ["CALLS", "function:checkout.ts#returned"],
+    ["CALLS", "variable:checkout.ts#arrow"],
     ["CALLS", "variable:checkout.ts#run"],
   ]);
 });

@@ -3,7 +3,7 @@ import {
   isAccessorDeclaration, isCallExpression, isClassDeclaration, isEnumMember, isObjectLiteralExpression,
   isPropertyDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
-import type { Checker } from "typescript/sync";
+import { callClassifier, type CallDestination, type UnresolvedCall } from "./call-destination.ts";
 import { enclosingDeclaration } from "../../graph/unresolved.ts";
 import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
@@ -11,12 +11,12 @@ import { projectRelationships, withIpcOwnership } from "../../source-mapping/rel
 import { outerExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
-import { isInvocation, resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
+import { callBinding, isInvocation, resolveTypeScriptCall, type Invocation } from "./typescript-call-targets.ts";
 import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "../../symbols/typescript-declaration-index.ts";
 import type { ProjectInput } from "../../../project/project-input.ts";
-import { withTypeScriptProject } from "../../../project/typescript-project.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
 
 interface ResolvedCall {
@@ -27,31 +27,30 @@ interface ResolvedCall {
   column: number;
 }
 
-interface UnresolvedCall extends Pick<ResolvedCall, "file" | "line" | "column"> {
-  from?: string;
-  endLine: number;
-  endColumn: number;
-  reason: "unsupported-scope" | "no-local-target";
-}
-
 export function collectTypeScriptCalls(
-  checker: Checker, index: TypeScriptDeclarationIndex,
+  context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex,
   { includeCallTypes = false, includeUnresolved = false, loaders }: {
     includeCallTypes?: boolean; includeUnresolved?: boolean; loaders?: ReadonlySet<Node>;
   } = {},
 ) {
+  const { checker } = context.project;
+  const classify = includeUnresolved ? callClassifier(context, index) : undefined;
   const { nodes, relationships, forFile } = fileRelationships();
   const unresolvedCalls: UnresolvedCall[] = [];
   const resolveCallTypes = includeCallTypes ? genericCallDependencies(checker, index) : undefined;
 
-  for (const { source, file, declarations } of index.sourceFiles()) {
+  for (const { source, file, declarations, topLevel } of index.sourceFiles()) {
     const { ownerFile, emit } = forFile(file);
+    const destinations = new Map<Invocation, CallDestination>();
     const resolvedSites = new Map<Invocation, CompilerTarget[]>();
     function resolveSite(call: Invocation) {
       let site = resolvedSites.get(call);
       if (!site) {
         site = [];
-        const target = resolveTypeScriptCall(call, checker, index);
+        const binding = callBinding(call, checker, index);
+        const target = resolveTypeScriptCall(call, checker, index, binding);
+        if (classify && !target) destinations.set(call, classify(binding));
+        if (classify && target && index.generatedIds.has(target.id)) destinations.set(call, { destination: "unknown" });
         if (target) {
           site.push({ kind: "CALLS", to: target.id, evidence: { file, ...compilerLocation(source, call) } });
           if (resolveCallTypes && isCallExpression(call)) {
@@ -68,7 +67,7 @@ export function collectTypeScriptCalls(
       return site;
     }
 
-    const options = { includeInlineCallbacks: true, includeReturnedObjectMembers: true, includeLocalFunctions: true };
+    const options = { includeInlineCallbacks: true, includeReturnedCallables: true, includeLocalFunctions: true };
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement, declarations);
       if (!roots.length) continue;
@@ -91,8 +90,8 @@ export function collectTypeScriptCalls(
     }
     walkCallsInExecutionScope(source.statements, call => {
       for (const site of resolveSite(call)) emit({ from: ownerFile.id, ...site });
-    }, { ...options, skipDeclarations: declarations });
-    if (includeUnresolved) {
+    }, { ...options, skipDeclarations: topLevel });
+    if (classify) {
       walkTypeScriptNodes(source.statements, node => {
         if (!isInvocation(node) || loaders?.has(node) || (isCallExpression(node) && node.expression.kind === SyntaxKind.ImportKeyword)) return;
         const site = resolvedSites.get(node);
@@ -101,6 +100,7 @@ export function collectTypeScriptCalls(
         if (!site?.some(edge => edge.kind === "CALLS" && !index.generatedIds.has(edge.to))) {
           const end = source.getLineAndCharacterOfPosition(node.end);
           unresolvedCalls.push({
+            ...destinations.get(node) ?? classify(callBinding(node, checker, index)),
             endLine: end.line + 1, endColumn: end.character + 1,
             file, ...compilerLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope",
             ...(loaders && { from: enclosingDeclaration(node, declarations) }),
@@ -114,9 +114,8 @@ export function collectTypeScriptCalls(
 
 export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnresolved = false } = {}) {
   return withTypeScriptProject(configFile, context => {
-    const { checker } = context.project;
     const index = indexTypeScriptDeclarations(context);
-    const calls = collectTypeScriptCalls(checker, index, { includeUnresolved });
+    const calls = collectTypeScriptCalls(context, index, { includeUnresolved });
     const inputs = withIpcOwnership(context, { calls: calls.relationships });
     const projection = projectRelationships(context, inputs);
     const relationships = projection?.relationships.filter(edge => edge.kind === "CALLS") ?? inputs.relationships;
@@ -126,9 +125,7 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     return {
       ...metadata,
       ...(projection?.diagnostics?.length && { diagnostics: [...(metadata.diagnostics ?? []), ...projection.diagnostics] }),
-      // Keep the existing calls command's location-only JSON contract.
-      ...(unresolvedCalls && { unresolvedCalls: unresolvedCalls.map(({ file, line, column, reason }) =>
-        ({ file, line, column, reason })) }),
+      ...(unresolvedCalls && { unresolvedCalls }),
       calls: relationships.map(
         ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),
       ),

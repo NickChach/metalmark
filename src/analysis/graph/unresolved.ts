@@ -1,3 +1,4 @@
+import type { UnresolvedCall } from "../relationships/calls/call-destination.ts";
 import type { Node } from "typescript/ast";
 import type { ImportEvidence } from "../../graph/dependency-graph.ts";
 import type { CompilerSite } from "../source-mapping/source-locations.ts";
@@ -6,7 +7,7 @@ import type { SourceDeclarations } from "../symbols/typescript-declaration-index
 export type UnresolvedRelationship = CompilerSite & { from?: string } & (
   | { kind: "IMPORTS"; importKind: ImportEvidence["kind"]; specifier?: string;
       reason: "computed-specifier" | "unresolved-module" | "relative-path" | "unknown-package" }
-  | { kind: "CALLS"; endLine: number; endColumn: number; reason: "unsupported-scope" | "no-local-target" }
+  | UnresolvedCall & { kind: "CALLS" }
 );
 
 export function enclosingDeclaration(node: Node, declarations: SourceDeclarations["declarations"]) {

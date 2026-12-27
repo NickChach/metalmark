@@ -67,17 +67,18 @@ test("resolves statically named calls through namespace re-exports and expressio
       "  const indirect = ns; indirect.price();",
       '  ns[("price")]();',
       '  barrel[("rates")][("price")]();',
+      "  let mutable = ns; mutable.price();",
       "}",
     ].join("\n"),
   });
 
   const { calls } = resolveTypeScriptCalls(configPath);
-  expect(calls).toEqual([6, 7, 8, 9, 10, 11, 12, 14, 15].map(line => ({
+  expect(calls).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(line => ({
     callerId: "function:checkout.ts#checkout",
     calleeId: "function:pricing.ts#price",
     file: "checkout.ts",
     line,
-    column: 3,
+    column: line === 13 ? 24 : 3,
   })));
 });
 
@@ -133,6 +134,7 @@ test("resolves calls through top-level variable bindings", () => {
     [checkout, wrapped, 7],
     [checkout, "variable:checkout.ts#current", 8],
     [checkout, "variable:pricing.ts#quote", 9],
+    ["variable:checkout.ts#wrapped::nested", price, 3],
   ]);
 });
 

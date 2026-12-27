@@ -144,10 +144,10 @@ test("snapshot / inherited paths and re-exports redirect an unchanged consumer",
 test("snapshot / a cycle and a compiler error appear and disappear", () => {
   using repo = createTempDirectory("graph-cycle");
   const dir = repo.path;
-  const clean = { "tsconfig.json": settings, "a.ts": "import './b';", "b.ts": "export {};" };
+  const clean = { "tsconfig.json": settings, "a.ts": "import './b';", "b.ts": "export {}; Math.random();" };
   writeFixtureFiles(dir, clean);
   commitBaseline(dir);
-  const broken = { ...clean, "b.ts": "import './a'; import 'absent';" };
+  const broken = { ...clean, "b.ts": "import './a'; import 'absent'; function run(cb: () => void) { cb(); }" };
   writeFixtureFiles(dir, broken);
   git(dir, "add", "b.ts");
   writeFixtureFiles(dir, clean);
@@ -159,7 +159,9 @@ test("snapshot / a cycle and a compiler error appear and disappear", () => {
       ? [["file:a.ts", "file:b.ts"], ["file:b.ts", "file:a.ts"]]
       : [["file:a.ts", "file:b.ts"]]);
     assert.equal(!!graph.diagnostics?.some(item => item.code === "TS2882"), cycle);
-    assert.equal(graph.unresolved?.length, cycle ? 1 : 0);
+    assert.equal(graph.unresolved?.length, cycle ? 2 : 1);
+    assert.deepEqual(graph.unresolved?.flatMap(site => site.kind === "CALLS" ? [site.destination] : []),
+      [cycle ? "dynamic" : "standard-library"]);
   }
 });
 

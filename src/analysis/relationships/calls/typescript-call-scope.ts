@@ -3,11 +3,11 @@ import {
   isAccessorDeclaration, isArrowFunction, isBindingElement, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
   isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExportAssignment, isExpressionWithTypeArguments,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isMethodDeclaration, isNewExpression,
-  isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration, isReturnStatement,
+  isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration,
   isTaggedTemplateExpression, isTypeNode,
   isVariableDeclaration,
 } from "typescript/ast/is";
-import { outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { isDirectlyReturned, isReturnedObjectMember, outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { isInvocation, type Invocation } from "./typescript-call-targets.ts";
 
 function classHeaderExpressions(declaration: ClassLikeDeclaration): Node[] {
@@ -88,22 +88,11 @@ function runsInline(node: Expression, includeInlineCallbacks: boolean): boolean 
     || (includeInlineCallbacks && (parent.arguments?.some(argument => argument === expression) ?? false));
 }
 
-function isReturnedObjectMember(member: Node): boolean {
-  const object = member.parent;
-  if (!object || !isObjectLiteralExpression(object)) return false;
-  const expression = outerExpression(object);
-  const parent = expression.parent;
-  return !!parent && (
-    (isReturnStatement(parent) && parent.expression === expression)
-    || (isArrowFunction(parent) && parent.body === expression)
-  );
-}
-
 interface WalkCallOptions {
   includeInlineCallbacks?: boolean;
-  includeReturnedObjectMembers?: boolean;
+  includeReturnedCallables?: boolean;
   includeLocalFunctions?: boolean;
-  skipDeclarations?: ReadonlyMap<Node, unknown>;
+  skipDeclarations?: Pick<ReadonlySet<Node>, "has">;
 }
 
 export function walkCallsInExecutionScope(
@@ -111,7 +100,7 @@ export function walkCallsInExecutionScope(
   visit: (call: Invocation) => void,
   {
     includeInlineCallbacks = false,
-    includeReturnedObjectMembers = false,
+    includeReturnedCallables = false,
     includeLocalFunctions = false,
     skipDeclarations,
   }: WalkCallOptions = {},
@@ -128,7 +117,8 @@ export function walkCallsInExecutionScope(
               && parent.initializer === expression)
             || (isExportAssignment(parent) && !parent.isExportEquals && parent.expression === expression)
           ))
-          || (includeReturnedObjectMembers && parent && isPropertyAssignment(parent) && isReturnedObjectMember(parent))) {
+          || (includeReturnedCallables && (isDirectlyReturned(node)
+            || (parent && isPropertyAssignment(parent) && isReturnedObjectMember(parent))))) {
           return [...node.parameters, node.body];
         }
       }
@@ -137,7 +127,7 @@ export function walkCallsInExecutionScope(
       }
       const name = "name" in node ? node.name : undefined;
       const roots = name && isComputedPropertyName(name) ? [name.expression] : [];
-      if (includeReturnedObjectMembers && (isMethodDeclaration(node) || isAccessorDeclaration(node))
+      if (includeReturnedCallables && (isMethodDeclaration(node) || isAccessorDeclaration(node))
         && node.body && isReturnedObjectMember(node)) {
         return [...roots, ...parameterCallRoots(node.parameters), node.body];
       }

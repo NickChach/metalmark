@@ -225,7 +225,7 @@ test("prioritises tests constructing an indexed property through a static key", 
       'test("direct", () => { new registry.Service(); });',
       'test("literal", () => { new registry["Service"](); });',
       'const key = "Service";',
-      'test("dynamic", () => { new registry[key](); });',
+      'test("constant", () => { new registry[key](); });',
     ].join("\n"),
   });
   const property = "property:services.ts#registry.Service";
@@ -233,7 +233,7 @@ test("prioritises tests constructing an indexed property through a static key", 
   expect(graph.diagnostics).toBeUndefined();
   for (const kind of ["CALLS", "TESTS"]) {
     const edges = graph.edges.filter(edge => edge.kind === kind && edge.to === property);
-    expect(edges.flatMap(edge => edge.evidence.map(site => site.line))).toEqual([3, 4]);
+    expect(edges.flatMap(edge => edge.evidence.map(site => site.line))).toEqual([3, 4, 6]);
   }
   const { tests } = testsForSymbols(config, ["class:services.ts#Service"]);
   expect(tests.map(t => [t.file, t.distance])).toEqual([["services.test.ts", 2]]);
@@ -349,6 +349,9 @@ test("tracks Playwright helpers through inline tests and suites", () => {
       { file: testPath, line: 7, column: 40 },
       { file: testPath, line: 12, column: 37 },
     ],
+  }, {
+    from: `file:${testPath}`, kind: "TESTS", to: `variable:${testPath}#<file>::read`,
+    evidence: [{ file: testPath, line: 8, column: 5 }],
   }]);
 });
 

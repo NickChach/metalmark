@@ -1,9 +1,11 @@
+import { NodeFlags } from "typescript/ast";
 import type { DefaultKeyword, Identifier, Node, SourceFile, Statement } from "typescript/ast";
 import {
+  isArrowFunction, isFunctionExpression, isIdentifier, isVariableDeclaration, isPropertyAssignment, isClassLikeDeclaration, isModuleDeclaration, isMethodDeclaration,
   isClassDeclaration, isDefaultKeyword, isEnumDeclaration, isFunctionDeclaration, isInterfaceDeclaration,
   isTypeAliasDeclaration, isVariableStatement,
 } from "typescript/ast/is";
-import { sourceLocation } from "../syntax/typescript-ast.ts";
+import { isReturnedObjectMember, staticPropertyName, sourceLocation, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingIdentifiers } from "../syntax/typescript-binding-patterns.ts";
 import { memberDeclarations, type MemberDeclaration } from "./typescript-member-declarations.ts";
 
@@ -19,6 +21,7 @@ export interface TopLevelDeclaration {
 }
 
 interface LocatedDeclaration extends TopLevelDeclaration {
+  scoped?: true;
   node: Node;
   nameNode: Node;
 }
@@ -76,4 +79,59 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string, state
 
 export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string): TopLevelDeclaration[] {
   return Array.from(locatedDeclarations(sourceFile, file), ({ node, nameNode, ...declaration }) => declaration);
+}
+
+// Index named callable values without turning every local binding into a graph node.
+export function indexedDeclarations(source: SourceFile, file: string, statements: readonly Statement[]) {
+  const result = Array.from(locatedDeclarations(source, file, statements));
+  const owners = new Map(result.map(entry => [entry.node, entry.name]));
+  const used = new Set(result.map(entry => entry.kind + ":" + entry.name));
+  const scopes = new Map<Node, Map<string, string>>();
+
+  function add(kind: TopLevelDeclaration["kind"], node: Node, nameNode: Node, local: string) {
+    let owner = node.parent;
+    while (owner && !owners.has(owner)) owner = owner.parent;
+    const base = (owner ? owners.get(owner) : "<file>") + "::" + local;
+    // Overloads share a lexical scope. Disjoint blocks with the same spelling do not.
+    const scope = node.parent!;
+    const names = scopes.get(scope) ?? new Map<string, string>();
+    scopes.set(scope, names);
+    const key = kind + ":" + base;
+    let name = names.get(key);
+    if (!name) {
+      name = base;
+      for (let i = 2; used.has(kind + ":" + name); i++) name = base + "#" + i;
+      names.set(key, name);
+      used.add(kind + ":" + name);
+    }
+    owners.set(node, name);
+    result.push({ scoped: true, kind, name, node, nameNode, file, ...sourceLocation(source, nameNode),
+      hasImplementation: !isFunctionDeclaration(node) || !!node.body });
+  }
+
+  walkTypeScriptNodes(statements, node => {
+    if (isModuleDeclaration(node) || (isClassLikeDeclaration(node) && !owners.has(node))) return [];
+    if (owners.has(node)) return;
+    if (isFunctionDeclaration(node) && node.name) {
+      add("function", node, node.name, node.name.text);
+    } else if (isMethodDeclaration(node) && isReturnedObjectMember(node)) {
+      const member = staticPropertyName(node.name);
+      if (member) add("method", node, node.name, "<return>." + member.key);
+    } else if (isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer
+      && (node.parent.flags & NodeFlags.Const)) {
+      const value = unwrapExpression(node.initializer);
+      if (isArrowFunction(value) || isFunctionExpression(value)) {
+        add("variable", node, node.name, node.name.text);
+      }
+      for (const member of memberDeclarations(node)) {
+        if (member.kind !== "method") {
+          if (!isPropertyAssignment(member.node)) continue;
+          const initializer = unwrapExpression(member.node.initializer);
+          if (!isArrowFunction(initializer) && !isFunctionExpression(initializer)) continue;
+        }
+        add(member.kind, member.node, member.nameNode, member.name);
+      }
+    }
+  });
+  return result;
 }

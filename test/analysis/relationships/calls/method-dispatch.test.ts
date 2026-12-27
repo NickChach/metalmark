@@ -62,6 +62,7 @@ test("traces class method calls to their declared targets and through their bodi
       [checkout, "method:service.ts#Service%237", 8],
       [checkChild, childRun, 10],
       ["function:checkout.ts#checkContract", "method:service.ts#Contract%23run", 11],
+      ["function:checkout.ts#checkComputed", named, 13],
       [run, helper, 6],
       [run, "method:service.ts#Service%23%23log", 6],
       ["method:service.ts#Service.create", "class:service.ts#Service", 9],

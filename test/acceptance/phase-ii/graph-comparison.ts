@@ -253,7 +253,7 @@ test("full graph retains changed evidence on a surviving import edge", () => {
 });
 
 test("graph options preserve transformation rejections and require an expanded report", () => {
-  using fixture = createProjectPair({ baseline: { "x.ts": "export const x = 1;", "entry.ts": "import './x';" }, modified: {}, args: [] });
+  using fixture = createProjectPair({ baseline: { "x.ts": "export const x = 1;", "entry.ts": "import './x';\nfunction run() { return parseInt('1'); }" }, modified: {}, args: [] });
   const before = snapshotFixture(fixture.before);
   const valid = ["--remove-import", "entry.ts:1:1"];
   const rejected = runBuiltProjectCommand(fixture.before, "experiment", [...valid, "--include-unresolved"]);
@@ -262,7 +262,13 @@ test("graph options preserve transformation rejections and require an expanded r
   assert.match(rejected.stderr, /--include-unresolved requires --include-graph for experiments/);
   const accepted = runBuiltProjectCommand(fixture.before, "experiment", [...valid, "--include-graph", "--include-unresolved"]);
   assert.equal(accepted.status, 0, accepted.stderr);
-  assert.deepEqual(JSON.parse(accepted.stdout).graph.unresolved, []);
+  assert.equal(JSON.parse(accepted.stdout).graph.unresolved[0].destination, "standard-library");
+  const shadowed = runBuiltProjectCommand(fixture.before, "experiment", [
+    "--symbol", "function:entry.ts#run", "--parameters", "parseInt: (s: string) => number",
+    "--include-graph", "--include-unresolved",
+  ]);
+  assert.equal(shadowed.status, 0, shadowed.stderr);
+  assert.deepEqual(JSON.parse(shadowed.stdout).graph.unresolved.map((site: { destination: string }) => site.destination), ["dynamic"]);
   for (const args of [
     ["--include-graph", "--symbol", "variable:x.ts#x", "--delete-function"],
     ["--include-graph", "--delete-function", "--rename", "y"],

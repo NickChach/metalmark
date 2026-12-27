@@ -82,6 +82,12 @@ test("impact finds all 18 IPC unwrap calls in returned methods and node:test cal
       evidence: [...testsEdge.evidence, { file: testPath, line: 8, column: 24 }, { file: testPath, line: 12, column: 40 }],
     }] },
     { id: desktopId, distance: 1, targetId, path: [desktopEdge] },
+    ...[
+      { id: `property:${desktopPath}#desktopAPI::unrelated.run`, file: desktopPath, line: 3, column: 34 },
+      { id: `variable:${testPath}#<file>::unused`, file: testPath, line: 8, column: 24 },
+    ].map(({ id, ...site }) => ({ id, distance: 1, targetId, path: [
+      { from: id, kind: "CALLS", to: targetId, evidence: [site] },
+    ] })),
     {
       id: appId, distance: 2, targetId,
       path: [

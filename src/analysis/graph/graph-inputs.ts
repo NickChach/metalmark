@@ -35,7 +35,7 @@ export function collectGraphInputs(
     ? formatInferredSymbolTypes(checker, index, inferredTypes)
     : index.symbols;
   const imports = collectTypeScriptImports(context, index, includeUnresolved);
-  const calls = collectTypeScriptCalls(checker, index, {
+  const calls = collectTypeScriptCalls(context, index, {
     includeCallTypes: true, includeUnresolved, loaders: imports.loaders,
   });
   const unresolved: UnresolvedRelationship[] | undefined = calls.unresolvedCalls && [

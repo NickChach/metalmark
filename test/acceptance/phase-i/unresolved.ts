@@ -31,7 +31,8 @@ export function unresolvedCases(cli: string) {
       assert.deepEqual(graph.unresolved, [
         ...[2, 3, 4, 5].map(line => ({ ...owner, line, kind: "IMPORTS", reason: "computed-specifier",
           importKind: line === 5 ? "require" : "dynamic" })),
-        { ...owner, line: 6, endLine: 6, endColumn: 7, kind: "CALLS", reason: "no-local-target" },
+        { ...owner, line: 6, endLine: 6, endColumn: 7, kind: "CALLS", reason: "no-local-target",
+          destination: "dynamic", evidence: { basis: "parameter" } },
       ]);
       assert.ok(!graph.edges.some(edge => edge.kind === "IMPORTS" || edge.kind === "CALLS"));
       assert.deepEqual(project.graph(), graph);
@@ -95,12 +96,12 @@ export function unresolvedCases(cli: string) {
     { name: "gaps.chained", run() {
       using project = fixture("export function run(f: () => () => void) {\n  f()();\n  f()(\n  );\n}");
       const graph = project.graph();
-      const site = { file: "main.cts", column: 3, from: "function:main.cts#run", kind: "CALLS", reason: "no-local-target" };
+      const site = { file: "main.cts", column: 3, from: "function:main.cts#run", kind: "CALLS", destination: "dynamic", reason: "no-local-target" };
       assert.deepEqual(graph.unresolved, [
-        { ...site, line: 2, endLine: 2, endColumn: 6 },
-        { ...site, line: 2, endLine: 2, endColumn: 8 },
-        { ...site, line: 3, endLine: 3, endColumn: 6 },
-        { ...site, line: 3, endLine: 4, endColumn: 4 },
+        { ...site, evidence: { basis: "parameter" }, line: 2, endLine: 2, endColumn: 6 },
+        { ...site, evidence: { basis: "runtime-value" }, line: 2, endLine: 2, endColumn: 8 },
+        { ...site, evidence: { basis: "parameter" }, line: 3, endLine: 3, endColumn: 6 },
+        { ...site, evidence: { basis: "runtime-value" }, line: 3, endLine: 4, endColumn: 4 },
       ]);
       assert.deepEqual(project.graph(), graph);
     } },

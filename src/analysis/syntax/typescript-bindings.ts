@@ -50,17 +50,21 @@ export function isNamespaceReference(expression: Expression, checker: Checker): 
   return !!binding && !!(binding.flags & SymbolFlags.Module);
 }
 
-type MemberAccess = NonNullable<ReturnType<typeof staticMemberAccess>>;
+type MemberAccess = Pick<NonNullable<ReturnType<typeof staticMemberAccess>>, "receiver" | "key">;
 
 export function isModuleMember(access: MemberAccess, target: Symbol, checker: Checker, index: TypeScriptDeclarationIndex) {
-  return isNamespaceReference(access.receiver, checker) || awaitedImportMember(access, checker, index)?.id === target.id;
+  return isNamespaceReference(access.receiver, checker) || importedMember(access, checker, index)?.id === target.id;
 }
 
 /** Resolve the actual export independently of any type assertion on the receiver. */
-export function awaitedImportMember({ receiver, key }: MemberAccess, checker: Checker, index: TypeScriptDeclarationIndex) {
+export function importedMember({ receiver, key }: MemberAccess, checker: Checker, index: TypeScriptDeclarationIndex) {
   let value = unwrapExpression(receiver);
-  if (isIdentifier(value)) {
-    const binding = checker.getSymbolAtLocation(value);
+  const seen = new Set<number>();
+  while (isIdentifier(value)) {
+    const binding = resolveAlias(checker, checker.getSymbolAtLocation(value));
+    if (!binding || seen.has(binding.id)) return;
+    if (binding.flags & SymbolFlags.Module) return resolveAlias(checker, checker.getMemberInModuleExports(binding, key));
+    seen.add(binding.id);
     const declaration = binding?.valueDeclaration?.resolve();
     if (!declaration || !isVariableDeclaration(declaration) || !isIdentifier(declaration.name) || !declaration.initializer
       || !declaration.parent || !(declaration.parent.flags & NodeFlags.Const)) return;

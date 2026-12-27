@@ -1,3 +1,4 @@
+import type { UnresolvedCall } from "../../relationships/calls/call-destination.ts";
 import { dirname } from "node:path";
 import { ModuleKind } from "typescript/sync";
 import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
@@ -26,7 +27,7 @@ function vueRelationships(
   const templates = new Map<string, (site: CompilerSite) => boolean>();
   const relationships: DependencyRelationship[] = [];
   const importTargets = new Map<string, ReturnType<typeof fileNode> | PackageNode>();
-  const unresolvedCalls: (CompilerSite & { reason: "no-local-target"; endLine: number; endColumn: number })[] = [];
+  const unresolvedCalls: UnresolvedCall[] = [];
   const unresolvedImports: UnresolvedRelationship[] = [];
 
   for (const document of documents) {
@@ -74,7 +75,7 @@ function vueRelationships(
       (kind, to, offset) => relationships.push({ from: owner, kind, to, evidence: site(offset) }),
       (offset, end) => {
         const { line: endLine, column: endColumn } = originalLocation(end);
-        unresolvedCalls.push({ ...site(offset), endLine, endColumn, reason: "no-local-target" });
+        unresolvedCalls.push({ ...site(offset), endLine, endColumn, destination: "unknown", reason: "no-local-target" });
       },
       (offset, specifier) => {
         const location = site(offset);

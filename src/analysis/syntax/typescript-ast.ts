@@ -1,6 +1,6 @@
 import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
-  isAsExpression, isBigIntLiteral, isComputedPropertyName, isElementAccessExpression, isExpressionWithTypeArguments,
+  isArrowFunction, isObjectLiteralExpression, isReturnStatement, isAsExpression, isBigIntLiteral, isComputedPropertyName, isElementAccessExpression, isExpressionWithTypeArguments,
   isIdentifier, isNonNullExpression, isNumericLiteral,
   isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression,
   isStringLiteralLikeNode, isTypeAssertion,
@@ -78,4 +78,18 @@ export function walkTypeScriptNodes(roots: readonly Node[], visit: (node: Node) 
       pending.push(next[index]);
     }
   }
+}
+
+export function isReturnedObjectMember(member: Node): boolean {
+  const object = member.parent;
+  return !!object && isObjectLiteralExpression(object) && isDirectlyReturned(object);
+}
+
+export function isDirectlyReturned(node: Node): boolean {
+  const expression = outerExpression(node);
+  const parent = expression.parent;
+  return !!parent && (
+    (isReturnStatement(parent) && parent.expression === expression)
+    || (isArrowFunction(parent) && parent.body === expression)
+  );
 }

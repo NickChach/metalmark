@@ -35,7 +35,7 @@ The [contract](phase-i/contract.ts) maps the seven deliverables in [roadmap §17
 | --- | --- | --- |
 | Ingestion and diagnostics | Root selection, inherited configs, project references, local versus external declarations, logical paths, clean and partial programs, compiler options that affect diagnostics | Compiler file metadata filters, config/program errors, solution-only warnings, diagnostic collection and deduplication |
 | Symbols and signatures | Declaration and binding kinds, explicit versus inferred types, overload and implementation locations, member naming, constructor properties, callbacks, line shifts | Declaration indexing and representative selection, inferred type filtering, owner lookup, ID encoding |
-| Unresolved relationships | Computed loaders, inline import types, callback ranges, literal resolution, external packages, shadowing and CLI help | [Exact sites, retained edges, diagnostics, opt-in and deterministic reports](phase-i/unresolved.ts) |
+| Unresolved relationships | Computed loaders, inline import types, callback ranges, independent call reasons and destinations, literal resolution, external packages, shadowing and CLI help | [Exact sites, retained edges, diagnostics, opt-in and deterministic reports](phase-i/unresolved.ts) |
 | Relationships | Edge kind, import form, evidence location, declaration and owning scope, static syntax variants, unresolved and ambiguous targets | Syntax dispatch and early exits in the individual collectors. Check both false positives and omissions at shadowing, dynamic key, external target and callback boundaries. |
 | Reverse traversal | Isolated nodes, chains, shared dependents, cycles, parallel edges, tied paths, target sets, depth and edge filters | Graph direction, visitation and route selection, per-target exclusions, filter application, path serialization |
 | CLI and reports | Usable input, invalid options and missing inputs, clean and partial reports, unknown targets, repeated executions and controlled edits | Argument validation, build entry points, error exits, stable JSON ordering, agreement among reports |
@@ -417,3 +417,12 @@ mapper. This elicits a real `vue7` diagnostic without changing the installed com
   and Git test selection when only one snapshot registers a mapper. Existing execution and mapping
   cases also check refusal of unmappable edits.
 - Compare clean native impact and test reports with and without execution permission.
+
+
+### Call evidence checks
+
+The [call fixtures](../analysis/relationships/calls/call-destination.test.ts) specify expected destinations and scoped IDs independently.
+Check the entire exclusive range when comparing chained calls. Compare the same revision and dependencies with both analysers using
+`-graph -revision <commit> -include-unresolved`. Count invocation sites separately from owner relationships and grouped edges. Check
+lost and newly attributed relationships by caller, target and location. A resolved site can have multiple owners. An unsupported site
+can still have an identifiable destination. Recheck ordinary graph output with unresolved reporting disabled.

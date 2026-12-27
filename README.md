@@ -321,6 +321,13 @@ such as `Cart#total`. Static fields and object literal properties use names such
 beginning with `#` or `"` are quoted in qualified names, such as `Cart#"#total"`. Each variable binding has its own entry, including names
 introduced by destructuring. A variable initialized with an arrow function appears as a variable.
 
+Nested function declarations, directly assigned local `const` arrows and function expressions, and named methods and function-valued
+properties on local `const` objects also have entries. A nested name includes its enclosing declaration, as in
+`function:src/checkout.ts#checkout::calculate`. The outermost anonymous scope uses `<file>`. A named method on a directly returned
+object uses a name such as `makeService::<return>.run`. Separate blocks with the same qualified name receive ordinals in source order
+(`#2`, `#3`, etc.). Moving lines alone preserves these IDs. Reordering same-named blocks may change their ordinals.
+Scoped IDs support dependency queries. Function transformations still require top-level declarations.
+
 #### Symbol identifiers
 
 Each symbol has a config-relative file path and an ID based on its kind, file, and name. The one-based line and column point to the declared
@@ -358,9 +365,10 @@ module.
 
 #### Call resolution
 
-The callee can be a named top-level function, a top-level variable binding, an indexed callable property, or an indexed method in the
-selected project's local files. A `new` expression can also resolve to an indexed class. Calls through mutable variables point to the
-binding. The resolver uses the selected signature for function overloads declared across files.
+Callees include indexed functions, variables, callable properties and methods. Construction and `super()` can resolve to indexed classes.
+Calls through an indexed variable retain their dependency on that binding. For unindexed local `const` copies, the resolver follows
+immutable aliases and direct object destructuring to the original callable. It stops at mutable bindings, defaults and cycles.
+The resolver uses the selected signature for function overloads declared across files.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls in constructor bodies
 and defaults, static blocks, class member keys, decorators, and superclass expressions to the class. Calls in field initializers and
@@ -377,26 +385,65 @@ A call in a shared destructuring initializer belongs to each binding. Calls in a
 supplies. The resolver visits computed object method names and nested class superclass expressions evaluated in those scopes.
 
 Calls inside inline arrow functions and function expressions passed directly to calls or constructors belong to the enclosing indexed
-symbol. These edges describe static call sites inside callback bodies. The resolver also visits immediately invoked function expressions and
+symbol. These edges describe static call sites inside callback bodies. The resolver also visits immediately invoked and directly returned function expressions and
 arrows. When a function directly returns an object literal, calls inside its methods, accessors, and function-valued properties belong to
-the enclosing indexed symbol. These edges can represent calls that happen when a consumer uses the returned object. Calls inside nested
-function declarations and local variables that directly hold functions belong to the enclosing indexed symbol. Calls outside indexed
-declarations belong to the file, including calls inside supported callbacks at startup and in test files. Stored callbacks in other object
-literals and nested class bodies remain outside the call analysis.
+the enclosing indexed symbol. These edges can represent calls that happen when a consumer uses the returned object. Nested functions retain enclosing ownership and also contribute their own call evidence.
+A local object's indexed method can own a call independently. Unindexed stored callbacks and nested class bodies can still fall outside
+the supported scopes.
 
 #### Method resolution and limitations
 
-Method calls resolve to the method or method signature identified by TypeScript, including inherited methods, calls through `this` and
-`super`, and calls through mapped types such as `Pick` when the property retains one indexed declaration. The resolver skips ambiguous
-receiver types, dynamic method keys, parameters, local variable bindings, and external or unresolved targets. Runtime overrides are outside
-this analysis.
+Method calls resolve to the declaration identified by TypeScript, including inherited methods, `this`, `super` and mapped types such
+as `Pick` when the property retains one indexed declaration. A computed key with a single compiler-established string or numeric literal
+can identify a member. Ambiguous members and runtime-selected keys can remain unresolved. An edge to an interface method records a
+dependency on its declared contract. Concrete dispatch, overrides and runtime replacement of properties can differ.
 
 #### Unresolved calls
 
-Add `-include-unresolved` to `calls` to list invocation sites without a recorded local call edge. Each entry in `unresolvedCalls` contains a
-file, line, column, and reason. `unsupported-scope` identifies sites the call resolver skipped. `no-local-target` identifies sites it
-visited without linking to an indexed target, including external calls and calls with dynamic targets. The inventory covers invocation
-syntax in the compiler program and excludes the `import()` expression itself. The graph records literal dynamic imports.
+```sh
+metalmark -calls -include-unresolved
+```
+
+This adds `unresolvedCalls`, one record per invocation without a recorded local edge. The starting `line` and `column` and exclusive
+`endLine` and `endColumn` are one-based, with UTF-16 columns. Use the complete range to distinguish calls such as `f()()`.
+The `reason` describes analysis coverage. The `destination` describes the available evidence about the callable.
+
+- `no-local-target` means the resolver visited the site without recording a local target.
+- `unsupported-scope` means the scope walker skipped the site. Its callee may still be identifiable.
+
+| Destination | Evidence |
+|---|---|
+| `standard-library` | Compiler default-library binding or method with a supported native receiver, such as an array literal. |
+| `node-builtin` | A verified Node.js built-in module export. |
+| `external-dependency` | An external dependency's callable value or member with established module provenance. |
+| `project-local` | A local callable is identifiable but has no recorded edge at this site. |
+| `dynamic` | A supplied callback, mutable value, ambiguous receiver or other runtime choice determines the callable. |
+| `unknown` | Evidence is insufficient, for example after failed lookup or when only a generated target exists. |
+
+For example, a call through a callback parameter can produce the following record.
+
+```json
+{
+  "file": "src/tasks.ts",
+  "line": 2,
+  "column": 3,
+  "endLine": 2,
+  "endColumn": 7,
+  "reason": "no-local-target",
+  "destination": "dynamic",
+  "evidence": { "basis": "parameter" }
+}
+```
+
+Optional `evidence.basis` records the supporting observation. Values include `value-binding`, `module-export`, `receiver`, `parameter`,
+`computed-access`, `ambiguous-receiver`, `runtime-value` and `unindexed-declaration`. Module evidence can include `module` and `package`.
+Local evidence can include a config-relative `declaration` with `file`, `line` and `column`. A signature alone cannot establish
+a library destination for an injected implementation. Review `project-local`, `unknown` and unsupported sites alongside diagnostics.
+Counting every external call as an analysis gap will overstate missing project dependencies.
+
+The inventory excludes the `import()` expression itself. The graph handles recognised CommonJS loaders as imports, while the
+standalone invocation inventory retains those sites. A single resolved invocation can contribute to multiple caller relationships,
+and the graph groups repeated relationships by their endpoints and kind.
 
 ### Build the dependency graph
 
@@ -446,8 +493,8 @@ In supported Vue templates, `import()` follows the same literal and computed rul
   source reference even when TypeScript cannot resolve it. Ordinary imports retain their `IMPORTS` edge. The path may refer to a bundler asset or a missing file.
 - `unknown-package` means an external resolution supplied no usable package identity. Resolved packages and explicit
   Node built-ins with known identities stay in the graph.
-- `CALLS` uses the same `no-local-target` and `unsupported-scope` reasons as `-calls`. External calls and callbacks can
-  be valid. A recognised loader is handled once as an import. A shadowed function named `require` is an ordinary call.
+- `CALLS` uses the [same reasons, destinations and optional evidence](#unresolved-calls) as `-calls`, including in revision, patch
+  and expanded experiment graphs (`-include-graph -include-unresolved`). A recognised loader is handled once as an import. A shadowed function named `require` is an ordinary call.
 
 The option adds analysis and output cost. Read compiler diagnostics and framework warnings alongside these records.
 An empty array does not establish that every runtime dependency was discovered.

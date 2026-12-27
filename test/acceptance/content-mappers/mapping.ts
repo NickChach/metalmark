@@ -183,7 +183,8 @@ test("CM-MAPPING / multiline mixed endings and astral text use one-based UTF-16 
 
 test("CM-GENERATED / unresolved sites exclude generated calls", () => {
   assert.deepEqual(calls().unresolvedCalls?.filter(c => c.file === panel), [
-    { file: panel, line: 6, column: 28, reason: "no-local-target" },
+    { file: panel, line: 6, column: 28, endLine: 6, endColumn: 37, destination: "standard-library",
+      evidence: { basis: "value-binding" }, reason: "no-local-target" },
   ]);
 });
 
@@ -356,5 +357,8 @@ test("CM-MAPPING / chained calls keep both original ranges across supplemental c
   const result = report<GraphReport>(p.dir, "-graph", "-include-unresolved", optIn);
   const calls = result.unresolved?.filter(record => record.file === panel);
   const site = { file: panel, line: 1, column: 11, endLine: 1, kind: "CALLS", reason: "no-local-target" };
-  assert.deepEqual(calls, [{ ...site, endColumn: 14 }, { ...site, endColumn: 16 }]);
+  assert.deepEqual(calls, [
+    { ...site, endColumn: 14, destination: "unknown" },
+    { ...site, endColumn: 16, destination: "dynamic", evidence: { basis: "runtime-value" } },
+  ]);
 });

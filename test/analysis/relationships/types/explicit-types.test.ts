@@ -65,6 +65,9 @@ test("resolves explicit type references and follows them alongside calls", () =>
     typeEdge("class:checkout.ts#Receipt", summary, [15, 26]),
     checkoutCall,
     typeEdge(checkout, summary, [9, 10]),
+    ...["CALLS", "READS"].map(kind => ({
+      from: quote, kind, to: "variable:checkout.ts#quote::format", evidence: [{ file: "checkout.ts", line: 7, column: 10 }],
+    })),
     quoteUsesRate,
     typeEdge(quote, summary, [5, 19], [6, 32]),
     typeEdge("interface:checkout.ts#Container", rate, [16, 31]),
@@ -83,6 +86,8 @@ test("resolves explicit type references and follows them alongside calls", () =>
       evidence: [{ file: "checkout.ts", line: 14, column: 9 }],
     },
     typeEdge("variable:checkout.ts#first", pair, [14, 26]),
+    typeEdge("variable:checkout.ts#quote::format", rate, [6, 9], [6, 25]),
+    typeEdge("variable:checkout.ts#quote::format", summary, [6, 9], [6, 32]),
     {
       from: "variable:checkout.ts#second",
       kind: "READS",

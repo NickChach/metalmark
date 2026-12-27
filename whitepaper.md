@@ -282,6 +282,22 @@ without proving that the file exists. A computed module name identifies a loadin
 the former as a relative-path reference and keeps the latter out of the edge set. Compiler resolution and explicit Node.js built-ins have
 separate evidence classifications.
 
+A call site raises two independent questions. Can the analyser connect the caller to a declaration in the project graph? What evidence
+identifies the destination? A call to an imported Node.js function may have a known destination outside the graph. A call to a local
+helper may lack an edge because its enclosing execution scope is unsupported. Keeping the reason for the missing edge separate from the
+destination lets a reviewer distinguish those situations.
+
+Metalmark follows compiler bindings through imports, re-exports and immutable local copies. Scoped identities allow a nested callable to
+be a target and a caller in its own right. The enclosing declaration can retain evidence at the same source location. An invocation count
+therefore measures something different from the number of caller relationships or the number of distinct graph edges.
+
+When a local edge is absent, Metalmark distinguishes standard library, Node.js built-in, external dependency and project-local destinations
+from dynamic calls and cases with insufficient evidence. The distinction depends on value provenance. A caller can inject an object that
+satisfies a library interface while providing its own implementation. The compiler can identify the applicable signature in that case
+without identifying the implementation. Similarly, an edge to a project interface expresses a dependency on its method contract.
+Assessing coverage requires examining the evidence at each site, including unresolved calls and diagnostics, before drawing conclusions
+about runtime behaviour.
+
 ### 5.4 Graph construction
 
 Resolved software entities are converted into graph vertices.
