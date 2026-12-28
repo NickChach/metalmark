@@ -1,10 +1,11 @@
+import { implementationSet } from "../relationships/calls/typescript-call-candidates.ts";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
 import type { originalGraphInputs } from "../graph/graph-inputs.ts";
 import type { collectMdxDocuments, MdxProjection } from "./mdx-documents.ts";
 
 export function remapMdxGraph(
-  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved, relocateHandler }: ReturnType<typeof originalGraphInputs>,
+  { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved, callImplementations, relocateHandler }: ReturnType<typeof originalGraphInputs>,
   { projections, nodes }: ReturnType<typeof collectMdxDocuments>,
   directory: string,
 ) {
@@ -65,6 +66,27 @@ export function remapMdxGraph(
   }));
   return {
     symbols: graphSymbols,
+    callImplementations: callImplementations?.flatMap(record => {
+      const document = projectedFiles.get(record.file);
+      const site = document ? relocateSite(document, record) : record;
+      if (!site) return [];
+      if (document) {
+        const last = document.originalLocation(record.endLine, record.endColumn - 1);
+        if (!last) return [];
+        site.endLine = last.line;
+        site.endColumn = last.column + 1;
+      }
+      const issues = [...record.limitations ?? []];
+      const candidates = record.candidates.flatMap(candidate => {
+        const projection = projectedFiles.get(candidate.file);
+        if (!projection) return [candidate];
+        const mapped = relocateSite(projection, candidate);
+        if (mapped && relocatedIds.has(candidate.id)) return [{ ...mapped, id: relocateId(candidate.id) }];
+        issues.push("unmapped-implementation");
+        return [];
+      });
+      return [{ ...site, from: site.from && relocateId(site.from), ...implementationSet(candidates, issues) }];
+    }),
     unresolved: unresolved?.flatMap(record => {
       const projection = projectedFiles.get(record.file);
       if (!projection) return [record];

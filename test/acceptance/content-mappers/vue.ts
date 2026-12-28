@@ -570,7 +570,8 @@ test("CM-IMPORTS / template dynamic imports preserve literal, missing and comput
       '</template>',
     ].join("\n"),
   });
-  const { unresolved, ...graph } = report<GraphReport>(p.path, "-graph", optIn, "-include-unresolved");
+  const { unresolved, callImplementations, ...graph } = report<GraphReport>(p.path, "-graph", optIn, "-include-unresolved");
+  assert.ok(Array.isArray(callImplementations));
   assert.deepEqual(graph, report(p.path, "-graph", optIn));
   const owner = { kind: "IMPORTS", file: app, importKind: "dynamic", from: "file:" + app };
   assert.deepEqual(unresolved, [

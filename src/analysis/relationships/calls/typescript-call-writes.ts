@@ -1,15 +1,15 @@
 import { NodeFlags, SyntaxKind, type CallOrNewExpression, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
 import {
-  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isBlock, isCallExpression, isClassLikeDeclaration,
+  isAccessExpression, isArrayLiteralExpression, isArrowFunction, isBlock, isCallExpression, isElementAccessExpression, isClassLikeDeclaration,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isIdentifier, isNewExpression,
   isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
-import { TypeFlags, type Checker, type Type } from "typescript/sync";
+import { SymbolFlags, type Symbol, TypeFlags, type Checker, type Type } from "typescript/sync";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { directInvocation, outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { resolveExpressionBinding } from "../../syntax/typescript-bindings.ts";
 import { accessKinds } from "../values/typescript-value-access.ts";
-import { type callReferences, constantMember } from "./typescript-call-references.ts";
+import { bindingAccess, branchValues, type callReferences, constantMember } from "./typescript-call-references.ts";
 
 type References = ReturnType<typeof callReferences>;
 
@@ -69,6 +69,14 @@ function beforeEscape(source: Node, use: Expression, escape: CallOrNewExpression
 // one array's method must not invalidate every use of that library declaration.
 export function writtenMembers(checker: Checker, index: TypeScriptDeclarationIndex, symbols: References) {
   const declarations = new Set<Node>();
+  const globals = new Set<number>();
+  const namespace = checker.resolveName("globalThis", SymbolFlags.Value);
+  const symbolConstructor = checker.resolveName("Symbol", SymbolFlags.Value);
+  const replacedKeys = new Set<string>();
+  let unknownGlobal = false;
+  function globalChanged(symbol: Symbol) {
+    return unknownGlobal || globals.has(symbol.id);
+  }
   const receivers = new Map<Node, Set<string | undefined>>();
   const inputs = new Map<ParameterDeclaration, Set<Node>>();
   const exposed = new Map<Node, { site: CallOrNewExpression; type: Type }[]>();
@@ -77,12 +85,31 @@ export function writtenMembers(checker: Checker, index: TypeScriptDeclarationInd
     return isIdentifier(source) || isAccessExpression(source)
       ? symbols.valueSymbol(source)?.valueDeclaration?.resolve() ?? source : source;
   }
+  function recordGlobal(receiverSymbol: Symbol | undefined, key: string | undefined) {
+    if (namespace && receiverSymbol?.id === namespace.id) {
+      const global = key && checker.resolveName(key, SymbolFlags.Value);
+      if (global) globals.add(global.id);
+      else if (!key) unknownGlobal = true;
+    }
+    if (symbolConstructor && receiverSymbol?.id === symbolConstructor.id) {
+      const property = key && checker.getPropertyOfType(checker.getTypeOfSymbol(symbolConstructor), key);
+      const type = property && checker.getTypeOfSymbol(property);
+      if (type && type.isUniqueESSymbolType()) replacedKeys.add(type.escapedName);
+      else if (!key) replacedKeys.add("*");
+    }
+  }
   function record(receiver: Node, key: string | undefined) {
     const keys = receivers.get(receiver) ?? new Set<string | undefined>();
     if (keys.has(key)) return;
     keys.add(key);
     receivers.set(receiver, keys);
-    if (isParameterDeclaration(receiver)) {
+    const branches = branchValues(receiver);
+    if (branches) {
+      for (const branch of branches) record(identity(branch), key);
+    } else if (isIdentifier(receiver) || isAccessExpression(receiver) || isVariableDeclaration(receiver)) {
+      const value = isVariableDeclaration(receiver) ? receiver.name : receiver;
+      if (isIdentifier(value) || isAccessExpression(value)) recordGlobal(symbols.valueSymbol(value), key);
+    } else if (isParameterDeclaration(receiver)) {
       if (receiver.initializer) record(identity(receiver.initializer), key);
       for (const input of inputs.get(receiver) ?? []) record(input, key);
     } else if (isPropertyAssignment(receiver)) {
@@ -123,7 +150,26 @@ export function writtenMembers(checker: Checker, index: TypeScriptDeclarationInd
           if (isIdentifier(value)) names.push(value);
         }
       }
+      if (isIdentifier(node) && bindingAccess(node).includes("WRITES")) {
+        const binding = symbols.valueSymbol(node);
+        if (binding) globals.add(binding.id);
+      }
       if (!isAccessExpression(node) || !accessKinds(node).includes("WRITES")) return;
+      const receiver = symbols.copySource(node.expression);
+      const key = staticMemberAccess(node)?.key;
+      // A prototype assignment affects fresh instances too. Track the actual member declarations.
+      if ((staticMemberAccess(receiver)?.key === "prototype" || receiver.kind === SyntaxKind.ThisKeyword)
+        && isElementAccessExpression(node)) {
+        const symbol = index.keys.key(node.argumentExpression);
+        const type = symbols.receiverType(receiver);
+        const members = symbol ? [symbols.property(type, symbol.key)] : !key ? checker.getPropertiesOfType(type) : [];
+        for (const member of members) {
+          for (const handle of member?.declarations ?? []) {
+            const declaration = handle.resolve();
+            if (declaration) declarations.add(declaration);
+          }
+        }
+      }
       const { binding, member } = resolveExpressionBinding(node, checker);
       record(identity(node.expression), member?.key);
       const handles = binding?.declarations ?? checker.getTypeAtLocation(node.expression).getSymbol()?.declarations ?? [];
@@ -137,11 +183,13 @@ export function writtenMembers(checker: Checker, index: TypeScriptDeclarationInd
       let signature;
       for (const [position, arg] of (call.arguments ?? []).entries()) {
         const value = unwrapExpression(arg);
-        if (!isIdentifier(value) && !isObjectLiteralExpression(value) && !isArrayLiteralExpression(value)) continue;
+        if (!isIdentifier(value) && !isObjectLiteralExpression(value) && !isArrayLiteralExpression(value)
+          && !branchValues(value)) continue;
         const input = identity(value);
         const stored = isObjectLiteralExpression(input) || isArrayLiteralExpression(input) || isNewExpression(input)
           || isCallExpression(input);
-        if (!stored && !isParameterDeclaration(input)) continue;
+        if (!stored && !isParameterDeclaration(input) && !branchValues(input)
+          && !(namespace && isIdentifier(input) && symbols.valueSymbol(input)?.id === namespace.id)) continue;
         signature ??= checker.getResolvedSignature(call);
         const owner = signature.declaration?.resolve();
         const formal = signature.getParameters()[position];
@@ -161,7 +209,9 @@ export function writtenMembers(checker: Checker, index: TypeScriptDeclarationInd
       }
     }
   }
-  return function changed(expression: Expression, key: string, property?: Node) {
+  function changed(expression: Expression, key: string, property?: Node) {
+    if (key.startsWith("__@") && (replacedKeys.has(key) || replacedKeys.has("*")
+      || symbolConstructor && globalChanged(symbolConstructor))) return true;
     const source = identity(expression);
     for (const { site, type } of exposed.get(source) ?? []) {
       if ((type.flags & TypeFlags.Any || symbols.property(type, key))
@@ -169,5 +219,6 @@ export function writtenMembers(checker: Checker, index: TypeScriptDeclarationInd
     }
     const keys = receivers.get(source);
     return !!(keys?.has(key) || keys?.has(undefined) || property && (declarations.has(property) || declarations.has(expression)));
-  };
+  }
+  return Object.assign(changed, { globalChanged });
 }

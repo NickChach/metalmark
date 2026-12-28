@@ -4,7 +4,7 @@ import {
   isArrowFunction, isAwaitExpression, isBinaryExpression, isBindingElement, isCallExpression, isClassLikeDeclaration, isConditionalExpression,
   isElementAccessExpression, isExternalModuleReference, isFunctionDeclaration, isFunctionExpression, isIdentifier,
   isImportDeclaration, isImportEqualsDeclaration, isExportDeclaration,
-  isMethodDeclaration, isParameterDeclaration, isStringLiteralLikeNode,
+  isNewExpression, isMethodDeclaration, isParameterDeclaration, isStringLiteralLikeNode,
   isVariableDeclaration,
 } from "typescript/ast/is";
 import { isIntersectionType, isUnionType, ModuleKind, SymbolFlags, type NodeHandle, type ResolvedModule, type Symbol } from "typescript/sync";
@@ -16,6 +16,8 @@ import { awaitedImport, isModuleMember, resolveAlias } from "../../syntax/typesc
 import { isTypeOnlyImport, resolveLiteralModule } from "../../syntax/typescript-imports.ts";
 import { resolvedPackageName } from "../imports/typescript-imports.ts";
 import { builtinDeclaration, callSignatures, type CallSignatureEvidence } from "./typescript-call-signature.ts";
+import type { GlobalConstructorEvidence } from "../../../graph/dependency-graph.ts";
+import { globalBindings } from "./typescript-global-bindings.ts";
 import { callReceivers } from "./typescript-call-receivers.ts";
 import { callValues } from "./typescript-call-values.ts";
 import type { callBinding, Invocation } from "./typescript-call-targets.ts";
@@ -25,8 +27,10 @@ type Destination = "standard-library" | "node-builtin" | "external-dependency" |
 export interface CallDestination {
   destination: Destination;
   evidence?: {
-    basis: "value-binding" | "module-export" | "receiver" | "factory-result" | "parameter" | "computed-access"
+    basis: "global-binding" | "value-binding" | "module-export" | "receiver" | "factory-result" | "parameter" | "computed-access"
       | "ambiguous-receiver" | "ambiguous-binding" | "unindexed-declaration" | "runtime-value";
+    global?: string;
+    wellKnownSymbol?: string;
     module?: string;
     package?: string;
     declaration?: { file: string; line: number; column: number };
@@ -49,8 +53,23 @@ function dynamic(basis: "parameter" | "computed-access" | "ambiguous-receiver" |
   return { destination: "dynamic", evidence: { basis } };
 }
 
+export function globalConstructors(context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex) {
+  const resolve = globalBindings(context, index);
+  return (binding: Binding, call: Invocation): GlobalConstructorEvidence | undefined => {
+    const result = resolve(binding, call);
+    if (!result) return;
+    const { name: global, provider } = result;
+    if (provider === "competing" || provider === "written") {
+      return { global, destination: "dynamic", basis: provider === "written" ? "runtime-value" : "ambiguous-binding" };
+    }
+    return { global, basis: "global-binding",
+      destination: provider === "default" ? "standard-library" : provider === "node" ? "node-builtin" : "unknown" };
+  };
+}
+
 /** A type declaration alone cannot distinguish a native receiver from an injected implementation. */
-export function callClassifier(context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex) {
+export function callClassifier(context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex,
+  global = globalConstructors(context, index)) {
   const { checker, program } = context.project;
   const { receiver: receiverEvidence, produced } = callReceivers(context, index, classify);
   const values = callValues(checker, index);
@@ -148,6 +167,13 @@ export function callClassifier(context: TypeScriptProjectContext, index: TypeScr
   }
 
   function classify({ value, access, target, ambiguous }: Binding, call: Invocation): CallDestination {
+    if (isNewExpression(call) && !ambiguous) {
+      const provider = global({ value, access, target }, call);
+      if (provider) {
+        const { destination, ...evidence } = provider;
+        return { destination, evidence };
+      }
+    }
     if (ambiguous) return dynamic("ambiguous-receiver");
     if (!access && isElementAccessExpression(value)) return dynamic("computed-access");
     if (!access && isCallExpression(value)) {
@@ -218,7 +244,10 @@ export function callClassifier(context: TypeScriptProjectContext, index: TypeScr
   }
 
   return (binding: Binding, call: Invocation) => {
-    const result = classify(binding, call);
+    const result = { ...classify(binding, call) };
+    if (binding.wellKnownSymbol && result.evidence) {
+      result.evidence = { ...result.evidence, wellKnownSymbol: binding.wellKnownSymbol };
+    }
     if (result.destination === "dynamic" && result.evidence) {
       const competing = result.evidence.basis === "ambiguous-binding" ? binding.target?.declarations : undefined;
       Object.assign(result.evidence, signature(call, binding, competing));

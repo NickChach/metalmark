@@ -490,7 +490,7 @@ The invocation is on line 2. Its signature is on line 1.
 }
 ```
 
-Optional `evidence.basis` records the supporting observation. Values include `value-binding`, `module-export`, `receiver`, `factory-result`, `parameter`,
+Optional `evidence.basis` records the supporting observation. Values include `value-binding`, `global-binding`, `module-export`, `receiver`, `factory-result`, `parameter`,
 `computed-access`, `ambiguous-receiver`, `ambiguous-binding`, `runtime-value` and `unindexed-declaration`. Module evidence can include `module` and `package`,
 including for literal awaited imports and TypeScript import-equals declarations.
 Local evidence can include a config-relative `declaration` with `file`, `line` and `column`. On a receiver, `module` identifies the module
@@ -515,6 +515,88 @@ Each signature has an `origin`, declaration `kind`, optional `name`, and a one-b
 Project files are config-relative. Library files use the compiler library filename or the package-relative declaration path when
 available. A `package` on a signature identifies the declarations, which can come from an `@types` package. A `module` can identify
 a declared Node.js built-in. Keep these fields separate from the supplying module on the call itself.
+
+A verified `Symbol.iterator` or another well-known symbol adds `evidence.wellKnownSymbol` (for example, `"iterator"`).
+The key can be known even when the receiver is injected. A primitive string uses the standard iterator, whereas a supplied
+`Iterable<string>` can implement its own. A concrete project method such as `Collection#[Symbol.iterator]` can receive a
+normal `CALLS` edge. A write through a conditional alias can affect either receiver. A constructor that returns another
+object can bypass its prototype. Both situations prevent confirmation of the original method.
+
+For constructors, `evidence.global` names a verified global binding. Direct, `globalThis`-qualified and stable aliases
+of the same global share provider evidence. For example, `new TextDecoder()` can have destination `node-builtin` with
+Node declarations and `standard-library` with DOM libraries. A compatible Node fallback can defer to the platform
+declaration. Competing value declarations yield `ambiguous-binding`. An ambient contract alone can leave the destination
+`unknown`. Global availability creates no module import or package edge.
+
+For an indexed alias such as `const Decoder = TextDecoder`, `new Decoder()` keeps its `CALLS` edge to `Decoder`.
+The calls report includes `globalConstructor` on that call and the graph includes it on the edge's evidence entry.
+For example, a DOM project can report `{"global":"TextDecoder","basis":"global-binding","destination":"standard-library"}`.
+This evidence is available without `-include-unresolved`. The same invocation stays out of the unresolved list.
+A detected replacement of the global changes its destination to `dynamic` and its basis to `runtime-value`.
+
+#### Possible local implementations
+
+With `-include-unresolved`, calls and graph reports also contain `callImplementations`. Experiments expose this collection
+in the edited graph with `-include-graph -include-unresolved`. It describes traced indirect calls. Ordinary direct calls
+remain in the existing call relationships. A call through an indexed variable can have both a confirmed binding dependency
+and implementation alternatives. Missing records carry no completeness guarantee.
+
+```ts
+function choose(flag: boolean) {
+  if (flag) return () => 1;
+  return () => 2;
+}
+export function run(flag: boolean) {
+  const fn = choose(flag);
+  return fn();
+}
+```
+
+For `main.ts`, the graph includes the following record. The calls report omits `from`.
+
+```json
+{
+  "file": "main.ts",
+  "from": "function:main.ts#run",
+  "line": 7,
+  "column": 10,
+  "endLine": 7,
+  "endColumn": 14,
+  "basis": "return-values",
+  "resolution": "alternatives",
+  "exhaustive": true,
+  "candidates": [
+    { "id": "function:main.ts#choose::<return>", "file": "main.ts", "line": 2, "column": 20 },
+    { "id": "function:main.ts#choose::<return>%232", "file": "main.ts", "line": 3, "column": 10 }
+  ]
+}
+```
+
+The invocation range has an exclusive end. Each candidate identifies a local implementation declaration and its one-based
+source location. Repeated references to the same body share an ID. Separate closures created from that body also share it.
+The basis records which evidence led to the group, such as `return-values`, `parameter-suppliers`, `conditional` or `value-binding`.
+
+| Resolution | Exhaustive | Meaning |
+| --- | --- | --- |
+| `resolved` | Yes | One implementation accounts for all supported inputs. |
+| `alternatives` | Yes | Every successful invocation selects a member of this set. |
+| `partial` | No | Other implementations may exist, even if only one candidate is listed. |
+| `unknown` | No | No local implementation was established. |
+
+Exhaustiveness is relative to the selected program and supported static flows. It does not imply execution or prove that
+every branch is reachable. A private helper whose references are all accounted for can have a complete set of supplied
+callbacks. Exporting it allows callers outside the project. Its known callbacks can still be reported as partial evidence.
+Newly indexed inline suppliers use `<supplier>` to preserve existing `<callback>` identities. Omitted arguments and
+explicit `undefined` can select defaults. A narrowed type alone cannot prove a default was selected.
+A method can supply alternatives when its body and receiver are both traceable.
+
+Optional `limitations` explain uncertainty. `exported-function`, `escaping-reference` and `unknown-caller` describe open
+caller sets. `mutable-binding`, `unknown-supplier` and `unsupported-flow` describe gaps in value tracing.
+`cyclic-flow` and `analysis-limit` indicate bounded propagation. `unmapped-implementation` indicates a missing public
+declaration or original source location. Reflection, external runtime changes and arbitrary mutation are outside the model.
+
+Candidate groups add no edges and do not participate in impact, cycle, test selection or graph delta traversal.
+Inspect the candidates separately when reviewing possible dependents. Existing signature fields continue to describe type contracts.
 
 To assess coverage, count sites with a local edge and identified library destinations separately from dynamic sites with signature
 evidence. Review `project-local`, `unknown` and unsupported sites alongside diagnostics.

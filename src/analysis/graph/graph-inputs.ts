@@ -50,7 +50,7 @@ export function collectGraphInputs(
   });
   const parameterSignatures = includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined;
   const declarationTexts = includeDeclarationTexts ? collectDeclarationTexts(index, inputs.relationships) : undefined;
-  return { symbols, unresolved, ...inputs, parameterSignatures, declarationTexts };
+  return { symbols, unresolved, callImplementations: calls.callImplementations, ...inputs, parameterSignatures, declarationTexts };
 }
 
 /** IPC ownership and declaration syntax must both finish using compiler coordinates before projection. */
@@ -61,6 +61,7 @@ export function originalGraphInputs(context: TypeScriptProjectContext, inputs: R
   const { declarations, moduleNodes, relationships } = projection;
   return {
     symbols: declarations.symbols(symbols),
+    callImplementations: inputs.callImplementations && projection.implementations(inputs.callImplementations),
     unresolved: inputs.unresolved && projection.unresolvedCalls(inputs.unresolved).map((site): UnresolvedRelationship => {
       if (!("kind" in site)) return { ...site, kind: "CALLS" };
       return { ...site, from: site.from && declarations.publicId(site.from) };

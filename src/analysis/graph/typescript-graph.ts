@@ -54,7 +54,7 @@ function assembleGraph(
     : collect(context);
   diagnostics.push(...semantic, ...inputs.diagnostics);
   // Even an unparseable document contributes a file node and can be an import target.
-  const { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved } = documents.nodes.length
+  const { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved, callImplementations } = documents.nodes.length
     ? remapMdxGraph(inputs, documents, dirname(context.configPath))
     : inputs;
   // Collectors can share module nodes. Duplicate declaration IDs must still fail graph validation.
@@ -62,7 +62,7 @@ function assembleGraph(
   return {
     configPath: context.configPath,
     ...buildDependencyGraph([...symbols, ...modules.values()], relationships),
-    ...(unresolved && { unresolved: orderedUnresolved(unresolved) }),
+    ...(unresolved && { unresolved: orderedUnresolved(unresolved), callImplementations }),
     ...(parameterSignatures && { parameterSignatures }),
     ...(declarationTexts && { declarationTexts }),
     ...(diagnostics.length > 0 && { diagnostics }),
@@ -89,14 +89,14 @@ function withGraphMetadata(context: TypeScriptProjectContext, collected: Collect
 
 /** Project a live analysis onto the ordinary graph command's JSON fields. */
 export function graphReportFromContext(context: TypeScriptProjectContext, graph: CollectedGraph) {
-  const { configPath, sourceFiles, nodes, edges, parameterSignatures, unresolved, diagnostics, mdxSemanticDiagnostics } =
+  const { configPath, sourceFiles, nodes, edges, parameterSignatures, unresolved, callImplementations, diagnostics, mdxSemanticDiagnostics } =
     withGraphMetadata(context, graph, true);
   // Only experiment deltas check MDX expressions. Preserve ordinary document and mapping diagnostics.
   const excluded = mdxSemanticDiagnostics && new Set(mdxSemanticDiagnostics);
   const reported = excluded ? diagnostics?.filter(item => !excluded.has(item)) : diagnostics;
   return {
     configPath, ...(reported?.length && { diagnostics: reported }), sourceFiles,
-    nodes, edges, parameterSignatures, ...(unresolved && { unresolved }),
+    nodes, edges, parameterSignatures, ...(unresolved && { unresolved, callImplementations }),
   };
 }
 

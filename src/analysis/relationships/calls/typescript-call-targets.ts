@@ -1,12 +1,12 @@
-import { SyntaxKind, type Expression, type CallOrNewExpression, type Node, type TaggedTemplateExpression } from "typescript/ast";
+import { NodeFlags, SyntaxKind, type Expression, type CallOrNewExpression, type Node, type TaggedTemplateExpression } from "typescript/ast";
 import {
-  isCallExpression, isClassDeclaration, isFunctionDeclaration, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
+  isIdentifier, isCallExpression, isClassDeclaration, isFunctionDeclaration, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
   isTaggedTemplateExpression, isVariableDeclaration, isBindingElement, isElementAccessExpression, isConditionalExpression, isExportAssignment,
   isArrowFunction, isAwaitExpression, isBinaryExpression, isClassLikeDeclaration, isFunctionExpression, isParameterDeclaration,
   isPropertyDeclaration, isPropertyAssignment, isShorthandPropertyAssignment,
   isExpressionWithTypeArguments, isFunctionLikeDeclaration, isObjectLiteralExpression, isPropertySignatureDeclaration,
 } from "typescript/ast/is";
-import { CheckFlags, SignatureKind, TypeFlags, isStringLiteralType, isNumberLiteralType, type Checker, type Symbol } from "typescript/sync";
+import { SymbolFlags, CheckFlags, SignatureKind, TypeFlags, isStringLiteralType, isNumberLiteralType, type Checker, type Symbol } from "typescript/sync";
 import { importedMember, isModuleMember, resolveAlias } from "../../syntax/typescript-bindings.ts";
 import { isReturnedObjectMember, outerExpression, staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
 import { constantMember, defaultCallable } from "./typescript-call-references.ts";
@@ -27,6 +27,8 @@ interface CallBinding {
   value: Expression;
   target?: Symbol;
   ambiguous?: boolean;
+  constructorAlias?: Symbol;
+  wellKnownSymbol?: string;
   access?: { receiver: Expression; key: string };
 }
 
@@ -35,17 +37,32 @@ function memberBinding(receiver: Expression, key: string, checker: Checker): Cal
   return { value: receiver, access: { receiver, key }, target: resolveAlias(checker, checker.getPropertyOfType(type, key)) };
 }
 
-function expressionBinding(expression: Expression, checker: Checker, values: ReturnType<typeof callValues>): CallBinding {
+function expressionBinding(expression: Expression, checker: Checker, values: ReturnType<typeof callValues>, index: TypeScriptDeclarationIndex): CallBinding {
   const value = unwrapExpression(expression);
   if (value.kind === SyntaxKind.SuperKeyword) {
     let owner = value.parent;
     while (owner && !isClassLikeDeclaration(owner)) owner = owner.parent;
     const base = owner?.heritageClauses?.find(clause => clause.token === SyntaxKind.ExtendsKeyword)?.types[0];
-    if (base && isExpressionWithTypeArguments(base)) return expressionBinding(base.expression, checker, values);
+    if (base && isExpressionWithTypeArguments(base)) return expressionBinding(base.expression, checker, values, index);
     return { value, target: values.raw(value) };
   }
   const member = staticMemberAccess(value);
   if (!member && isElementAccessExpression(value)) {
+    const symbol = index.keys.key(value.argumentExpression);
+    if (symbol) {
+      const receiver = value.expression;
+      const target = values.property(values.receiverType(receiver), symbol.key);
+      const member = target?.valueDeclaration?.resolve();
+      const owner = member?.parent;
+      let ambiguous = values.changed(receiver, symbol.key, member);
+      if (member && owner && isClassLikeDeclaration(owner) && index.resolveNode(owner)) {
+        const actual = values.origin(receiver);
+        const isStatic = member.getModifiers()?.some(m => m.kind === SyntaxKind.StaticKeyword);
+        if (values.receiverClass(actual, isStatic) !== owner
+          || isMethodDeclaration(member) && !member.body || isPropertyDeclaration(member) && !member.initializer) ambiguous = true;
+      }
+      return { value, access: { receiver, key: symbol.key }, target, wellKnownSymbol: symbol.name, ambiguous };
+    }
     const key = checker.getTypeAtLocation(unwrapExpression(value.argumentExpression));
     if (isStringLiteralType(key) || isNumberLiteralType(key)) {
       return memberBinding(value.expression, String(key.value), checker);
@@ -78,10 +95,25 @@ function narrowedCallable(call: Invocation, value: Expression, checker: Checker)
 /** Follow immutable local copies, retaining existing indexed variable dependencies. */
 export function callBinding(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex): CallBinding {
   const values = callValues(checker, index);
-  let current = expressionBinding(invocationTarget(call), checker, values);
+  let current = expressionBinding(invocationTarget(call), checker, values, index);
   const seen = new Set<Node>();
   while (true) {
     const { access, value } = current;
+    if (current.wellKnownSymbol) {
+      const member = current.target?.valueDeclaration?.resolve();
+      if (access && member?.parent && isObjectLiteralExpression(member.parent)
+        && values.conflicts(access.receiver, access.key, member)) current.ambiguous = true;
+      return current;
+    }
+    if (isNewExpression(call) && isIdentifier(value)) {
+      const source = values.copySource(value);
+      const origin = source !== value && values.valueSymbol(source);
+      if (origin && checker.resolveName(origin.name, SymbolFlags.Value)?.id === origin.id
+        && origin.valueDeclaration && isVariableDeclaration.Handle(origin.valueDeclaration)) {
+        // Receiver provenance needs the provider. The graph also retains the local binding.
+        return { ...expressionBinding(source, checker, values, index), constructorAlias: current.target };
+      }
+    }
     const target = index.resolveValue(current.target ?? (access && importedMember(access, checker, index)));
     const handle = target?.valueDeclaration;
     let next;
@@ -140,13 +172,18 @@ export function callBinding(call: Invocation, checker: Checker, index: TypeScrip
     if (!next) return { value, access, target };
     if (seen.has(next)) return { value };
     seen.add(next);
-    current = expressionBinding(next, checker, values);
+    current = expressionBinding(next, checker, values, index);
   }
 }
 
 export function resolveTypeScriptCall(
   call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex, binding = callBinding(call, checker, index),
 ) {
+  if (binding.ambiguous) return;
+  if (binding.constructorAlias?.valueDeclaration) {
+    const alias = index.resolveVariable(binding.constructorAlias.valueDeclaration);
+    if (alias) return alias;
+  }
   const callee = invocationTarget(call);
   const { target, access } = binding;
   if (isArrowFunction(binding.value) || isFunctionExpression(binding.value)) return functionTarget(binding.value, index);
@@ -179,6 +216,10 @@ export function resolveTypeScriptCall(
     if (property) return property;
   }
   if (access && !isModuleMember(access, target, checker, index)) return;
+  if (construction && index.resolveDeclaration(handle)) {
+    const node = handle.resolve();
+    if (node && (node.getSourceFile().isDeclarationFile || node.flags & NodeFlags.Ambient)) return;
+  }
   if (isExportAssignment.Handle(handle)) {
     const node = handle.resolve();
     const fn = node && defaultCallable(node);

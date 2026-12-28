@@ -6,11 +6,11 @@ import {
   isTypeAliasDeclaration, isVariableStatement,
 } from "typescript/ast/is";
 import {
-  directInvocation, isDirectlyReturned, isReturnedObjectMember, outerExpression, staticPropertyName,
+  directInvocation, isDirectlyReturned, isReturnedObjectMember, outerExpression,
   sourceLocation, unwrapExpression, walkTypeScriptNodes,
 } from "../syntax/typescript-ast.ts";
 import { bindingIdentifiers, bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
-import { memberDeclarations, type MemberDeclaration } from "./typescript-member-declarations.ts";
+import { memberDeclarations, memberName, type MemberDeclaration } from "./typescript-member-declarations.ts";
 
 type TopLevelKind = "function" | "variable" | "class" | "enum" | "interface" | "type-alias";
 
@@ -56,7 +56,10 @@ function* namedTopLevelDeclarations(statements: readonly Statement[]): Iterable<
   }
 }
 
-export function* locatedDeclarations(sourceFile: SourceFile, file: string, statements: readonly Statement[] = sourceFile.statements): Iterable<LocatedDeclaration> {
+export function* locatedDeclarations(
+  sourceFile: SourceFile, file: string, statements: readonly Statement[] = sourceFile.statements,
+  symbolName?: (node: Node) => string | undefined,
+): Iterable<LocatedDeclaration> {
   function describe(kind: TopLevelDeclaration["kind"], name: string, node: Node, nameNode: Node, hasImplementation = false) {
     return {
       node,
@@ -74,7 +77,7 @@ export function* locatedDeclarations(sourceFile: SourceFile, file: string, state
     for (const name of names) {
       yield describe(kind, isDefaultKeyword(name) ? "default" : name.text, node, name, hasImplementation);
     }
-    for (const member of memberDeclarations(node)) {
+    for (const member of memberDeclarations(node, symbolName)) {
       yield describe(member.kind, member.name, member.node, member.nameNode, member.hasImplementation);
     }
   }
@@ -86,8 +89,8 @@ export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string
 
 // Index named callable values without turning every local binding into a graph node.
 export function indexedDeclarations(source: SourceFile, file: string, statements: readonly Statement[],
-  callbackName: (fn: ArrowFunction | FunctionExpression) => string | undefined) {
-  const result = Array.from(locatedDeclarations(source, file, statements));
+  callbackName: (fn: ArrowFunction | FunctionExpression) => string | undefined, symbolName?: (node: Node) => string | undefined) {
+  const result = Array.from(locatedDeclarations(source, file, statements, symbolName));
   const owners = new Map<Node, { name: string }[]>();
   for (const entry of result) {
     const entries = owners.get(entry.node);
@@ -133,21 +136,21 @@ export function indexedDeclarations(source: SourceFile, file: string, statements
       if (local && parent && isVariableDeclaration(parent)) add("variable", parent, parent.name, local);
       else if (local) add("function", node, isFunctionExpression(node) && node.name || node, local);
     } else if (isPropertyAssignment(node) && isReturnedObjectMember(node)) {
-      const member = staticPropertyName(node.name);
+      const key = memberName(node.name, symbolName);
       const value = unwrapExpression(node.initializer);
-      if (member && (isArrowFunction(value) || isFunctionExpression(value))) {
-        add("property", node, node.name, "<return>." + member.key);
+      if (key !== undefined && (isArrowFunction(value) || isFunctionExpression(value))) {
+        add("property", node, node.name, "<return>." + key);
       }
     } else if (isMethodDeclaration(node) && isReturnedObjectMember(node)) {
-      const member = staticPropertyName(node.name);
-      if (member) add("method", node, node.name, "<return>." + member.key);
+      const key = memberName(node.name, symbolName);
+      if (key !== undefined) add("method", node, node.name, "<return>." + key);
     } else if (isVariableDeclaration(node) && isIdentifier(node.name) && node.initializer
       && (node.parent.flags & NodeFlags.Const)) {
       const value = unwrapExpression(node.initializer);
       if (isArrowFunction(value) || isFunctionExpression(value)) {
         add("variable", node, node.name, node.name.text);
       }
-      for (const member of memberDeclarations(node)) {
+      for (const member of memberDeclarations(node, symbolName)) {
         if (member.kind !== "method") {
           if (!isPropertyAssignment(member.node)) continue;
           const initializer = unwrapExpression(member.node.initializer);

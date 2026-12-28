@@ -1,12 +1,12 @@
 import { SyntaxKind, type AwaitExpression, type CallExpression, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
 import {
-  isArrayLiteralExpression, isArrowFunction, isAwaitExpression, isBinaryExpression, isBlock, isCallExpression, isConditionalExpression,
+  isArrayLiteralExpression, isArrowFunction, isAwaitExpression, isExpressionWithTypeArguments, isBlock, isCallExpression, isConditionalExpression,
   isElementAccessExpression, isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isIdentifier,
-  isClassDeclaration, isMethodDeclaration, isNewExpression, isObjectLiteralExpression, isParameterDeclaration,
+  isClassDeclaration, isConstructorDeclaration, isMethodDeclaration, isNewExpression, isObjectLiteralExpression, isParameterDeclaration,
   isPropertyAssignment, isReturnStatement, isShorthandPropertyAssignment,
   isOmittedExpression, isSpreadAssignment, isSpreadElement, isVariableDeclaration,
 } from "typescript/ast/is";
-import { isTupleType, TypeFlags, type Checker } from "typescript/sync";
+import { type Symbol, isTupleType, TypeFlags, type Checker } from "typescript/sync";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import {
   outerExpression, staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes,
@@ -15,7 +15,7 @@ import { importedMember } from "../../syntax/typescript-bindings.ts";
 import { literalKeys } from "../../syntax/typescript-indexed-access.ts";
 import { writtenMembers } from "./typescript-call-writes.ts";
 import { callArguments } from "./typescript-call-arguments.ts";
-import { callReferences, constantMember, defaultCallable } from "./typescript-call-references.ts";
+import { branchValues, callReferences, constantMember, defaultCallable, functionBody } from "./typescript-call-references.ts";
 
 function isAbsent(expression: Expression, checker: Checker) {
   return !!(checker.getTypeAtLocation(unwrapExpression(expression)).flags & (TypeFlags.Null | TypeFlags.Undefined));
@@ -34,7 +34,7 @@ function asynchronous(fn: Node) {
 // Cache only syntax. An edited project can reuse a tree with different type evidence.
 const returns = new WeakMap<Node, readonly Expression[]>();
 
-function returnedValues(owner: Node, checker: Checker) {
+function returnedValues(owner: Node, checker: Checker, all = false) {
   if (!isFunctionLikeDeclaration(owner) || !owner.body) return [];
   let values = returns.get(owner);
   if (!values) {
@@ -47,7 +47,7 @@ function returnedValues(owner: Node, checker: Checker) {
     returns.set(owner, expressions);
     values = expressions;
   }
-  return values.length <= 1 ? values : values.filter(node => !isAbsent(node, checker));
+  return all || values.length <= 1 ? values : values.filter(node => !isAbsent(node, checker));
 }
 
 /** A selected signature alone can hide structurally identical alternatives. */
@@ -63,6 +63,10 @@ function createCallValues(checker: Checker, index: TypeScriptDeclarationIndex) {
   const cache = new Map<Expression, Expression>();
 
   let written: ReturnType<typeof writtenMembers> | undefined;
+  function globalChanged(symbol: Symbol) {
+    written ??= writtenMembers(checker, index, references);
+    return written.globalChanged(symbol);
+  }
   function changed(receiver: Expression, key: string, property?: Node) {
     written ??= writtenMembers(checker, index, references);
     return written(receiver, key, property);
@@ -167,6 +171,28 @@ function createCallValues(checker: Checker, index: TypeScriptDeclarationIndex) {
     }
   }
 
+  // A constructor (including an inherited one) can replace the instance.
+  function constructsInstance(owner: Node, seen = new Set<Node>()): boolean {
+    if (!isClassDeclaration(owner) || seen.has(owner)) return false;
+    seen.add(owner);
+    for (const member of owner.members) {
+      if (isConstructorDeclaration(member) && returnedValues(member, checker, true)
+        .some(value => unwrapExpression(value).kind !== SyntaxKind.ThisKeyword)) return false;
+    }
+    const base = owner.heritageClauses?.find(h => h.token === SyntaxKind.ExtendsKeyword)?.types[0];
+    if (!base) return true;
+    if (!isExpressionWithTypeArguments(base)) return false;
+    const parent = valueSymbol(copySource(base.expression))?.valueDeclaration?.resolve();
+    return !!parent && !!index.resolveNode(parent) && constructsInstance(parent, seen);
+  }
+
+  function receiverClass(receiver: Expression, isStatic = false) {
+    const constructor = isStatic ? receiver : isNewExpression(receiver) ? receiver.expression : undefined;
+    if (!constructor) return;
+    const owner = valueSymbol(copySource(constructor))?.valueDeclaration?.resolve();
+    if (owner && index.resolveNode(owner) && (isStatic || constructsInstance(owner))) return owner;
+  }
+
   function bodyOf(expression: Expression) {
     const callee = origin(expression);
     let fn;
@@ -178,16 +204,15 @@ function createCallValues(checker: Checker, index: TypeScriptDeclarationIndex) {
       const property = access && receiver && propertyOf(receiver, access.key);
       if (property && isMethodDeclaration(property)) fn = property;
       else if (access && receiver && isNewExpression(receiver)) {
-        const owner = valueSymbol(unwrapExpression(receiver.expression))?.valueDeclaration?.resolve();
+        const owner = receiverClass(receiver);
         const method = valueSymbol(callee)?.valueDeclaration?.resolve();
-        if (!owner || !isClassDeclaration(owner) || !index.resolveNode(owner)
-          || !method || !isMethodDeclaration(method) || method.parent !== owner || changed(access.receiver, access.key, method)) return;
+        if (!owner || !method || !isMethodDeclaration(method) || method.parent !== owner || changed(access.receiver, access.key, method)) return;
         fn = method;
       } else {
         const symbol = access ? importedMember(access, checker, index) : valueSymbol(callee);
         const handle = symbol?.valueDeclaration;
         if (!handle || !isFunctionDeclaration.Handle(handle) || !index.resolveDeclaration(handle)) return;
-        fn = handle.resolve();
+        fn = functionBody(symbol);
       }
     }
     if (fn?.body) return fn;
@@ -286,9 +311,8 @@ function createCallValues(checker: Checker, index: TypeScriptDeclarationIndex) {
   // so receiver classification can require agreement without picking one binding.
   function alternatives(value: Expression) {
     if (isElementAccessExpression(value)) return slots(value);
-    if (isConditionalExpression(value)) return [value.whenTrue, value.whenFalse];
-    if (isBinaryExpression(value) && (value.operatorToken.kind === SyntaxKind.QuestionQuestionToken
-      || value.operatorToken.kind === SyntaxKind.BarBarToken)) return [value.left, value.right];
+    const branches = branchValues(value);
+    if (branches) return branches;
     if (isIdentifier(value)) {
       const handle = valueSymbol(value)?.valueDeclaration;
       const parameter = handle && isParameterDeclaration.Handle(handle) && handle.resolve();
@@ -320,7 +344,11 @@ function createCallValues(checker: Checker, index: TypeScriptDeclarationIndex) {
     });
   }
 
-  return { ...references, changed, origin, member, conflicts, result, awaited, nativeResult, alternative, alternatives, argument };
+  const returnsOf = (owner: Node) => returnedValues(owner, checker, true);
+  return {
+    ...references, sources: supplied.sources, returnsOf, implementation, receiverClass, globalChanged, changed,
+    origin, member, conflicts, result, awaited, nativeResult, alternative, alternatives, argument,
+  };
 }
 
 const views = new WeakMap<TypeScriptDeclarationIndex, ReturnType<typeof createCallValues>>();

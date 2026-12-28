@@ -215,7 +215,8 @@ function verifyFullGraph(experiment: GraphExperiment, checkSurvivingImport = fal
   assert.equal(repeated.stdout, result.stdout, "expanded reports must be byte-for-byte deterministic");
   if (checkSurvivingImport) {
     const expanded = runBuiltProjectCommand(project.before, "experiment", [...experiment.args, "--include-graph"]);
-    const { unresolved, ...ordinary } = graph;
+    const { unresolved, callImplementations, ...ordinary } = graph;
+    assert.ok(Array.isArray(callImplementations));
     assert.deepEqual(JSON.parse(expanded.stdout), { ...delta, graph: ordinary });
     assert.equal(unresolved.length, 1);
     assert.equal(unresolved[0].reason, "computed-specifier");

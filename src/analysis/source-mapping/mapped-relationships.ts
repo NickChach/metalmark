@@ -1,3 +1,4 @@
+import { implementationSet, type CallImplementation } from "../relationships/calls/typescript-call-candidates.ts";
 import { SpanMapFeature, SpanMapFidelity, type ReadonlyTextRange } from "typescript/ast";
 import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
@@ -140,7 +141,32 @@ export function mappedDependencies(
   function unresolvedCalls<T extends CompilerSite>(calls: readonly T[]) {
     return mappedUnresolvedCalls(calls, sources, resolvedCalls);
   }
-  return { declarations, relationships, moduleNodes, unresolvedCalls };
+  function implementations(calls: CallImplementation[]) {
+    const records = new Map<string, CallImplementation>();
+    const none = new Set<string>();
+    for (const call of calls) {
+      const [site] = mappedUnresolvedCalls([call], sources, none);
+      if (!site) continue;
+      const key = JSON.stringify([site.file, site.line, site.column, site.endLine, site.endColumn]);
+      const previous = records.get(key);
+      const issues = [...call.limitations ?? [], ...previous?.limitations ?? []];
+      const candidates = call.candidates.flatMap(candidate => {
+        const id = publicId(candidate.id);
+        if (!id) {
+          issues.push("unmapped-implementation");
+          return [];
+        }
+        const original = originals.get(candidate.id)?.symbol;
+        if (!original) return [candidate];
+        const { file, line, column } = original;
+        return [{ id, file, line, column }];
+      });
+      if (previous) candidates.push(...previous.candidates);
+      records.set(key, { ...site, from: site.from && publicId(site.from), ...implementationSet(candidates, issues) });
+    }
+    return [...records.values()];
+  }
+  return { declarations, relationships, moduleNodes, unresolvedCalls, implementations };
 }
 
 function mappedUnresolvedCalls<T extends CompilerSite>(

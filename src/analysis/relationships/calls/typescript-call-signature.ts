@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { SpanMapFidelity, SyntaxKind, type Node } from "typescript/ast";
 import {
   isElementAccessExpression, isFunctionDeclaration, isMethodDeclaration, isMethodSignatureDeclaration,
-  isModuleDeclaration, isNewExpression, isStringLiteralLikeNode,
+  isModuleDeclaration, isNewExpression, isStringLiteralLikeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import { isIntersectionType, isUnionType, SignatureKind, TypeFlags, type NodeHandle, type Type } from "typescript/sync";
 import { relativeSourcePath } from "../../../graph/source-identity.ts";
@@ -114,6 +114,21 @@ export function callSignatures({ project: { checker, program } }: TypeScriptProj
   }
 
   return (call: Invocation, binding: ReturnType<typeof callBinding>, competing?: readonly NodeHandle[]) => {
+    if (competing && isNewExpression(call)) {
+      // Global symbols can merge interfaces and values. Report only construct contracts.
+      const contracts = new Set<CallSignatureEvidence>();
+      for (const handle of competing) {
+        const node = handle.resolve();
+        if (!node || !isVariableDeclaration(node) || !node.type) continue;
+        for (const signature of checker.getSignaturesOfType(checker.getTypeFromTypeNode(node.type), SignatureKind.Construct)) {
+          const contract = evidence(signature.declaration);
+          if (!contract) return;
+          contracts.add(contract);
+        }
+      }
+      if (contracts.size > 1) return { signatureCandidates: [...contracts] };
+      return;
+    }
     if (competing) {
       const signatures = competing.map(evidence);
       if (signatures.every(s => s !== undefined)) return { signatureCandidates: signatures };

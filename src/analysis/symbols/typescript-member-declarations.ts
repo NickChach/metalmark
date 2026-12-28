@@ -15,17 +15,23 @@ export interface MemberDeclaration {
   hasImplementation?: boolean;
 }
 
+export function memberName(property: PropertyName, symbolName?: (node: Node) => string | undefined) {
+  const member = staticPropertyName(property);
+  if (!member) return symbolName?.(property);
+  const { name, key } = member;
+  // Keep string keys distinct from private names, quoted strings and well-known symbols.
+  return !isPrivateIdentifier(name) && (/^[#"]/u.test(key) || key.startsWith("[Symbol.")) ? JSON.stringify(key) : key;
+}
+
 function namedMember(
   node: Node & { name: PropertyName },
   ownerPrefix: string,
   kind: "method" | "property" = "property",
   hasImplementation = false,
+  symbolName?: (node: Node) => string | undefined,
 ): MemberDeclaration | undefined {
-  const member = staticPropertyName(node.name);
-  if (!member) return;
-  const { name, key } = member;
-  // Quote public keys that could be mistaken for private identifiers or quoted keys.
-  const qualifiedKey = !isPrivateIdentifier(name) && /^[#"]/u.test(key) ? JSON.stringify(key) : key;
+  const qualifiedKey = memberName(node.name, symbolName);
+  if (qualifiedKey === undefined) return;
   return { kind, name: ownerPrefix + qualifiedKey, node, nameNode: node.name, hasImplementation };
 }
 
@@ -34,7 +40,7 @@ const parameterPropertyModifiers = new Set([
   SyntaxKind.ReadonlyKeyword, SyntaxKind.OverrideKeyword,
 ]);
 
-export function* memberDeclarations(node: Node): Iterable<MemberDeclaration> {
+export function* memberDeclarations(node: Node, symbolName?: (node: Node) => string | undefined): Iterable<MemberDeclaration> {
   if (isClassDeclaration(node)) {
     const owner = node.name?.text || "default";
     for (const member of node.members) {
@@ -51,7 +57,7 @@ export function* memberDeclarations(node: Node): Iterable<MemberDeclaration> {
       if (!isMethodDeclaration(member) && !isPropertyDeclaration(member) && !isAccessorDeclaration(member)) continue;
       const separator = member.modifiers?.some(modifier => modifier.kind === SyntaxKind.StaticKeyword) ? "." : "#";
       const method = isMethodDeclaration(member);
-      const declaration = namedMember(member, owner + separator, method ? "method" : "property", method && !!member.body);
+      const declaration = namedMember(member, owner + separator, method ? "method" : "property", method && !!member.body, symbolName);
       if (declaration) yield declaration;
     }
   } else if (isInterfaceDeclaration(node) || isTypeAliasDeclaration(node)) {
@@ -70,7 +76,7 @@ export function* memberDeclarations(node: Node): Iterable<MemberDeclaration> {
     for (const member of initializer.properties) {
       const method = isMethodDeclaration(member);
       if (!method && !isPropertyAssignment(member) && !isShorthandPropertyAssignment(member) && !isAccessorDeclaration(member)) continue;
-      const declaration = namedMember(member, node.name.text + ".", method ? "method" : "property", method && !!member.body);
+      const declaration = namedMember(member, node.name.text + ".", method ? "method" : "property", method && !!member.body, symbolName);
       if (declaration) yield declaration;
     }
   } else if (isEnumDeclaration(node)) {

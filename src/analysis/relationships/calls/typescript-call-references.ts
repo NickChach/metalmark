@@ -1,8 +1,9 @@
+import { semanticProperty } from "../../syntax/typescript-member-keys.ts";
 import { NodeFlags, SyntaxKind, type Expression, type Identifier, type Node, type ParameterDeclaration,
   type VariableDeclaration } from "typescript/ast";
 import {
-  isArrayBindingPattern, isArrowFunction, isBinaryExpression, isBindingElement, isBlock,
-  isExportAssignment, isFunctionExpression, isIdentifier, isParameterDeclaration, isShorthandPropertyAssignment,
+  isArrayBindingPattern, isArrowFunction, isBinaryExpression, isBindingElement, isBlock, isConditionalExpression,
+  isExportAssignment, isFunctionDeclaration, isFunctionExpression, isIdentifier, isParameterDeclaration, isShorthandPropertyAssignment,
   isTypeQueryNode, isVariableDeclaration, isVariableStatement,
 } from "typescript/ast/is";
 import { SymbolFlags, type Checker, type Symbol, type Type } from "typescript/sync";
@@ -10,19 +11,45 @@ import { staticMemberAccess, staticPropertyName, unwrapExpression } from "../../
 import { findLiteralMemberBinding, resolveAlias } from "../../syntax/typescript-bindings.ts";
 import { accessKinds } from "../values/typescript-value-access.ts";
 
+/** Overload signatures can be the value declaration. Require one implementing body in the same file. */
+export function functionBody(binding: Symbol) {
+  let implementation;
+  for (const handle of binding.declarations) {
+    if (handle.path !== binding.valueDeclaration?.path || !isFunctionDeclaration.Handle(handle)) return;
+    const fn = handle.resolve();
+    if (!fn) return;
+    if (fn.body) {
+      if (implementation) return;
+      implementation = fn;
+    }
+  }
+  return implementation;
+}
+
+export function branchValues(value: Node) {
+  if (isConditionalExpression(value)) return [value.whenTrue, value.whenFalse];
+  if (isBinaryExpression(value) && (value.operatorToken.kind === SyntaxKind.QuestionQuestionToken
+    || value.operatorToken.kind === SyntaxKind.BarBarToken)) return [value.left, value.right];
+}
+
+export function bindingAccess(name: Identifier) {
+  return accessKinds(name.parent && isShorthandPropertyAssignment(name.parent) ? name.parent : name);
+}
+
 // A local can be populated after its declaration, for example inside a try
 // block. Require one direct assignment and no earlier read or competing write.
 function bindingUse(name: Identifier, checker: Checker) {
   const symbol = checker.getSymbolAtLocation(name);
-  if (!symbol || symbol.declarations.length !== 1) return;
+  if (!symbol || symbol.declarations.length !== 1 && (!isFunctionDeclaration(name.parent)
+    || functionBody(symbol) !== name.parent)) return;
   let firstRead = Infinity;
   let assignment: Expression | undefined;
   for (const handle of checker.getReferencesToSymbolInFile(name.getSourceFile().fileName, symbol)) {
     const node = handle.resolve();
     if (!node?.parent) return;
     if (node === name || isTypeQueryNode(node.parent)) continue;
-    const use = isShorthandPropertyAssignment(node.parent) ? node.parent : node;
-    if (!accessKinds(use).includes("WRITES")) {
+    if (!isIdentifier(node)) return;
+    if (!bindingAccess(node).includes("WRITES")) {
       firstRead = Math.min(firstRead, node.pos);
       continue;
     }
@@ -107,7 +134,7 @@ function callSymbols(checker: Checker) {
   function property(type: Type, key: string) {
     let members = properties.get(type);
     if (!members) properties.set(type, members = new Map());
-    if (!members.has(key)) members.set(key, checker.getPropertyOfType(type, key));
+    if (!members.has(key)) members.set(key, semanticProperty(checker, type, key));
     return members.get(key);
   }
 

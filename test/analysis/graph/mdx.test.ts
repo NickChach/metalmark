@@ -28,6 +28,11 @@ test("projects selected and competing call signatures back to their authored MDX
   expect(sites.map(s => [s.file, s.line, s.destination])).toEqual([
     ["guide.mdx", 7, "dynamic"], ["guide.mdx", 9, "dynamic"],
   ]);
+  const alternatives = result.callImplementations?.find(s => s.line === 9);
+  expect(alternatives?.file).toBe("guide.mdx");
+  expect(alternatives?.candidates.map(c => [c.id, c.file, c.line])).toEqual([
+    ["function:guide.mdx#left", "guide.mdx", 3], ["function:guide.mdx#right", "guide.mdx", 5],
+  ]);
   const declaration = (name: string, line: number) => ({
     origin: "project-local", file: "guide.mdx", kind: "FunctionDeclaration", name, line, column: 1,
   });

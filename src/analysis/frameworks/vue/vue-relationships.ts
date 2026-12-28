@@ -130,5 +130,7 @@ export function reconcileVueRelationships(
     if (edge.kind === "TYPE_DEPENDS_ON" && sources.mapped.has(edge.evidence.file)) additions.delete(key(edge));
     return true;
   });
-  return { declarations, moduleNodes, relationships: [...retained, ...additions.values()], unresolvedCalls, unresolvedImports: vue.unresolvedImports, diagnostics: vue.diagnostics };
+  const implementations: typeof projection.implementations = calls =>
+    projection.implementations(calls).filter(site => !vue.inTemplate(site));
+  return { declarations, moduleNodes, implementations, relationships: [...retained, ...additions.values()], unresolvedCalls, unresolvedImports: vue.unresolvedImports, diagnostics: vue.diagnostics };
 }

@@ -10,7 +10,14 @@ export interface ImportEvidence {
   resolution: "typescript" | "relative-path" | "mdx-declaration" | "node-builtin";
 }
 
+export interface GlobalConstructorEvidence {
+  global: string;
+  destination: "standard-library" | "node-builtin" | "dynamic" | "unknown";
+  basis: "global-binding" | "runtime-value" | "ambiguous-binding";
+}
+
 interface DependencyEvidence {
+  globalConstructor?: GlobalConstructorEvidence;
   file: string;
   line: number;
   column: number;

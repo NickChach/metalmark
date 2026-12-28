@@ -20,7 +20,8 @@ function compare(dir: string, files: Files, selection: string[], project = "tsco
   const expected = report<GraphReport>(physical.path, ...args, flag);
   const before = snapshotFixture(dir);
   const { snapshot, ...graph } = report<GraphReport & { snapshot: Record<string, string> }>(dir, ...args, ...selection, flag);
-  const { unresolved, ...ordinary } = graph;
+  const { unresolved, callImplementations, ...ordinary } = graph;
+  assert.ok(Array.isArray(callImplementations));
   assert.ok(Array.isArray(unresolved));
   assert.deepEqual(report(dir, ...args, ...selection), { snapshot, ...ordinary });
   assert.deepEqual(snapshotFixture(dir), before);

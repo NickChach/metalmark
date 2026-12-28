@@ -1,3 +1,4 @@
+import { memberKeys } from "../syntax/typescript-member-keys.ts";
 import { dirname } from "node:path";
 import type { Node, SourceFile, Statement, StringLiteralLikeNode } from "typescript/ast";
 import { ModuleKind, type NodeHandle, type Symbol } from "typescript/sync";
@@ -38,6 +39,7 @@ interface IndexedSourceFile extends SourceDeclarations {
 }
 
 export interface TypeScriptDeclarationIndex {
+  keys: ReturnType<typeof memberKeys>;
   symbols: TopLevelSymbol[];
   resolveWrappedImport(literal: StringLiteralLikeNode): Symbol | undefined;
   resolveValue(binding: Symbol | undefined): Symbol | undefined;
@@ -56,7 +58,7 @@ function indexSourceDeclarations(
   source: SourceFile, path: string, directory: string,
   mapping: MappedSource | undefined, generated: ReturnType<typeof generatedBindings>,
   scopeSuffix: ReturnType<typeof mappedDeclarationScopes>,
-  callbackName: ReturnType<typeof callbackNames>,
+  callbackName: ReturnType<typeof callbackNames>, keys: ReturnType<typeof memberKeys>,
 ): IndexedSourceFile {
   const declarations = new Map<Node, TopLevelSymbol[]>();
   const topLevel = new Set<Node>();
@@ -64,7 +66,7 @@ function indexSourceDeclarations(
   const symbolDeclarations: SymbolDeclaration[] = [];
   const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
   const statements = mapping ? mappedStatements(mapping) : source.statements;
-  for (const declaration of indexedDeclarations(source, path, statements, callbackName)) {
+  for (const declaration of indexedDeclarations(source, path, statements, callbackName, keys.name)) {
     const identity = getSymbolIdentity(directory, declaration);
     const { node, nameNode, kind, name, line, column, hasImplementation } = declaration;
     const originalLocation = mapping && declarationLocation(mapping, declaration, generated.hidden);
@@ -123,6 +125,7 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
   const { mapped } = sourceMappings(context);
   const generated = generatedBindings(project.checker);
   const scopeSuffix = mappedDeclarationScopes();
+  const keys = memberKeys(project);
   const callbackName = callbackNames(project.checker);
   const directory = dirname(configPath);
   const { program } = project;
@@ -135,13 +138,13 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
 
     const mapping = mapped.get(relativeSourcePath(directory, path));
     if (mapping) generated.recordTypeMembers(mapping);
-    const indexed = indexSourceDeclarations(source, path, directory, mapping, generated, scopeSuffix, callbackName);
+    const indexed = indexSourceDeclarations(source, path, directory, mapping, generated, scopeSuffix, callbackName, keys);
     files.set(source.path, indexed);
     for (const symbol of indexed.symbols) symbols.push(symbol);
   }
 
   const index: TypeScriptDeclarationIndex = {
-    symbols,
+    symbols, keys,
     resolveValue: generated.resolveValue,
     resolveWrappedImport(literal) {
       const resolved = resolveLiteralModule(context, literal, ModuleKind.ESNext);

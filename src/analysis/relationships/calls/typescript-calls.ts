@@ -1,9 +1,11 @@
+import type { GlobalConstructorEvidence } from "../../../graph/dependency-graph.ts";
+import { callCandidates, type CallImplementation } from "./typescript-call-candidates.ts";
 import { SyntaxKind, type Node } from "typescript/ast";
 import {
-  isAccessorDeclaration, isCallExpression, isClassDeclaration, isEnumMember, isObjectLiteralExpression,
+  isAccessorDeclaration, isCallExpression, isConditionalExpression, isClassDeclaration, isEnumMember, isObjectLiteralExpression,
   isPropertyDeclaration, isVariableDeclaration,
 } from "typescript/ast/is";
-import { callClassifier, type CallDestination, type UnresolvedCall } from "./call-destination.ts";
+import { callClassifier, globalConstructors, type CallDestination, type UnresolvedCall } from "./call-destination.ts";
 import { enclosingDeclaration } from "../../graph/unresolved.ts";
 import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
@@ -20,6 +22,7 @@ import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../p
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
 
 interface ResolvedCall {
+  globalConstructor?: GlobalConstructorEvidence;
   callerId: string;
   calleeId: string;
   file: string;
@@ -34,9 +37,13 @@ export function collectTypeScriptCalls(
   } = {},
 ) {
   const { checker } = context.project;
-  const classify = includeUnresolved ? callClassifier(context, index) : undefined;
+  const global = globalConstructors(context, index);
+  const classify = includeUnresolved ? callClassifier(context, index, global) : undefined;
   const { nodes, relationships, forFile } = fileRelationships();
   const unresolvedCalls: UnresolvedCall[] = [];
+  const callImplementations: CallImplementation[] = [];
+  const pending: (() => void)[] = [];
+  const candidates = includeUnresolved ? callCandidates(checker, index) : undefined;
   const resolveCallTypes = includeCallTypes ? genericCallDependencies(checker, index) : undefined;
 
   for (const { source, file, declarations, topLevel } of index.sourceFiles()) {
@@ -49,10 +56,25 @@ export function collectTypeScriptCalls(
         site = [];
         const binding = callBinding(call, checker, index);
         const target = resolveTypeScriptCall(call, checker, index, binding);
+        if (candidates && isCallExpression(call) && !loaders?.has(call)) {
+          if (target) candidates.observe(target, call);
+          if (!target || target.kind === "variable") pending.push(() => {
+            const result = candidates.resolve(call, target);
+            if (!result) return;
+            const end = source.getLineAndCharacterOfPosition(call.end);
+            callImplementations.push({
+              file, ...compilerLocation(source, call), endLine: end.line + 1, endColumn: end.character + 1,
+              ...(loaders && { from: enclosingDeclaration(call, declarations) ?? ownerFile.id }), ...result,
+            });
+          });
+        }
         if (classify && !target) destinations.set(call, classify(binding, call));
         if (classify && target && index.generatedIds.has(target.id)) destinations.set(call, { destination: "unknown" });
         if (target) {
-          site.push({ kind: "CALLS", to: target.id, evidence: { file, ...compilerLocation(source, call) } });
+          const globalConstructor = binding.constructorAlias ? global(binding, call) : undefined;
+          site.push({ kind: "CALLS", to: target.id, evidence: {
+            file, ...compilerLocation(source, call), ...(globalConstructor && { globalConstructor }),
+          } });
           if (resolveCallTypes && isCallExpression(call)) {
             for (const dependency of resolveCallTypes(call)) {
               site.push({
@@ -71,6 +93,9 @@ export function collectTypeScriptCalls(
       includeInlineCallbacks: true, includeDeferredCallbacks: true, includeLocalFunctions: true,
     };
     for (const [statement, callers] of declarations) {
+      // Conditional bodies already belong to the enclosing execution scope.
+      const containerExpression = outerExpression(statement).parent;
+      if (containerExpression && isConditionalExpression(containerExpression)) continue;
       const roots = callRoots(statement, declarations);
       if (!roots.length) continue;
       const parent = statement.parent;
@@ -111,7 +136,10 @@ export function collectTypeScriptCalls(
       });
     }
   }
-  return { nodes, relationships, ...(includeUnresolved && { unresolvedCalls }) };
+  for (const collect of pending) collect();
+  callImplementations.sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.column - b.column
+    || a.endLine - b.endLine || a.endColumn - b.endColumn);
+  return { nodes, relationships, ...(includeUnresolved && { unresolvedCalls, callImplementations }) };
 }
 
 export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnresolved = false } = {}) {
@@ -123,11 +151,13 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     const relationships = projection?.relationships.filter(edge => edge.kind === "CALLS") ?? inputs.relationships;
     const unresolvedCalls = projection && calls.unresolvedCalls
       ? projection.unresolvedCalls(calls.unresolvedCalls) : calls.unresolvedCalls;
+    const callImplementations = calls.callImplementations && projection
+      ? projection.implementations(calls.callImplementations) : calls.callImplementations;
     const metadata = context.reportMetadata;
     return {
       ...metadata,
       ...(projection?.diagnostics?.length && { diagnostics: [...(metadata.diagnostics ?? []), ...projection.diagnostics] }),
-      ...(unresolvedCalls && { unresolvedCalls }),
+      ...(unresolvedCalls && { unresolvedCalls, callImplementations }),
       calls: relationships.map(
         ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),
       ),
