@@ -2,6 +2,7 @@ export const callEvidenceHelp = [
   "  no-local-target marks a visited call without a local edge. unsupported-scope marks a skipped scope.",
   "  Each call reports an exclusive end position and a destination, with optional supporting evidence.",
   "  Destinations include standard-library, node-builtin, external-dependency, project-local, dynamic and unknown.",
+  "  Dynamic calls can include evidence.signature or evidence.signatureCandidates for declared contracts.",
 ].join("\n");
 
 export const unresolvedHelp = [

@@ -6,6 +6,68 @@ import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
 
+test("attributes calls in inline JSX callbacks to the enclosing component and preserves injected props", () => {
+  using dir = createTempDirectory("jsx-callbacks");
+  const project = writeTypeScriptProject(dir.path, {
+    compilerOptions: { strict: true, module: "ESNext", jsx: "preserve", types: [] },
+  }, {
+    "view.tsx": [
+      "declare function Box(props: { press?: (() => void) | false, children?: () => void }): any;",
+      "function save() { return 1; }",
+      "export function Panel(flag: boolean, prop: () => void) {",
+      "  const stored = [() => save()];",
+      "  return <>",
+      "    <Box press={() => save()} />",
+      "    <Box press={flag ? undefined : function () { save(); }} />",
+      "    <Box press={flag && ((x = save()) => prop())} />",
+      "    <Box>{() => save()}</Box>",
+      "    <Box press={() => { const later = [() => save()]; }} />",
+      "  </>;",
+      "}",
+    ].join("\n"),
+  });
+  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  expect(result.diagnostics).toBeUndefined();
+  expect(result.calls).toEqual([[6, 23], [7, 50], [8, 31], [9, 17]].map(([line, column]) => ({
+    callerId: "function:view.tsx#Panel", calleeId: "function:view.tsx#save", file: "view.tsx", line, column,
+  })));
+  expect(result.unresolvedCalls?.map(s => [s.line, s.reason, s.destination])).toEqual([
+    [4, "unsupported-scope", "project-local"], [8, "no-local-target", "dynamic"], [10, "unsupported-scope", "project-local"],
+  ]);
+  expect(result.unresolvedCalls?.[1].evidence?.signature).toEqual({
+    origin: "project-local", file: "view.tsx", kind: "FunctionType", line: 3, column: 44,
+  });
+});
+
+test("visits alternative callback bodies without picking a runtime branch", () => {
+  using dir = createTempDirectory("conditional-callbacks");
+  const project = writeTypeScriptProject(dir.path, checkoutConfig, {
+    "checkout.ts": [
+      "function save() {}",
+      "function cancel() {}",
+      "export function use(flag: boolean, accept: (cb: () => void) => void) {",
+      "  const selected = flag ? () => save() : function () { cancel(); };",
+      "  selected();",
+      "  accept(flag ? () => save() : () => cancel());",
+      "  const stored = [flag ? () => save() : () => cancel()];",
+      "  return flag && (() => save());",
+      "}",
+    ].join("\n"),
+  });
+  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  expect(result.diagnostics).toBeUndefined();
+  const owner = "function:checkout.ts#use";
+  expect(result.calls.map(s => [s.line, s.callerId, s.calleeId])).toEqual([
+    [4, owner, "function:checkout.ts#save"], [4, owner, "function:checkout.ts#cancel"],
+    [6, owner, "function:checkout.ts#save"], [6, owner, "function:checkout.ts#cancel"],
+    [8, owner, "function:checkout.ts#save"],
+  ]);
+  expect(result.unresolvedCalls?.map(s => [s.line, s.reason, s.destination])).toEqual([
+    [5, "no-local-target", "dynamic"], [6, "no-local-target", "dynamic"],
+    [7, "unsupported-scope", "project-local"], [7, "unsupported-scope", "project-local"],
+  ]);
+});
+
 test("attributes calls in directly default-exported functions to their files", () => {
   using fixture = createTempDirectory("calls-default-expressions");
   const config = writeTypeScriptProject(fixture.path, {
@@ -17,14 +79,17 @@ test("attributes calls in directly default-exported functions to their files", (
   });
   const target = "function:helper.ts#helper";
   expect(resolveTypeScriptCalls(config).calls).toEqual([
+    { callerId: "function:arrow.ts#<file>::default", calleeId: target, file: "arrow.ts", line: 2, column: 26 },
+    { callerId: "function:arrow.ts#<file>::default", calleeId: target, file: "arrow.ts", line: 2, column: 47 },
     { callerId: "file:arrow.ts", calleeId: target, file: "arrow.ts", line: 2, column: 26 },
     { callerId: "file:arrow.ts", calleeId: target, file: "arrow.ts", line: 2, column: 47 },
+    { callerId: "function:expression.ts#<file>::default", calleeId: target, file: "expression.ts", line: 2, column: 38 },
     { callerId: "file:expression.ts", calleeId: target, file: "expression.ts", line: 2, column: 38 },
   ]);
   const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   expect(findDependents(graph, [target]).dependents.map(({ id }) => id))
-    .toEqual(["file:arrow.ts", "file:expression.ts"]);
+    .toEqual(["file:arrow.ts", "file:expression.ts", "function:arrow.ts#<file>::default", "function:expression.ts#<file>::default"]);
 });
 
 test("tracks local functions and file calls while respecting shadowing and the project boundary", () => {
@@ -151,6 +216,8 @@ test("attributes calls in directly returned object members to their enclosing sy
     ["function:checkout.ts#build", "function:checkout.ts#price", 6],
     ["function:checkout.ts#build", "function:checkout.ts#price", 7],
     ["variable:checkout.ts#concise", "function:checkout.ts#price", 10],
+    ["property:checkout.ts#build::<return>.load", "function:checkout.ts#price", 7],
+    ["property:checkout.ts#concise::<return>.load", "function:checkout.ts#price", 10],
   ]);
 });
 
@@ -282,8 +349,10 @@ test("attributes default callbacks to their parameter or destructured binding ow
   const graph = buildTypeScriptGraph(config, { includeDiagnostics: true });
   expect(graph.diagnostics).toBeUndefined();
   expect(graph.incoming.get("function:checkout.ts#work")?.map(edge => [edge.kind, edge.from])).toEqual([
+    ["CALLS", "function:checkout.ts#arrow::<return>"],
     ["CALLS", "function:checkout.ts#execute"],
     ["CALLS", "function:checkout.ts#returned"],
+    ["CALLS", "function:checkout.ts#returned::<return>"],
     ["CALLS", "variable:checkout.ts#arrow"],
     ["CALLS", "variable:checkout.ts#run"],
   ]);

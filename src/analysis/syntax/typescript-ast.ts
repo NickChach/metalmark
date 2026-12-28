@@ -1,9 +1,9 @@
 import { SyntaxKind, type Expression, type Node, type SourceFile } from "typescript/ast";
 import {
-  isArrowFunction, isObjectLiteralExpression, isReturnStatement, isAsExpression, isBigIntLiteral, isComputedPropertyName, isElementAccessExpression, isExpressionWithTypeArguments,
+  isArrowFunction, isObjectLiteralExpression, isReturnStatement, isAsExpression, isBigIntLiteral, isCallExpression, isComputedPropertyName, isElementAccessExpression, isExpressionWithTypeArguments,
   isIdentifier, isNonNullExpression, isNumericLiteral,
   isParenthesizedExpression, isPrefixUnaryExpression, isPrivateIdentifier, isPropertyAccessExpression, isSatisfiesExpression,
-  isStringLiteralLikeNode, isTypeAssertion,
+  isNewExpression, isStringLiteralLikeNode, isTaggedTemplateExpression, isTypeAssertion,
 } from "typescript/ast/is";
 
 export function sourceLocation(source: SourceFile, node: Node): { line: number; column: number } {
@@ -28,6 +28,14 @@ export function outerExpression(node: Node): Node {
     node = node.parent;
   }
   return node;
+}
+
+export function directInvocation(node: Expression) {
+  const expression = outerExpression(node);
+  const parent = expression.parent;
+  if (!parent) return;
+  if ((isCallExpression(parent) || isNewExpression(parent)) && parent.expression === expression) return parent;
+  if (isTaggedTemplateExpression(parent) && parent.tag === expression) return parent;
 }
 
 function isLiteralPropertyName(node: Node) {

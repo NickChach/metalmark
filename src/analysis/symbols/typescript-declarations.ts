@@ -1,12 +1,15 @@
 import { NodeFlags } from "typescript/ast";
-import type { DefaultKeyword, Identifier, Node, SourceFile, Statement } from "typescript/ast";
+import type { ArrowFunction, DefaultKeyword, FunctionExpression, Identifier, Node, SourceFile, Statement } from "typescript/ast";
 import {
   isArrowFunction, isFunctionExpression, isIdentifier, isVariableDeclaration, isPropertyAssignment, isClassLikeDeclaration, isModuleDeclaration, isMethodDeclaration,
-  isClassDeclaration, isDefaultKeyword, isEnumDeclaration, isFunctionDeclaration, isInterfaceDeclaration,
+  isClassDeclaration, isDefaultKeyword, isEnumDeclaration, isExportAssignment, isFunctionDeclaration, isInterfaceDeclaration,
   isTypeAliasDeclaration, isVariableStatement,
 } from "typescript/ast/is";
-import { isReturnedObjectMember, staticPropertyName, sourceLocation, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
-import { bindingIdentifiers } from "../syntax/typescript-binding-patterns.ts";
+import {
+  directInvocation, isDirectlyReturned, isReturnedObjectMember, outerExpression, staticPropertyName,
+  sourceLocation, unwrapExpression, walkTypeScriptNodes,
+} from "../syntax/typescript-ast.ts";
+import { bindingIdentifiers, bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import { memberDeclarations, type MemberDeclaration } from "./typescript-member-declarations.ts";
 
 type TopLevelKind = "function" | "variable" | "class" | "enum" | "interface" | "type-alias";
@@ -82,18 +85,27 @@ export function collectTopLevelDeclarations(sourceFile: SourceFile, file: string
 }
 
 // Index named callable values without turning every local binding into a graph node.
-export function indexedDeclarations(source: SourceFile, file: string, statements: readonly Statement[]) {
+export function indexedDeclarations(source: SourceFile, file: string, statements: readonly Statement[],
+  callbackName: (fn: ArrowFunction | FunctionExpression) => string | undefined) {
   const result = Array.from(locatedDeclarations(source, file, statements));
-  const owners = new Map(result.map(entry => [entry.node, entry.name]));
+  const owners = new Map<Node, { name: string }[]>();
+  for (const entry of result) {
+    const entries = owners.get(entry.node);
+    if (entries) entries.push(entry);
+    else owners.set(entry.node, [entry]);
+  }
   const used = new Set(result.map(entry => entry.kind + ":" + entry.name));
   const scopes = new Map<Node, Map<string, string>>();
 
   function add(kind: TopLevelDeclaration["kind"], node: Node, nameNode: Node, local: string) {
     let owner = node.parent;
     while (owner && !owners.has(owner)) owner = owner.parent;
-    const base = (owner ? owners.get(owner) : "<file>") + "::" + local;
+    const candidates = owner ? owners.get(owner)! : [];
+    const enclosing = candidates.length > 1 && owner && isVariableDeclaration(owner)
+      ? bindingSiteOwners(node, owner, candidates) : candidates;
+    const base = (enclosing.length === 1 ? enclosing[0].name : "<file>") + "::" + local;
     // Overloads share a lexical scope. Disjoint blocks with the same spelling do not.
-    const scope = node.parent!;
+    const scope = isArrowFunction(node) || isFunctionExpression(node) ? node : node.parent!;
     const names = scopes.get(scope) ?? new Map<string, string>();
     scopes.set(scope, names);
     const key = kind + ":" + base;
@@ -104,7 +116,7 @@ export function indexedDeclarations(source: SourceFile, file: string, statements
       names.set(key, name);
       used.add(kind + ":" + name);
     }
-    owners.set(node, name);
+    owners.set(node, [{ name }]);
     result.push({ scoped: true, kind, name, node, nameNode, file, ...sourceLocation(source, nameNode),
       hasImplementation: !isFunctionDeclaration(node) || !!node.body });
   }
@@ -114,6 +126,18 @@ export function indexedDeclarations(source: SourceFile, file: string, statements
     if (owners.has(node)) return;
     if (isFunctionDeclaration(node) && node.name) {
       add("function", node, node.name, node.name.text);
+    } else if (isArrowFunction(node) || isFunctionExpression(node)) {
+      const parent = outerExpression(node).parent;
+      const local = parent && isExportAssignment(parent) && !parent.isExportEquals ? "default"
+        : isDirectlyReturned(node) ? "<return>" : directInvocation(node) ? "<iife>" : callbackName(node);
+      if (local && parent && isVariableDeclaration(parent)) add("variable", parent, parent.name, local);
+      else if (local) add("function", node, isFunctionExpression(node) && node.name || node, local);
+    } else if (isPropertyAssignment(node) && isReturnedObjectMember(node)) {
+      const member = staticPropertyName(node.name);
+      const value = unwrapExpression(node.initializer);
+      if (member && (isArrowFunction(value) || isFunctionExpression(value))) {
+        add("property", node, node.name, "<return>." + member.key);
+      }
     } else if (isMethodDeclaration(node) && isReturnedObjectMember(node)) {
       const member = staticPropertyName(node.name);
       if (member) add("method", node, node.name, "<return>." + member.key);

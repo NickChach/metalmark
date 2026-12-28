@@ -1,6 +1,6 @@
 import { LanguageVariant, type Identifier, type JsxTagNamePropertyAccess, type Node } from "typescript/ast";
 import {
-  isClassDeclaration, isFunctionDeclaration,
+  isArrowFunction, isClassDeclaration, isFunctionDeclaration, isFunctionExpression,
   isIdentifier, isJsxOpeningElement, isJsxSelfClosingElement, isPropertyAccessExpression, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
@@ -31,7 +31,7 @@ export function collectTypeScriptRenderRelationships(
     function collectSites(root: Node, owners: readonly (TopLevelSymbol | FileNode)[], fileScope = false) {
       const sharedDeclaration = owners.length > 1 && isVariableDeclaration(root) ? root : undefined;
       walkTypeScriptNodes([root], node => {
-        if (fileScope && declarations.has(node)) return [];
+        if (fileScope && declarations.has(node) && !isArrowFunction(node) && !isFunctionExpression(node)) return [];
         if (!isJsxOpeningElement(node) && !isJsxSelfClosingElement(node)) return;
         const tag = node.tagName;
         if (mapping && !hasOriginalSyntax(mapping, node, tag.end)) return;
@@ -41,6 +41,8 @@ export function collectTypeScriptRenderRelationships(
       });
     }
     for (const [root, owners] of declarations) {
+      // Scoped function expressions add call targets. Keep JSX at its enclosing render owner.
+      if (isArrowFunction(root) || isFunctionExpression(root)) continue;
       const { kind } = owners[0];
       if (kind === "function" || kind === "class" || kind === "variable") collectSites(root, owners);
     }

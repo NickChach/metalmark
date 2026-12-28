@@ -1,7 +1,7 @@
 import { buildDependencyGraph } from "../../src/graph/dependency-graph";
 import type { DependencyRelationship } from "../../src/graph/dependency-graph";
 import { findDependents } from "../../src/graph/dependency-traversal";
-import type { ChangedFile, RepositoryReport } from "./report";
+import type { ChangedFile, ProjectReport, RepositoryReport } from "./report";
 
 const symbols = ["quoteTotal", "cartTotal", "orderTotal", "cartPage", "checkout", "orderApi"].map((name) => ({
 	id: name,
@@ -51,8 +51,18 @@ export const sampleProject = {
 		return { ...symbol, kind: "function", file: site?.file ?? change.path, line: site?.line ?? change.line };
 	}),
 	edges: graph.edges,
+	unresolvedCalls: [
+		{
+			kind: "CALLS", file: "src/cart.ts", from: "cartTotal", line: 14, column: 9, endLine: 14, endColumn: 27,
+			reason: "no-local-target", destination: "standard-library", evidence: { basis: "receiver" },
+		},
+		{
+			kind: "CALLS", file: "src/orders.ts", from: "orderTotal", line: 41, column: 2, endLine: 41, endColumn: 15,
+			reason: "no-local-target", destination: "dynamic", evidence: { basis: "parameter" },
+		},
+	],
 	diagnostics: [],
-};
+} satisfies ProjectReport;
 
 export const sampleComparison = {
 	report: sampleReport,

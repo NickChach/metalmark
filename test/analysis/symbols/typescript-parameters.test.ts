@@ -100,7 +100,8 @@ test("attributes parameter signatures in destructuring defaults to the affected 
     'const { nested: [{ [((input: "run") => input)("run")]: keyed = (count: number) => count, spare }], outside } = record;',
   ], { strict: true });
 
-  const { parameterSignatures } = listTypeScriptSymbols(fixture.configPath);
+  const { parameterSignatures, symbols } = listTypeScriptSymbols(fixture.configPath);
+  expect(symbols.filter(s => s.id.endsWith("::<iife>")).map(s => s.id)).toEqual(["function:bindings.ts#keyed::<iife>"]);
   expect(parameterSignatures.map(({ kind, line, ownerIds }) => ({ kind, line, ownerIds }))).toEqual([
     { kind: "FunctionType", line: 1, ownerIds: ["variable:bindings.ts#pair"] },
     { kind: "ArrowFunction", line: 2, ownerIds: ["variable:bindings.ts#callback"] },

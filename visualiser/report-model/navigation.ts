@@ -1,3 +1,4 @@
+import type { CallSelection } from "./call-view";
 import type { Direction } from "./project-graph";
 import type { ImpactView } from "./report";
 
@@ -24,7 +25,8 @@ export function resolveChange(changes: readonly ImpactView[], selection: ChangeS
 }
 
 interface Location {
-	view: "Explorer" | "Changes" | "Cycles";
+	view: "Explorer" | "Changes" | "Cycles" | "Calls";
+	calls: CallSelection;
 	graph: GraphSelection;
 	change: ChangeSelection;
 }
@@ -41,6 +43,7 @@ export type NavigationAction =
 	| { type: "view"; view: Location["view"] }
 	| { type: "explore" | "diff"; id: string }
 	| { type: "graph"; selection: GraphSelection }
+	| { type: "calls"; selection: CallSelection }
 	| { type: "change"; selection: ChangeSelection };
 
 interface NavigationContext {
@@ -52,6 +55,7 @@ export function initialNavigation(focus: string): NavigationState {
 	return {
 		entries: [{
 			view: "Explorer",
+			calls: { filters: {}, position: 0 },
 			graph: { focus, selected: focus, depth: 1, direction: "Both" },
 			change: { view: "impact-graph" },
 		}],
@@ -61,7 +65,7 @@ export function initialNavigation(focus: string): NavigationState {
 }
 
 function sameLocation(a: Location, b: Location) {
-	return a.view === b.view && a.graph.focus === b.graph.focus && a.graph.selected === b.graph.selected
+	return a.view === b.view && a.calls === b.calls && a.graph.focus === b.graph.focus && a.graph.selected === b.graph.selected
 		&& a.graph.direction === b.graph.direction && a.graph.depth === b.graph.depth
 		&& a.change.view === b.change.view && a.change.changeId === b.change.changeId
 		&& a.change.symbolId === b.change.symbolId;
@@ -99,6 +103,8 @@ export function navigate(state: NavigationState, action: NavigationAction, conte
 				? { changeId: target, view: "impact-graph" as const } : change;
 			return visit({ view: "Changes", change: resolveChange(context.changes, selection)?.current ?? selection });
 		}
+		case "calls":
+			return visit({ calls: action.selection });
 		case "change": {
 			const next = resolveChange(context.changes, action.selection)?.current;
 			if (!next) return state;

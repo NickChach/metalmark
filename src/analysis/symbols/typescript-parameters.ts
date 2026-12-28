@@ -1,8 +1,10 @@
 import { SyntaxKind, type Node, type SignatureDeclaration } from "typescript/ast";
-import { isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration, isVariableDeclaration } from "typescript/ast/is";
+import {
+  isArrowFunction, isFunctionExpression, isIdentifier, isIndexSignatureDeclaration, isSignatureDeclaration, isVariableDeclaration,
+} from "typescript/ast/is";
 import type { Checker } from "typescript/sync";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
-import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { directInvocation, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../syntax/typescript-binding-patterns.ts";
 import { reportedType } from "./typescript-inferred-types.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "./typescript-declaration-index.ts";
@@ -26,7 +28,11 @@ export interface ParameterSignature {
 }
 
 function indexedOwnerIds(node: Node, declarations: ReadonlyMap<Node, readonly TopLevelSymbol[]>) {
+  // An immediate invocation is a call target, but its parameters still describe
+  // the containing expression, including a particular destructuring key.
+  const immediate = (isArrowFunction(node) || isFunctionExpression(node)) && directInvocation(node);
   for (let current: Node | undefined = node; current; current = current.parent) {
+    if (current === node && immediate) continue;
     const symbols = declarations.get(current);
     if (!symbols) continue;
 
@@ -35,6 +41,7 @@ function indexedOwnerIds(node: Node, declarations: ReadonlyMap<Node, readonly To
       : symbols;
     return owners.length ? owners.map(({ id }) => id) : undefined;
   }
+  if (immediate) return declarations.get(node)?.map(({ id }) => id);
 }
 
 export function collectParameterSignatures(checker: Checker, index: TypeScriptDeclarationIndex): ParameterSignature[] {

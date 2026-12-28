@@ -83,6 +83,9 @@ test("impact finds all 18 IPC unwrap calls in returned methods and node:test cal
     }] },
     { id: desktopId, distance: 1, targetId, path: [desktopEdge] },
     ...[
+      ...methods.map((method, index) => ({
+        id: `property:${desktopPath}#desktopAPI::<return>.${method}`, ...desktopEdge.evidence[index],
+      })).sort((a, b) => a.id.localeCompare(b.id)),
       { id: `property:${desktopPath}#desktopAPI::unrelated.run`, file: desktopPath, line: 3, column: 34 },
       { id: `variable:${testPath}#<file>::unused`, file: testPath, line: 8, column: 24 },
     ].map(({ id, ...site }) => ({ id, distance: 1, targetId, path: [

@@ -162,6 +162,9 @@ test("snapshot / a cycle and a compiler error appear and disappear", () => {
     assert.equal(graph.unresolved?.length, cycle ? 2 : 1);
     assert.deepEqual(graph.unresolved?.flatMap(site => site.kind === "CALLS" ? [site.destination] : []),
       [cycle ? "dynamic" : "standard-library"]);
+    assert.deepEqual(graph.unresolved?.flatMap(site => site.kind === "CALLS" && site.evidence?.signature
+      ? [site.evidence.signature] : []), cycle
+      ? [{ origin: "project-local", file: "b.ts", line: 1, column: 49, kind: "FunctionType" }] : []);
   }
 });
 

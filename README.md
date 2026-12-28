@@ -323,8 +323,15 @@ introduced by destructuring. A variable initialized with an arrow function appea
 
 Nested function declarations, directly assigned local `const` arrows and function expressions, and named methods and function-valued
 properties on local `const` objects also have entries. A nested name includes its enclosing declaration, as in
-`function:src/checkout.ts#checkout::calculate`. The outermost anonymous scope uses `<file>`. A named method on a directly returned
-object uses a name such as `makeService::<return>.run`. Separate blocks with the same qualified name receive ordinals in source order
+`function:src/checkout.ts#checkout::calculate`. A stable local `let` initialized with an arrow has a variable ID.
+If the function is assigned later, the function expression has its own ID at the assignment. The outermost anonymous scope uses `<file>`.
+A function that directly returns an arrow or function expression gives that callable a name such as `makeReader::<return>`.
+Its location points to the function name if present or to the start of the expression. A method or function-valued property on
+a directly returned object uses a name such as
+`makeService::<return>.run`. An immediately invoked function expression uses `<iife>`. A directly default-exported arrow
+or function expression uses `<file>::default`. An inline callback that a private helper can identify may have a scoped name
+such as `checkout::<callback>` or `load::<default>.handler`. Named callback expressions retain their name.
+Separate scopes with the same qualified name receive ordinals in source order
 (`#2`, `#3`, etc.). Moving lines alone preserves these IDs. Reordering same-named blocks may change their ordinals.
 Scoped IDs support dependency queries. Function transformations still require top-level declarations.
 
@@ -367,8 +374,35 @@ module.
 
 Callees include indexed functions, variables, callable properties and methods. Construction and `super()` can resolve to indexed classes.
 Calls through an indexed variable retain their dependency on that binding. For unindexed local `const` copies, the resolver follows
-immutable aliases and direct object destructuring to the original callable. It stops at mutable bindings, defaults and cycles.
-The resolver uses the selected signature for function overloads declared across files.
+immutable aliases and nested object destructuring to the original callable. For a block-local `let`, the compiler's references
+can establish a single initializer or direct assignment before use. A known index or destructured position in a
+readonly tuple literal can also identify a function. For a computed key with a finite set of literal alternatives, every
+possible position must identify the same stable callable. Different functions can supply competing signatures.
+The resolver stops at competing writes, uncertain positions and cycles.
+The resolver uses the selected signature for function overloads declared across files. A type-only import or re-export cannot
+establish a callable value.
+
+For example, if `makeWriter()` returns `{ write }` with one local implementation of `write`, the calls in
+`const { write: output } = makeWriter(); output();` can reach both the factory and its nested function. The resolver checks
+the actual result expression and looks for writes to the member, including through aliases. If a factory returns its input
+directly or stores it in a field, the resolver can use the argument supplied at that particular call site. Distinct return paths
+can preserve the same field through object spreads or destructuring. An injected object typed as `typeof writer` or
+`ReturnType<typeof makeWriter>` can supply a different implementation of a method or property.
+An observed call to a helper that replaces a member can invalidate that member even if the helper is exported.
+When a function body is unavailable, the resolver can lose evidence that a supplied object is unchanged. For an array
+or library instance it checks which members the parameter type exposes. A call before the object escapes can still
+resolve when the evaluation order is clear. A deferred callback or another loop iteration can change that order.
+Mutations through arbitrary runtime code can still escape detection.
+
+An awaited local factory can also supply a callable. Metalmark checks whether awaiting the return value can replace it,
+as happens with a custom thenable. Methods on the promise or generator itself can have a standard-library destination
+even when the eventual result or yielded value is unknown.
+
+A callback invocation inside a private helper can resolve when all references are direct calls and they supply the same
+stable value. A helper exposed as an export, passed as a value or called with different callbacks keeps the parameter dynamic.
+An omitted argument or one known to be `undefined` can select a default. Reassignment, spread arguments and uncertain
+defaults can prevent this inference. Where a guard rules out a non-callable value, the compiler's narrowed type can
+support a single remaining function.
 
 The resolver visits bodies and parameter initializers of top-level functions and indexed methods. It attributes calls in constructor bodies
 and defaults, static blocks, class member keys, decorators, and superclass expressions to the class. Calls in field initializers and
@@ -377,17 +411,21 @@ functions assigned directly to indexed class fields. Calls in accessor bodies be
 accessors. Calls in enum member initializers belong to both the member and the enum.
 
 The resolver also visits top-level variable initializers, including the bodies and parameter defaults of directly assigned arrow and
-function expressions. Calls in directly default-exported arrows and function expressions belong to the file. Calls in indexed object-literal
-methods, accessors, and property initializers belong to both the member and its variable. This includes the bodies and parameter defaults of
-functions assigned directly to those properties.
+function expressions. Calls in directly default-exported arrows and function expressions belong to both the file and the scoped
+callable. Calls in indexed object-literal methods, accessors, and property initializers belong to both the member and its variable.
+This includes the bodies and parameter defaults of functions assigned directly to those properties.
 
 A call in a shared destructuring initializer belongs to each binding. Calls in a binding's computed key or default belong to the bindings it
 supplies. The resolver visits computed object method names and nested class superclass expressions evaluated in those scopes.
 
 Calls inside inline arrow functions and function expressions passed directly to calls or constructors belong to the enclosing indexed
-symbol. These edges describe static call sites inside callback bodies. The resolver also visits immediately invoked and directly returned function expressions and
-arrows. When a function directly returns an object literal, calls inside its methods, accessors, and function-valued properties belong to
-the enclosing indexed symbol. These edges can represent calls that happen when a consumer uses the returned object. Nested functions retain enclosing ownership and also contribute their own call evidence.
+symbol. This also covers methods, accessors and function-valued properties in an object literal passed as an argument.
+An inline callback supplied as a JSX attribute or child belongs to its enclosing scope. Both branches of a conditional
+callback can contribute calls in supported initializers, arguments and returns even when the callback choice stays dynamic.
+These edges describe static call sites inside callback bodies. The resolver also visits immediately invoked and directly returned
+function expressions and arrows. When a function directly returns an object literal, calls inside its methods, accessors and
+function-valued properties belong to the enclosing indexed symbol. These edges can represent calls that happen when a consumer uses
+the returned object. Indexed nested and returned callables retain enclosing ownership and also contribute their own call evidence.
 A local object's indexed method can own a call independently. Unindexed stored callbacks and nested class bodies can still fall outside
 the supported scopes.
 
@@ -413,14 +451,22 @@ The `reason` describes analysis coverage. The `destination` describes the availa
 
 | Destination | Evidence |
 |---|---|
-| `standard-library` | Compiler default-library binding or method with a supported native receiver, such as an array literal. |
-| `node-builtin` | A verified Node.js built-in module export. |
-| `external-dependency` | An external dependency's callable value or member with established module provenance. |
+| `standard-library` | Compiler default-library binding or method on a supported native receiver, such as an array or regular expression literal. |
+| `node-builtin` | A verified Node.js built-in export or method on a value traced to that module. |
+| `external-dependency` | A dependency's callable export or member with evidence of the supplying package. |
 | `project-local` | A local callable is identifiable but has no recorded edge at this site. |
 | `dynamic` | A supplied callback, mutable value, ambiguous receiver or other runtime choice determines the callable. |
 | `unknown` | Evidence is insufficient, for example after failed lookup or when only a generated target exists. |
 
-For example, a call through a callback parameter can produce the following record.
+Consider a callback supplied to an exported function in `src/tasks.ts`.
+
+```ts
+export function run(cb: () => void) {
+  cb();
+}
+```
+
+The invocation is on line 2. Its signature is on line 1.
 
 ```json
 {
@@ -431,15 +477,47 @@ For example, a call through a callback parameter can produce the following recor
   "endColumn": 7,
   "reason": "no-local-target",
   "destination": "dynamic",
-  "evidence": { "basis": "parameter" }
+  "evidence": {
+    "basis": "parameter",
+    "signature": {
+      "origin": "project-local",
+      "file": "src/tasks.ts",
+      "kind": "FunctionType",
+      "line": 1,
+      "column": 25
+    }
+  }
 }
 ```
 
-Optional `evidence.basis` records the supporting observation. Values include `value-binding`, `module-export`, `receiver`, `parameter`,
-`computed-access`, `ambiguous-receiver`, `runtime-value` and `unindexed-declaration`. Module evidence can include `module` and `package`.
-Local evidence can include a config-relative `declaration` with `file`, `line` and `column`. A signature alone cannot establish
-a library destination for an injected implementation. Review `project-local`, `unknown` and unsupported sites alongside diagnostics.
-Counting every external call as an analysis gap will overstate missing project dependencies.
+Optional `evidence.basis` records the supporting observation. Values include `value-binding`, `module-export`, `receiver`, `factory-result`, `parameter`,
+`computed-access`, `ambiguous-receiver`, `ambiguous-binding`, `runtime-value` and `unindexed-declaration`. Module evidence can include `module` and `package`,
+including for literal awaited imports and TypeScript import-equals declarations.
+Local evidence can include a config-relative `declaration` with `file`, `line` and `column`. On a receiver, `module` identifies the module
+that supplied the value. For example, a call through `statSync(path).isFile()` can retain the Node.js import. A function
+returned by a verified library factory, such as `createRequire(path)`, can carry `factory-result` when invoked.
+Where several branches can supply a receiver, each must support the same library attribution. A generic result that could
+come from a caller, such as the value retrieved from a map, does not by itself establish the value's origin.
+Array rest bindings create fresh arrays, even with caller-supplied elements. For a `for…of` loop over a library call,
+Metalmark checks the declared element type and the producer before attributing an element's method to that library.
+An injected array, a compatible input the producer could forward, or a collection that may have been modified can leave the call dynamic.
+
+A dynamic call may carry `evidence.signature`, the declaration TypeScript used to check the invocation. When alternatives have
+different declarations, `evidence.signatureCandidates` can list their declared signatures, including overloads. Alternatives
+can arise from different receiver types, return expressions or callbacks supplied to a private helper. When a global function
+combines default-library and external ambient declarations, `ambiguous-binding` preserves both sources. A selected overload
+alone cannot tell which runtime supplies the function.
+These fields describe contracts. An injected object can satisfy a library interface with its own implementation, so its call stays `dynamic`.
+Neither field creates an edge. A missing signature can reflect an unknown key, an unavailable declaration or a generated source
+location that cannot be mapped safely.
+
+Each signature has an `origin`, declaration `kind`, optional `name`, and a one-based `line` and `column` in its declaration `file`.
+Project files are config-relative. Library files use the compiler library filename or the package-relative declaration path when
+available. A `package` on a signature identifies the declarations, which can come from an `@types` package. A `module` can identify
+a declared Node.js built-in. Keep these fields separate from the supplying module on the call itself.
+
+To assess coverage, count sites with a local edge and identified library destinations separately from dynamic sites with signature
+evidence. Review `project-local`, `unknown` and unsupported sites alongside diagnostics.
 
 The inventory excludes the `import()` expression itself. The graph handles recognised CommonJS loaders as imports, while the
 standalone invocation inventory retains those sites. A single resolved invocation can contribute to multiple caller relationships,
@@ -778,6 +856,11 @@ even if the working tree is clean or the project has no Git repository.
   at one hop. Choose a higher depth or All to follow longer paths. Arrows point towards dependencies.
 - Select a graph node to inspect its shortest path and source locations. Choose Explore in the inspector to centre the graph on that node.
   Back and Forward revisit earlier selections and views.
+- **Calls** shows the current project’s resolved call locations and groups calls without a local edge by destination. Resolved locations
+  count distinct file, line and column starts. Shared owners and nested calls can share a start, so these counts cannot establish a
+  resolution percentage. Filter by destination, missing edge reason, source file or enclosing symbol. Select a call to inspect its range,
+  binding evidence, module, package and signature declarations when available. A signature can describe a callback whose runtime target
+  remains dynamic. Choose Explore enclosing symbol to inspect its graph, then Back to return to the filtered list.
 - **Cycles** lists circular dependencies across the whole project. Select a member to explore it.
 - **Changes** compares HEAD with the working tree when Git has at least one commit. A, M and D indicate added, modified and deleted
   declarations. Select a change to inspect its impact or switch to Git diff. Deleted declarations remain in Changes.

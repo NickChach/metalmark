@@ -149,7 +149,9 @@ test("CM-CALLS / calls and graph attribute setup invocations to their original d
 
 test("CM-CALLS / a shadowing parameter and a built-in remain unresolved at their Vue sites", () => {
   assert.deepEqual(calls().unresolvedCalls?.filter(c => c.file === preview), [
-    { ...site(preview, 4, 10), endLine: 4, endColumn: 19, destination: "dynamic", evidence: { basis: "parameter" }, reason: "no-local-target" },
+    { ...site(preview, 4, 10), endLine: 4, endColumn: 19, destination: "dynamic", evidence: {
+      basis: "parameter", signature: { origin: "project-local", kind: "FunctionType", ...site(preview, 3, 26) },
+    }, reason: "no-local-target" },
     { ...site(preview, 6, 15), endLine: 6, endColumn: 24, destination: "standard-library", evidence: { basis: "value-binding" }, reason: "no-local-target" },
   ]);
   assert.deepEqual(calls().calls.filter(c => c.file === preview), []);

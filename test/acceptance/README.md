@@ -426,3 +426,20 @@ Check the entire exclusive range when comparing chained calls. Compare the same 
 `-graph -revision <commit> -include-unresolved`. Count invocation sites separately from owner relationships and grouped edges. Check
 lost and newly attributed relationships by caller, target and location. A resolved site can have multiple owners. An unsupported site
 can still have an identifiable destination. Recheck ordinary graph output with unresolved reporting disabled.
+
+The [factory fixtures](../analysis/relationships/calls/factory-calls.test.ts) exercise immutable copies, private callers, returned
+closures and mutations. The revision and experiment cases also check the source coordinates of a supplied callback's contract.
+The JSX cases check direct and conditional callbacks, injected props and stored functions. Merged ambient declarations must
+remain distinguishable from a shadowing local binding, regardless of which overload TypeScript selects.
+Keep competing signatures separate from selected signatures and both separate from identified destinations.
+For computed access, compare identical and different values under the same union of keys. When a helper changes a
+member, check the original binding, an alias, a forwarded argument and an unaffected instance. Test calls before and
+after an opaque use separately, including callbacks that could run later and operations in a loop.
+
+Run `node test/benchmarks/call-coverage.ts` at the repository root for a JSON breakdown of Metalmark's own TypeScript sources.
+Pass the path to another Metalmark checkout's `tsconfig.json` to hold the analysed sources fixed while changing the analyser.
+The benchmark parses each source independently, checks that each invocation has a recorded start or a full unresolved range,
+and matches the caller, callee and location of each relationship in the two CLI reports. It requires a diagnostic-free native
+project with the same invocation inventory in both commands. Projects with mapper-generated code or recognised CommonJS loaders
+can have different inventories. `localOrLibrary` counts local sites and identified non-local destinations once each.
+`dynamicEvidence` counts signature coverage within dynamic calls. Use the labelled fixtures to check the accuracy of new edges.

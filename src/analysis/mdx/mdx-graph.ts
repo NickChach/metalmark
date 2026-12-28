@@ -76,6 +76,19 @@ export function remapMdxGraph(
         if (document && declaration && site.evidence) {
           site.evidence = { ...site.evidence, declaration: relocateSite(document, declaration) };
         }
+        const { signature, signatureCandidates } = site.evidence ?? {};
+        if (site.evidence && (signature || signatureCandidates)) {
+          site.evidence = { ...site.evidence };
+          const relocate = (entry: NonNullable<typeof signature>) => {
+            const document = entry.origin === "project-local" && projectedFiles.get(entry.file);
+            return document ? relocateSite(document, entry) : entry;
+          };
+          if (signature) site.evidence.signature = relocate(signature);
+          if (signatureCandidates) {
+            const mapped = signatureCandidates.map(relocate);
+            site.evidence.signatureCandidates = mapped.every(item => item !== undefined) ? mapped : undefined;
+          }
+        }
         // The exclusive end can be just past the copied MDX segment.
         const last = projection.originalLocation(site.endLine, site.endColumn - 1);
         if (!last) return [];

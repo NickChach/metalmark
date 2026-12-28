@@ -1,12 +1,16 @@
-import { NodeFlags, SyntaxKind, type Expression, type CallOrNewExpression, type Node, type TaggedTemplateExpression } from "typescript/ast";
+import { SyntaxKind, type Expression, type CallOrNewExpression, type Node, type TaggedTemplateExpression } from "typescript/ast";
 import {
   isCallExpression, isClassDeclaration, isFunctionDeclaration, isMethodDeclaration, isMethodSignatureDeclaration, isNewExpression,
-  isTaggedTemplateExpression, isIdentifier, isVariableDeclaration, isBindingElement, isObjectBindingPattern, isElementAccessExpression,
-  isFunctionLikeDeclaration, isReturnStatement,
+  isTaggedTemplateExpression, isVariableDeclaration, isBindingElement, isElementAccessExpression, isConditionalExpression, isExportAssignment,
+  isArrowFunction, isAwaitExpression, isBinaryExpression, isClassLikeDeclaration, isFunctionExpression, isParameterDeclaration,
+  isPropertyDeclaration, isPropertyAssignment, isShorthandPropertyAssignment,
+  isExpressionWithTypeArguments, isFunctionLikeDeclaration, isObjectLiteralExpression, isPropertySignatureDeclaration,
 } from "typescript/ast/is";
-import { CheckFlags, SignatureKind, isStringLiteralType, isNumberLiteralType, type Checker, type Symbol } from "typescript/sync";
-import { importedMember, isModuleMember, resolveExpressionBinding, resolveAlias } from "../../syntax/typescript-bindings.ts";
-import { isReturnedObjectMember, staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { CheckFlags, SignatureKind, TypeFlags, isStringLiteralType, isNumberLiteralType, type Checker, type Symbol } from "typescript/sync";
+import { importedMember, isModuleMember, resolveAlias } from "../../syntax/typescript-bindings.ts";
+import { isReturnedObjectMember, outerExpression, staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
+import { constantMember, defaultCallable } from "./typescript-call-references.ts";
+import { callValues, singleReturn } from "./typescript-call-values.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 
 export type Invocation = CallOrNewExpression | TaggedTemplateExpression;
@@ -31,70 +35,112 @@ function memberBinding(receiver: Expression, key: string, checker: Checker): Cal
   return { value: receiver, access: { receiver, key }, target: resolveAlias(checker, checker.getPropertyOfType(type, key)) };
 }
 
-function expressionBinding(expression: Expression, checker: Checker): CallBinding {
+function expressionBinding(expression: Expression, checker: Checker, values: ReturnType<typeof callValues>): CallBinding {
   const value = unwrapExpression(expression);
-  if (value.kind === SyntaxKind.SuperKeyword) return { value, target: checker.getSymbolAtLocation(value) };
-  const { binding, member } = resolveExpressionBinding(value, checker);
-  if (!member && isElementAccessExpression(value) && isIdentifier(value.argumentExpression)) {
-    const key = checker.getTypeAtLocation(value.argumentExpression);
+  if (value.kind === SyntaxKind.SuperKeyword) {
+    let owner = value.parent;
+    while (owner && !isClassLikeDeclaration(owner)) owner = owner.parent;
+    const base = owner?.heritageClauses?.find(clause => clause.token === SyntaxKind.ExtendsKeyword)?.types[0];
+    if (base && isExpressionWithTypeArguments(base)) return expressionBinding(base.expression, checker, values);
+    return { value, target: values.raw(value) };
+  }
+  const member = staticMemberAccess(value);
+  if (!member && isElementAccessExpression(value)) {
+    const key = checker.getTypeAtLocation(unwrapExpression(value.argumentExpression));
     if (isStringLiteralType(key) || isNumberLiteralType(key)) {
       return memberBinding(value.expression, String(key.value), checker);
     }
   }
-  return { value, access: member, target: binding };
+  if (member && values.typeOnly(member.name)) return { value };
+  return { value, access: member, target: values.valueSymbol(value) };
 }
 
 // TypeScript can collapse distinct, structurally identical return objects into a single type.
-const multipleReturns = new WeakMap<Node, boolean>();
-function ambiguousReturn(method: Node) {
-  if (!isReturnedObjectMember(method)) return false;
+function ambiguousReturn(method: Node, checker: Checker) {
   let owner = method.parent;
   while (owner && !isFunctionLikeDeclaration(owner)) owner = owner.parent;
-  if (!owner || !owner.body) return false;
-  const cached = multipleReturns.get(owner);
-  if (cached !== undefined) return cached;
-  let count = 0;
-  walkTypeScriptNodes([owner.body], node => {
-    if (isFunctionLikeDeclaration(node)) return [];
-    if (isReturnStatement(node)) count++;
-  });
-  multipleReturns.set(owner, count > 1);
-  return count > 1;
+  return !!owner && !singleReturn(owner, checker);
+}
+
+// A guard can leave just one callable branch. Check the narrowed use, and
+// reject assertions and competing functions even if their types coincide.
+function narrowedCallable(call: Invocation, value: Expression, checker: Checker) {
+  const kind = isNewExpression(call) ? SignatureKind.Construct : SignatureKind.Call;
+  const type = checker.getNonNullableType(checker.getTypeAtLocation(unwrapExpression(invocationTarget(call))));
+  if (!checker.getSignaturesOfType(type, kind).length) return;
+  if (isBinaryExpression(value) && value.operatorToken.kind === SyntaxKind.AmpersandAmpersandToken) return value.right;
+  if (!isConditionalExpression(value)) return;
+  const primitive = (x: Expression) => checker.getTypeAtLocation(unwrapExpression(x)).flags & (TypeFlags.Primitive & ~TypeFlags.Void);
+  if (primitive(value.whenTrue)) return value.whenFalse;
+  if (primitive(value.whenFalse)) return value.whenTrue;
 }
 
 /** Follow immutable local copies, retaining existing indexed variable dependencies. */
 export function callBinding(call: Invocation, checker: Checker, index: TypeScriptDeclarationIndex): CallBinding {
-  let current = expressionBinding(invocationTarget(call), checker);
-  let seen: Set<number> | undefined;
+  const values = callValues(checker, index);
+  let current = expressionBinding(invocationTarget(call), checker, values);
+  const seen = new Set<Node>();
   while (true) {
     const { access, value } = current;
     const target = index.resolveValue(current.target ?? (access && importedMember(access, checker, index)));
     const handle = target?.valueDeclaration;
-    if (access && handle && isMethodDeclaration.Handle(handle) && index.resolveDeclaration(handle)) {
-      const method = handle.resolve();
-      if (method && ambiguousReturn(method)) return { value, access, ambiguous: true };
-    }
-    if (!target || !handle || access || target.declarations.length !== 1
-      || (!isVariableDeclaration.Handle(handle) && !isBindingElement.Handle(handle)) || index.resolveVariable(handle)) {
-      return { value, access, target };
-    }
-    seen ??= new Set();
-    if (seen.has(target.id)) return { value };
-    seen.add(target.id);
-    const node = handle.resolve();
-    if (node && isVariableDeclaration(node) && node.initializer && (node.parent.flags & NodeFlags.Const)) {
-      current = expressionBinding(node.initializer, checker);
-      continue;
-    }
-    if (node && isBindingElement(node) && !node.initializer && !node.dotDotDotToken && isObjectBindingPattern(node.parent)) {
-      const declaration = node.parent.parent;
-      const member = staticPropertyName(node.propertyName ?? node.name);
-      if (member && isVariableDeclaration(declaration) && declaration.initializer && (declaration.parent.flags & NodeFlags.Const)) {
-        current = memberBinding(declaration.initializer, member.key, checker);
-        continue;
+    let next;
+    if (access) {
+      const receiver = unwrapExpression(access.receiver);
+      if (values.typeOnlyReceiver(receiver)) return { value };
+      if (target && receiver !== access.receiver) {
+        const original = memberBinding(receiver, access.key, checker).target ?? importedMember(access, checker, index);
+        if (!original || original.id !== target.id && !original.declarations.some(a =>
+          target.declarations.some(b => a.path === b.path && a.index === b.index))) return { value };
+      }
+      const original = handle ?? (target && (target.checkFlags & CheckFlags.Mapped) && target.declarations.length === 1
+        ? target.declarations[0] : undefined);
+      if (original && (isMethodDeclaration.Handle(original) || isPropertyAssignment.Handle(original)
+        || isShorthandPropertyAssignment.Handle(original)) && index.resolveDeclaration(original)) {
+        const member = original.resolve();
+        if (member?.parent && isObjectLiteralExpression(member.parent) && values.conflicts(receiver, access.key, member)) {
+          return { value, access, ambiguous: true };
+        }
+        if (member && isReturnedObjectMember(member)) {
+          if (ambiguousReturn(member, checker)) return { value, access, ambiguous: true };
+          if (isPropertyAssignment(member) && values.member(receiver, access.key) !== member.initializer) {
+            return { value, access, ambiguous: true };
+          }
+        }
+      }
+      if ((!handle || isShorthandPropertyAssignment.Handle(handle) || isPropertyAssignment.Handle(handle)
+        || isPropertySignatureDeclaration.Handle(handle))
+        && !index.resolveMember(target, "property")) {
+        next = values.member(access.receiver, access.key);
+      }
+    } else if (isCallExpression(value)) {
+      next = values.result(value);
+    } else if (isAwaitExpression(value)) {
+      next = values.awaited(value);
+    } else if (isElementAccessExpression(value)) {
+      next = values.alternative(value);
+    } else if (isConditionalExpression(value) || isBinaryExpression(value)) {
+      next = values.alternative(value) ?? narrowedCallable(call, value, checker);
+    } else if (handle && isParameterDeclaration.Handle(handle)) {
+      const parameter = handle.resolve();
+      if (parameter) next = values.argument(parameter);
+    } else if (target?.declarations.length === 1 && handle && !index.resolveVariable(handle)
+      && (isVariableDeclaration.Handle(handle) || isBindingElement.Handle(handle))) {
+      const node = handle.resolve();
+      if (node && isVariableDeclaration(node)) next = values.initializer(node);
+      else if (node) {
+        const copy = constantMember(node, values.argument, values.member);
+        if (copy && !seen.has(node)) {
+          seen.add(node);
+          current = memberBinding(copy.receiver, copy.key, checker);
+          continue;
+        }
       }
     }
-    return { value, target };
+    if (!next) return { value, access, target };
+    if (seen.has(next)) return { value };
+    seen.add(next);
+    current = expressionBinding(next, checker, values);
   }
 }
 
@@ -103,6 +149,7 @@ export function resolveTypeScriptCall(
 ) {
   const callee = invocationTarget(call);
   const { target, access } = binding;
+  if (isArrowFunction(binding.value) || isFunctionExpression(binding.value)) return functionTarget(binding.value, index);
   if (!target) return;
   const receiver = access?.receiver;
   const construction = isNewExpression(call) || callee.kind === SyntaxKind.SuperKeyword;
@@ -132,7 +179,16 @@ export function resolveTypeScriptCall(
     if (property) return property;
   }
   if (access && !isModuleMember(access, target, checker, index)) return;
+  if (isExportAssignment.Handle(handle)) {
+    const node = handle.resolve();
+    const fn = node && defaultCallable(node);
+    return fn && index.resolveNode(fn);
+  }
   if (construction && isClassDeclaration.Handle(handle)) return index.resolveDeclaration(handle)?.symbol;
+  if (isFunctionExpression.Handle(handle)) {
+    const fn = handle.resolve();
+    return fn && functionTarget(fn, index);
+  }
   if (!isFunctionDeclaration.Handle(handle)) return index.resolveVariable(handle);
 
   const declarationPath = handle.path;
@@ -146,4 +202,12 @@ export function resolveTypeScriptCall(
   }
 
   return index.resolveDeclaration(handle)?.symbol;
+}
+
+function functionTarget(fn: Node, index: TypeScriptDeclarationIndex) {
+  const parent = outerExpression(fn).parent;
+  if (parent && (isVariableDeclaration(parent) || isPropertyAssignment(parent) || isPropertyDeclaration(parent))) {
+    return index.resolveNode(parent);
+  }
+  return index.resolveNode(fn);
 }

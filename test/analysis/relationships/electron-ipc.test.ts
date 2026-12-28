@@ -88,6 +88,8 @@ test("traces Electron requests and events and exposes channel mismatches", () =>
   expect(endpoints.find(edge => edge.from === search)?.evidence).toEqual([
     { file: "main.ts", line: 4, column: 10, ipc: { role: "handle", channel: "library:search" } },
   ]);
+  expect(graph.edges.find(edge => edge.from === searchHandler && edge.kind === "CALLS"
+    && edge.to === handlers + "::<callback>")?.evidence).toEqual([{ file: "main.ts", line: 3, column: 91 }]);
   expect(findDependents(graph, [searchHandler], undefined, { edgeKinds: new Set(["IPC"]) }).dependents)
     .toContainEqual(expect.objectContaining({ id: preloadSearch, distance: 2 }));
 

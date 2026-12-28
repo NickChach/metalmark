@@ -210,13 +210,16 @@ export function collectElectronIpc(program: Program, checker: Checker, index: Ty
         const callbackSource = callback && sources.get(callback.getSourceFile().path);
         if (listener && callback && callbackSource) {
           const parent = outerExpression(callback).parent;
-          const declaration = callbackSource.declarations.get(callback)
-            ?? (parent && callbackSource.declarations.get(parent));
+          // An inline listener can have a scoped CALLS identity. Its
+          // dependencies still belong to this particular IPC registration.
+          const inline = callback === unwrapExpression(listener);
+          const declaration = !inline && (callbackSource.declarations.get(callback)
+            ?? (parent && callbackSource.declarations.get(parent)));
           if (declaration) {
             for (const owner of declaration) relationships.push({ kind: "IPC", from: handler, to: owner.id, evidence });
           } else {
             handlerOwnership.add(callbackSource.file, callbackSource.source, callback, handler,
-              ipcSiteOwners(callback, callbackSource), callback !== unwrapExpression(listener));
+              ipcSiteOwners(callback, callbackSource), !inline);
           }
         }
         if (wrapper) {

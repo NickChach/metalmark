@@ -5,6 +5,31 @@ import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
 
+test("resolves default expressions via direct imports, namespace members and a barrel", () => {
+  using fixture = createTempDirectory("default-callables");
+  const config = writeTypeScriptProject(fixture.path, checkoutConfig, {
+    "arrow.ts": "export default ((n: number) => n + 1);",
+    "expression.ts": "export default (function f(n: number) { return n + 1; });",
+    "barrel.ts": 'export { default as first } from "./arrow"; export { default as second } from "./expression";',
+    "checkout.ts": [
+      'import { first, second } from "./barrel";',
+      'import * as ns from "./arrow";',
+      'import direct from "./expression";',
+      "export function use(input: typeof direct) {",
+      "  first(1); second(2); ns.default(3); direct(4);",
+      "  input(5);",
+      "}",
+    ].join("\n"),
+  });
+  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  expect(result.diagnostics).toBeUndefined();
+  const arrow = "function:arrow.ts#<file>::default", expression = "function:expression.ts#<file>::default";
+  expect(result.calls.map(s => [s.line, s.column, s.calleeId])).toEqual([
+    [5, 3, arrow], [5, 13, expression], [5, 24, arrow], [5, 39, expression],
+  ]);
+  expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([[6, "dynamic"]]);
+});
+
 test("maps aliases, re-exports and overloads to their original function IDs at each call site", () => {
   using fixture = createTempDirectory("calls");
   const configPath = writeTypeScriptProject(fixture.path, checkoutConfig, {

@@ -49,7 +49,7 @@ export function collectTypeScriptCalls(
         site = [];
         const binding = callBinding(call, checker, index);
         const target = resolveTypeScriptCall(call, checker, index, binding);
-        if (classify && !target) destinations.set(call, classify(binding));
+        if (classify && !target) destinations.set(call, classify(binding, call));
         if (classify && target && index.generatedIds.has(target.id)) destinations.set(call, { destination: "unknown" });
         if (target) {
           site.push({ kind: "CALLS", to: target.id, evidence: { file, ...compilerLocation(source, call) } });
@@ -67,7 +67,9 @@ export function collectTypeScriptCalls(
       return site;
     }
 
-    const options = { includeInlineCallbacks: true, includeReturnedCallables: true, includeLocalFunctions: true };
+    const options = {
+      includeInlineCallbacks: true, includeDeferredCallbacks: true, includeLocalFunctions: true,
+    };
     for (const [statement, callers] of declarations) {
       const roots = callRoots(statement, declarations);
       if (!roots.length) continue;
@@ -100,7 +102,7 @@ export function collectTypeScriptCalls(
         if (!site?.some(edge => edge.kind === "CALLS" && !index.generatedIds.has(edge.to))) {
           const end = source.getLineAndCharacterOfPosition(node.end);
           unresolvedCalls.push({
-            ...destinations.get(node) ?? classify(callBinding(node, checker, index)),
+            ...destinations.get(node) ?? classify(callBinding(node, checker, index), node),
             endLine: end.line + 1, endColumn: end.character + 1,
             file, ...compilerLocation(source, node), reason: site ? "no-local-target" : "unsupported-scope",
             ...(loaders && { from: enclosingDeclaration(node, declarations) }),

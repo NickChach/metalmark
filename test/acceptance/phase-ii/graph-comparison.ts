@@ -268,7 +268,11 @@ test("graph options preserve transformation rejections and require an expanded r
     "--include-graph", "--include-unresolved",
   ]);
   assert.equal(shadowed.status, 0, shadowed.stderr);
-  assert.deepEqual(JSON.parse(shadowed.stdout).graph.unresolved.map((site: { destination: string }) => site.destination), ["dynamic"]);
+  const shadowedSites = JSON.parse(shadowed.stdout).graph.unresolved;
+  assert.deepEqual(shadowedSites.map((site: { destination: string }) => site.destination), ["dynamic"]);
+  assert.deepEqual(shadowedSites[0].evidence.signature, {
+    origin: "project-local", file: "entry.ts", kind: "FunctionType", line: 2, column: 24,
+  });
   for (const args of [
     ["--include-graph", "--symbol", "variable:x.ts#x", "--delete-function"],
     ["--include-graph", "--delete-function", "--rename", "y"],

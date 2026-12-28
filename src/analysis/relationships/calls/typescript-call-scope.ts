@@ -1,13 +1,15 @@
 import { SyntaxKind, type ClassLikeDeclaration, type Expression, type Node, type ParameterDeclaration } from "typescript/ast";
 import {
-  isAccessorDeclaration, isArrowFunction, isBindingElement, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
+  isAccessorDeclaration, isArrowFunction, isAssignmentOperator, isBinaryExpression, isBindingElement, isCallExpression, isClassDeclaration, isClassLikeDeclaration, isClassStaticBlockDeclaration,
+  isConditionalExpression, isJsxAttribute, isJsxElement, isJsxExpression,
   isComputedPropertyName, isConstructorDeclaration, isDecorator, isEnumMember, isExportAssignment, isExpressionWithTypeArguments,
   isFunctionDeclaration, isFunctionExpression, isFunctionLikeDeclaration, isMethodDeclaration, isNewExpression,
   isObjectLiteralExpression, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration,
-  isTaggedTemplateExpression, isTypeNode,
+  isTypeNode,
   isVariableDeclaration,
 } from "typescript/ast/is";
-import { isDirectlyReturned, isReturnedObjectMember, outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { directInvocation, isDirectlyReturned, isReturnedObjectMember, outerExpression, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
+import { isFunctionValue } from "../values/typescript-value-access.ts";
 import { isInvocation, type Invocation } from "./typescript-call-targets.ts";
 
 function classHeaderExpressions(declaration: ClassLikeDeclaration): Node[] {
@@ -31,6 +33,7 @@ function parameterCallRoots(parameters: readonly ParameterDeclaration[]): Node[]
 }
 
 export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<Node, unknown>): readonly Node[] {
+  if (isArrowFunction(declaration) || isFunctionExpression(declaration)) return [...declaration.parameters, declaration.body];
   if ((isFunctionDeclaration(declaration) || isMethodDeclaration(declaration) || isAccessorDeclaration(declaration))
     && declaration.body) {
     return [...parameterCallRoots(declaration.parameters), declaration.body];
@@ -79,18 +82,29 @@ export function callRoots(declaration: Node, indexedDeclarations: ReadonlyMap<No
 }
 
 function runsInline(node: Expression, includeInlineCallbacks: boolean): boolean {
+  if (directInvocation(node)) return true;
   const expression = outerExpression(node);
   const parent = expression.parent;
-  if (!parent) return false;
-  if (isTaggedTemplateExpression(parent)) return parent.tag === expression;
-  if (!isCallExpression(parent) && !isNewExpression(parent)) return false;
-  return parent.expression === expression
-    || (includeInlineCallbacks && (parent.arguments?.some(argument => argument === expression) ?? false));
+  return includeInlineCallbacks && !!parent && (isCallExpression(parent) || isNewExpression(parent))
+    && !!parent.arguments?.some(argument => argument === expression);
+}
+
+// Both branches contribute calls to their enclosing scope. Stop at a
+// stored value, a condition or any other intervening execution boundary.
+function callbackValue(node: Expression) {
+  let value = node;
+  for (;;) {
+    const expression = outerExpression(value);
+    const parent = expression.parent;
+    if (!parent || !(isConditionalExpression(parent) || isBinaryExpression(parent) && !isAssignmentOperator(parent.operatorToken.kind))
+      || !isFunctionValue(expression)) return value;
+    value = parent;
+  }
 }
 
 interface WalkCallOptions {
   includeInlineCallbacks?: boolean;
-  includeReturnedCallables?: boolean;
+  includeDeferredCallbacks?: boolean;
   includeLocalFunctions?: boolean;
   skipDeclarations?: Pick<ReadonlySet<Node>, "has">;
 }
@@ -100,25 +114,33 @@ export function walkCallsInExecutionScope(
   visit: (call: Invocation) => void,
   {
     includeInlineCallbacks = false,
-    includeReturnedCallables = false,
+    includeDeferredCallbacks = false,
     includeLocalFunctions = false,
     skipDeclarations,
   }: WalkCallOptions = {},
 ): void {
+  function visitsMember(member: Node) {
+    const object = member.parent;
+    return includeDeferredCallbacks && (isReturnedObjectMember(member)
+      || (object && isObjectLiteralExpression(object) && runsInline(object, true)));
+  }
+
   walkTypeScriptNodes(roots, node => {
     if (skipDeclarations?.has(node)) return [];
     if (isFunctionLikeDeclaration(node)) {
       if (isArrowFunction(node) || isFunctionExpression(node)) {
-        const expression = outerExpression(node);
+        const value = includeDeferredCallbacks ? callbackValue(node) : node;
+        const expression = outerExpression(value);
         const parent = expression.parent;
-        if (runsInline(node, includeInlineCallbacks)
+        if (runsInline(value, includeInlineCallbacks)
           || (includeLocalFunctions && parent && (
             ((isVariableDeclaration(parent) || isParameterDeclaration(parent) || isBindingElement(parent))
               && parent.initializer === expression)
             || (isExportAssignment(parent) && !parent.isExportEquals && parent.expression === expression)
           ))
-          || (includeReturnedCallables && (isDirectlyReturned(node)
-            || (parent && isPropertyAssignment(parent) && isReturnedObjectMember(parent))))) {
+          || (includeDeferredCallbacks && (isDirectlyReturned(value)
+            || parent && isJsxExpression(parent) && parent.parent && (isJsxAttribute(parent.parent) || isJsxElement(parent.parent))))
+          || (parent && isPropertyAssignment(parent) && visitsMember(parent))) {
           return [...node.parameters, node.body];
         }
       }
@@ -127,8 +149,7 @@ export function walkCallsInExecutionScope(
       }
       const name = "name" in node ? node.name : undefined;
       const roots = name && isComputedPropertyName(name) ? [name.expression] : [];
-      if (includeReturnedCallables && (isMethodDeclaration(node) || isAccessorDeclaration(node))
-        && node.body && isReturnedObjectMember(node)) {
+      if ((isMethodDeclaration(node) || isAccessorDeclaration(node)) && node.body && visitsMember(node)) {
         return [...roots, ...parameterCallRoots(node.parameters), node.body];
       }
       return roots;

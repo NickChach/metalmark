@@ -16,7 +16,7 @@ import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts"
 const commands = new Map<string, ProjectCommand>([
   ["inspect", projectCommand("Show the configuration and source files TypeScript loaded.", inspectTypeScriptProject)],
   ["symbols", projectCommand(
-    "List top-level symbols, class methods, and enum members.",
+    "List top-level symbols, scoped callables, class methods, and enum members.",
     listTypeScriptSymbols,
   )],
   ["calls", callsCommand],

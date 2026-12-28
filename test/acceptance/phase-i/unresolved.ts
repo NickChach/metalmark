@@ -20,6 +20,7 @@ export function unresolvedCases(cli: string) {
     }
     return { report, graph: (): GraphReport => report("-graph", "-include-unresolved"), [Symbol.dispose]: () => dir[Symbol.dispose]() };
   }
+  const contract = (column: number) => ({ origin: "project-local", file: "main.cts", kind: "FunctionType", line: 1, column });
   return [
     { name: "gaps.computed", run() {
       using project = fixture([
@@ -32,7 +33,7 @@ export function unresolvedCases(cli: string) {
         ...[2, 3, 4, 5].map(line => ({ ...owner, line, kind: "IMPORTS", reason: "computed-specifier",
           importKind: line === 5 ? "require" : "dynamic" })),
         { ...owner, line: 6, endLine: 6, endColumn: 7, kind: "CALLS", reason: "no-local-target",
-          destination: "dynamic", evidence: { basis: "parameter" } },
+          destination: "dynamic", evidence: { basis: "parameter", signature: contract(35) } },
       ]);
       assert.ok(!graph.edges.some(edge => edge.kind === "IMPORTS" || edge.kind === "CALLS"));
       assert.deepEqual(project.graph(), graph);
@@ -98,10 +99,10 @@ export function unresolvedCases(cli: string) {
       const graph = project.graph();
       const site = { file: "main.cts", column: 3, from: "function:main.cts#run", kind: "CALLS", destination: "dynamic", reason: "no-local-target" };
       assert.deepEqual(graph.unresolved, [
-        { ...site, evidence: { basis: "parameter" }, line: 2, endLine: 2, endColumn: 6 },
-        { ...site, evidence: { basis: "runtime-value" }, line: 2, endLine: 2, endColumn: 8 },
-        { ...site, evidence: { basis: "parameter" }, line: 3, endLine: 3, endColumn: 6 },
-        { ...site, evidence: { basis: "runtime-value" }, line: 3, endLine: 4, endColumn: 4 },
+        { ...site, evidence: { basis: "parameter", signature: contract(24) }, line: 2, endLine: 2, endColumn: 6 },
+        { ...site, evidence: { basis: "runtime-value", signature: contract(30) }, line: 2, endLine: 2, endColumn: 8 },
+        { ...site, evidence: { basis: "parameter", signature: contract(24) }, line: 3, endLine: 3, endColumn: 6 },
+        { ...site, evidence: { basis: "runtime-value", signature: contract(30) }, line: 3, endLine: 4, endColumn: 4 },
       ]);
       assert.deepEqual(project.graph(), graph);
     } },

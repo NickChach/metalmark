@@ -6,6 +6,7 @@ import { sourceMappings, type MappedSource } from "../../project/content-mappers
 import { declarationLocation, mappedDeclarationScopes, mappedStatements } from "../source-mapping/declaration-scope.ts";
 import { generatedBindings } from "../source-mapping/generated-bindings.ts";
 import { resolveLiteralModule } from "../syntax/typescript-imports.ts";
+import { callbackNames } from "../relationships/calls/typescript-call-arguments.ts";
 import { indexedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
 import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 
@@ -44,6 +45,7 @@ export interface TypeScriptDeclarationIndex {
   generatedNames: ReadonlySet<string>;
   generatedIds: ReadonlySet<string>;
   sourceFiles(): Iterable<SourceDeclarations>;
+  resolveNode(node: Node): TopLevelSymbol | undefined;
   resolveDeclaration(handle: NodeHandle): { symbol: TopLevelSymbol; enumOwner?: TopLevelSymbol } | undefined;
   resolveVariable(handle: NodeHandle): TopLevelSymbol | undefined;
   resolveIndexedMember(binding: Symbol | undefined): TopLevelSymbol | undefined;
@@ -54,6 +56,7 @@ function indexSourceDeclarations(
   source: SourceFile, path: string, directory: string,
   mapping: MappedSource | undefined, generated: ReturnType<typeof generatedBindings>,
   scopeSuffix: ReturnType<typeof mappedDeclarationScopes>,
+  callbackName: ReturnType<typeof callbackNames>,
 ): IndexedSourceFile {
   const declarations = new Map<Node, TopLevelSymbol[]>();
   const topLevel = new Set<Node>();
@@ -61,7 +64,7 @@ function indexSourceDeclarations(
   const symbolDeclarations: SymbolDeclaration[] = [];
   const representatives = new Map<string, { symbol: TopLevelSymbol; hasImplementation: boolean }>();
   const statements = mapping ? mappedStatements(mapping) : source.statements;
-  for (const declaration of indexedDeclarations(source, path, statements)) {
+  for (const declaration of indexedDeclarations(source, path, statements, callbackName)) {
     const identity = getSymbolIdentity(directory, declaration);
     const { node, nameNode, kind, name, line, column, hasImplementation } = declaration;
     const originalLocation = mapping && declarationLocation(mapping, declaration, generated.hidden);
@@ -120,6 +123,7 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
   const { mapped } = sourceMappings(context);
   const generated = generatedBindings(project.checker);
   const scopeSuffix = mappedDeclarationScopes();
+  const callbackName = callbackNames(project.checker);
   const directory = dirname(configPath);
   const { program } = project;
   const files = new Map<SourceFile["path"], IndexedSourceFile>();
@@ -131,7 +135,7 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
 
     const mapping = mapped.get(relativeSourcePath(directory, path));
     if (mapping) generated.recordTypeMembers(mapping);
-    const indexed = indexSourceDeclarations(source, path, directory, mapping, generated, scopeSuffix);
+    const indexed = indexSourceDeclarations(source, path, directory, mapping, generated, scopeSuffix, callbackName);
     files.set(source.path, indexed);
     for (const symbol of indexed.symbols) symbols.push(symbol);
   }
@@ -148,6 +152,9 @@ function createDeclarationIndex(context: TypeScriptProjectContext): TypeScriptDe
     generatedNames: generated.names,
     generatedIds: generated.ids,
     sourceFiles: () => files.values(),
+    resolveNode(node) {
+      return files.get(node.getSourceFile().path)?.declarations.get(node)?.[0];
+    },
     resolveDeclaration(handle) {
       const declarations = files.get(handle.path)?.declarations;
       if (!declarations) return;

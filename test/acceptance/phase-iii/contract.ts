@@ -51,6 +51,8 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "cycles / exposes a call cycle in the selected impact view",
     "dashboard / opens the configured local repository and reports both changed files",
     "explorer / a clean project supports search, directed paths, history and cycles",
+    "calls / distinguishes known destinations from callback signatures and restores filters",
+    "calls / paginates evidence and preserves competing declarations on narrow screens",
     "explorer / projects outside Git retain the tree and graph",
     "dashboard / warns about incomplete analysis and separates diagnostics by snapshot",
   ],

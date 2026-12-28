@@ -21,14 +21,17 @@ function packageName(specifier: string): string | undefined {
   return /^(?:@[\w.-]+\/)?[\w-][\w.-]*(?=\/|$)/u.exec(specifier)?.[0];
 }
 
+export function installedPackageName(file: string) {
+  const path = file.replaceAll("\\", "/");
+  const boundary = "/node_modules/";
+  const position = path.lastIndexOf(boundary);
+  return position === -1 ? undefined : packageName(path.slice(position + boundary.length));
+}
+
 export function resolvedPackageName(specifier: string, resolved: ResolvedModule): string | undefined {
   const requested = packageName(specifier);
   // Use the installed name even when a path mapping supplies a different specifier.
-  const path = (resolved.originalPath ?? resolved.resolvedFileName).replaceAll("\\", "/");
-  const boundary = "/node_modules/";
-  const position = path.lastIndexOf(boundary);
-  const installed = (position === -1 ? undefined : packageName(path.slice(position + boundary.length)))
-    ?? resolved.packageId?.name;
+  const installed = installedPackageName(resolved.originalPath ?? resolved.resolvedFileName) ?? resolved.packageId?.name;
   if (installed?.startsWith("@types/") && !requested?.startsWith("@types/")) {
     // Declaration packages stand in for the runtime package in dependency reports.
     const name = installed.slice("@types/".length);

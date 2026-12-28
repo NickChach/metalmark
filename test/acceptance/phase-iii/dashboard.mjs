@@ -323,6 +323,79 @@ describe("local dashboard", () => {
     await region.getByRole("heading", { name: "retry" }).waitFor();
   });
 
+  test("calls / distinguishes known destinations from callback signatures and restores filters", async t => {
+    const dir = join(temp.path, "calls");
+    mkdirSync(dir);
+    project(dir, {
+      "a.ts": "export function demo(cb: () => void) { Math.abs(-2); cb(); }",
+      "b.ts": 'import { demo } from "./a";\nexport function run() { demo(() => {}); }',
+    });
+    const dashboard = await serveDashboard(cli, dir);
+    t.after(() => dashboard.close());
+    const page = await open(t, undefined, dashboard.url);
+    await page.getByRole("button", { name: "Calls", exact: true }).click({ timeout: 30000 });
+    const coverage = page.getByRole("region", { name: "Call coverage" });
+    const inspector = page.getByRole("complementary", { name: "Call evidence" });
+    await inspector.getByText("a.ts:1:40–1:52").waitFor();
+    await inspector.getByText("Standard library").waitFor();
+    assert.equal(await coverage.locator("dd").first().innerText(), "1");
+    await coverage.getByRole("combobox", { name: "Destination", exact: true }).selectOption({ label: "Dynamic" });
+    await inspector.getByText("a.ts:1:54–1:58").waitFor();
+    await inspector.getByText("parameter").waitFor();
+    await inspector.getByText("Selected signature").waitFor();
+    await inspector.getByText("a.ts:1:26").waitFor();
+    await inspector.getByRole("button", { name: "Explore enclosing symbol" }).click();
+    await page.getByRole("region", { name: "Project graph" }).waitFor();
+    await page.getByRole("button", { name: /Back/u }).click();
+    await inspector.getByText("Dynamic").waitFor();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await coverage.getByRole("combobox", { name: "Missing edge reason", exact: true }).selectOption({ label: "Unsupported scope" });
+    await coverage.getByText("No calls match these filters.").waitFor();
+    await coverage.getByRole("button", { name: "Clear filters" }).click();
+    await coverage.getByRole("button", { name: /a.ts:1:54/u }).click();
+    await inspector.getByText("Selected signature").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  });
+
+  test("calls / paginates evidence and preserves competing declarations on narrow screens", async t => {
+    const file = "src/" + "nested/".repeat(12) + "factory.ts";
+    const from = "function:" + file + "#factory::run";
+    const candidate = {
+      origin: "external-dependency", file: "types.d.ts", kind: "MethodSignature", name: "run",
+      column: 8, module: "pkg/api", package: "pkg",
+    };
+    const unresolvedCalls = Array.from({ length: 16 }, (_, index) => ({
+      kind: "CALLS", destination: "dynamic", reason: "no-local-target",
+      file, from, line: index + 1, column: 1, endLine: index + 1, endColumn: 7,
+      evidence: {
+        basis: "ambiguous-receiver",
+        signatureCandidates: [{ ...candidate, line: 12 }, { ...candidate, line: 29 }],
+      },
+    }));
+    const page = await open(t, async page => {
+      await page.setViewportSize({ width: 360, height: 800 });
+      await page.route("**/api/project", route => route.fulfill({
+        json: { name: "fixture", nodes: [], edges: [], unresolvedCalls, diagnostics: [] },
+      }));
+      await page.route("**/api/comparison", route => route.fulfill({ json: { unavailable: "No Git" } }));
+    });
+    await page.getByRole("button", { name: "Calls", exact: true }).click();
+    const coverage = page.getByRole("region", { name: "Call coverage" });
+    const inspector = page.getByRole("complementary", { name: "Call evidence" });
+    await coverage.getByRole("button", { name: "Next" }).click();
+    await inspector.getByText(file + ":16:1–16:7").waitFor();
+    await inspector.getByText("Candidate signatures (2)").waitFor();
+    await inspector.getByText("types.d.ts:12:8").waitFor();
+    await inspector.getByText("types.d.ts:29:8").waitFor();
+    assert.equal(await inspector.getByText("pkg/api", { exact: true }).count(), 2);
+    assert.equal(await inspector.getByText("Selected signature").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+    await coverage.getByRole("combobox", { name: "Source file" }).selectOption({ label: file });
+    await inspector.getByText(file + ":1:1–1:7").waitFor();
+    await coverage.getByRole("combobox", { name: "Enclosing symbol" }).selectOption({ label: from });
+    await coverage.getByText("1–15 of 16").waitFor();
+  });
+
   test("explorer / projects outside Git retain the tree and graph", async t => {
     const metadata = join(repository, ".git");
     const backup = join(temp.path, "metadata");

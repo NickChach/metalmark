@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { indexProject } from "../../report-model/project-graph";
 import type { Comparison, ProjectReport } from "../../report-model/report";
 import { AnalysisDiagnostics } from "../analysis-diagnostics/AnalysisDiagnostics";
+import { CallExplorer } from "../call-explorer/CallExplorer";
 import { ProjectCycles } from "../project-cycles/ProjectCycles";
 import { ProjectGraph } from "../project-graph/ProjectGraph";
 import { ProjectTree } from "../project-tree/ProjectTree";
@@ -33,6 +34,7 @@ export function ProjectWorkspace({ project, comparison }: ProjectWorkspaceProps)
 	const views = [
 		{ id: "Explorer", label: "Explorer" },
 		{ id: "Changes", label: report ? `Changes (${report.changes.length})` : "Changes" },
+		{ id: "Calls", label: "Calls" },
 		{ id: "Cycles", label: `Cycles (${index.cycles.length})` },
 	] as const;
 
@@ -90,6 +92,16 @@ export function ProjectWorkspace({ project, comparison }: ProjectWorkspaceProps)
 					canExplore={canExplore}
 				/>
 			) : <p className={styles.message}>No changed declarations in this project.</p>)}
+
+			{view === "Calls" && (
+				<CallExplorer
+					project={project}
+					selection={current.calls}
+					onSelect={selection => dispatch({ type: "calls", selection })}
+					onExplore={explore}
+					canExplore={canExplore}
+				/>
+			)}
 
 			{view === "Cycles" && <ProjectCycles index={index} status={status} onFocus={explore} />}
 		</>

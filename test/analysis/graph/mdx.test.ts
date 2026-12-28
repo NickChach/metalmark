@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
-import { buildTypeScriptGraph, collectTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph, graphReport } from "../../../src/analysis/graph/typescript-graph.ts";
 import { renameTypeScriptFunction } from "../../../src/experiments/transformations/rename/rename-function.ts";
 import { createTypeScriptExperimentSession } from "../../../src/experiments/typescript-experiments.ts";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
@@ -10,6 +10,30 @@ import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 
 const compilerOptions = { module: "esnext", moduleResolution: "bundler", jsx: "preserve", paths: { "@/*": ["./*"] } };
+
+test("projects selected and competing call signatures back to their authored MDX declarations", () => {
+  using dir = createTempDirectory("mdx-signatures");
+  const config = writeTypeScriptProject(dir.path, { compilerOptions }, {
+    "main.ts": "export {};",
+    "guide.mdx": [
+      "# Example", "",
+      "export function left() {}", "",
+      "export function right() {}", "",
+      "export function invoke(callback = left) { callback(); }", "",
+      "export function choose(flag) { const call = flag ? left : right; call(); }",
+    ].join("\r\n"),
+  });
+  const result = graphReport(config, true);
+  const sites = result.unresolved?.flatMap(site => site.kind === "CALLS" ? [site] : []) ?? [];
+  expect(sites.map(s => [s.file, s.line, s.destination])).toEqual([
+    ["guide.mdx", 7, "dynamic"], ["guide.mdx", 9, "dynamic"],
+  ]);
+  const declaration = (name: string, line: number) => ({
+    origin: "project-local", file: "guide.mdx", kind: "FunctionDeclaration", name, line, column: 1,
+  });
+  expect(sites[0].evidence?.signature).toEqual(declaration("left", 3));
+  expect(sites[1].evidence?.signatureCandidates).toEqual([declaration("left", 3), declaration("right", 5)]);
+});
 
 test("analyzes MDX imports, renders, calls, and values with original source evidence", () => {
   using fixture = createTempDirectory("mdx-graph");

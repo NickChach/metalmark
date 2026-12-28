@@ -1,6 +1,6 @@
 import type { Node } from "typescript/ast";
 import {
-  isDefaultKeyword, isFunctionDeclaration, isMethodDeclaration, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration,
+  isArrowFunction, isDefaultKeyword, isFunctionDeclaration, isFunctionExpression, isMethodDeclaration, isParameterDeclaration, isPropertyAssignment, isPropertyDeclaration,
   isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { TypeFormatFlags, type Checker, type Type } from "typescript/sync";
@@ -20,7 +20,7 @@ export function isValueTypeDependencySource({ kind }: TopLevelSymbol): boolean {
 
 function hasInferredType(node: Node): boolean {
   if (isVariableDeclaration(node) || isPropertyDeclaration(node) || isParameterDeclaration(node)) return !node.type;
-  if (isFunctionDeclaration(node) || isMethodDeclaration(node)) return !!node.body && !node.type;
+  if (isFunctionDeclaration(node) || isMethodDeclaration(node) || isArrowFunction(node) || isFunctionExpression(node)) return !!node.body && !node.type;
   return isPropertyAssignment(node) || isShorthandPropertyAssignment(node);
 }
 

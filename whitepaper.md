@@ -291,12 +291,41 @@ Metalmark follows compiler bindings through imports, re-exports and immutable lo
 be a target and a caller in its own right. The enclosing declaration can retain evidence at the same source location. An invocation count
 therefore measures something different from the number of caller relationships or the number of distinct graph edges.
 
+Consider a factory that returns an object containing a local function. A consumer can destructure the object, rename the function and
+call it. The analyser can follow the value back through the factory result to the original function. A returned closure or a directly
+returned function-valued property can also have its own scoped identity. If the factory can return different implementations with the
+same shape, the compiler may present one structural type. The analyser must consider the return expressions before connecting a caller
+to one implementation. It also checks for writes when following a stored member.
+
+The direction of the query matters for higher-order functions. At a call that consumes the result of an identity function, the
+analyser can inspect the particular argument supplied there. Inside a helper that invokes a callback, one edge must be valid across
+the helper's possible callers. For a private helper the compiler can sometimes enumerate every use, establish that each is a direct
+invocation and identify the same unchanged input at each call. An exported helper can also receive calls from outside the project.
+Evidence of a write works in the other direction. A single observed call to a helper that replaces an object's method can
+invalidate the previous target. When a receiver passes to code whose body is unavailable, the declared parameter type can
+help identify which members are exposed. A call in a callback declared before the handoff can still run afterwards.
+The same distinction applies to a callback passed in JSX. A call to a local helper inside the callback has a source location
+and an enclosing component. Whether the component receiving the callback will invoke it is a separate question.
+
 When a local edge is absent, Metalmark distinguishes standard library, Node.js built-in, external dependency and project-local destinations
 from dynamic calls and cases with insufficient evidence. The distinction depends on value provenance. A caller can inject an object that
 satisfies a library interface while providing its own implementation. The compiler can identify the applicable signature in that case
 without identifying the implementation. Similarly, an edge to a project interface expresses a dependency on its method contract.
-Assessing coverage requires examining the evidence at each site, including unresolved calls and diagnostics, before drawing conclusions
-about runtime behaviour.
+When following a library result, the analyser examines the producer and its return type before generic substitution. A type parameter
+can acquire a library type from a caller that supplies the value.
+
+There are also cases where one invocation produces two distinct kinds of evidence. A concrete async function constructs a promise.
+The analyser can attribute an operation on that promise to the standard library while keeping the result of an awaited call open.
+To trace a callable through the await, it checks the returned value and whether the compiler expects awaiting it to change its type.
+Similarly, a guard can eliminate a non-callable fallback while leaving several possible callback implementations.
+
+The optional unresolved inventory retains a dynamic call's selected signature location or competing signature declarations where
+available. A tool can use that evidence to find the contract behind an injected service, even when dispatch remains open.
+Two environments may declare the same global function. TypeScript can merge their declarations and select a matching
+overload without identifying the runtime environment. In that case the report preserves the competing declarations. Coverage
+measurements should distinguish local call sites, identified library destinations, dynamic invocations with contract evidence and
+sites for which no such evidence is available. The same source snapshot, compiler settings and dependencies are necessary when
+comparing measurements. Even complete signature coverage leaves runtime choices unresolved.
 
 ### 5.4 Graph construction
 
