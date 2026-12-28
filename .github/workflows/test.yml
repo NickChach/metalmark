@@ -40,6 +40,9 @@ jobs:
             - name: Run unit tests and acceptance phases including the packed visualiser
               if: env.FULL_CHECKS == 'true'
               run: npm run audit
+            - name: Check call coverage and consistency between CLI reports
+              if: env.FULL_CHECKS == 'true'
+              run: node test/benchmarks/call-coverage.ts
 
     content-mappers:
         name: Content mapper acceptance
