@@ -99,3 +99,19 @@ test("replacement objects invalidate prototype certainty without losing construc
   expect(result.calls.map(s => s.calleeId)).toEqual(["class:main.ts#C"]);
   expect(result.unresolvedCalls).toMatchObject([{ line: 2, destination: "dynamic", evidence: { wellKnownSymbol: "iterator" } }]);
 });
+
+test("propagates writes through property arguments to local methods and native iterators", () => {
+  const result = analyse([
+    "export {}; const service = { run() {} }; const items = [1];",
+    "const box = { service, values: items };",
+    "function replace(s: { run(): void }) { s.run = () => {}; }",
+    "function mutate(xs: number[]) { xs[Symbol.iterator] = () => [3].values(); }",
+    "replace(box.service); mutate(box['values']);",
+    "service.run();",
+    "items[Symbol.iterator]();",
+    "[2][Symbol.iterator]();",
+  ]);
+  expect(result.calls.some(c => c.calleeId === 'method:main.ts#service.run')).toBe(false);
+  expect(result.unresolvedCalls?.filter(c => c.line >= 6).map(c => [c.line, c.destination]))
+    .toEqual([[6, "dynamic"], [7, "dynamic"], [8, "standard-library"]]);
+});

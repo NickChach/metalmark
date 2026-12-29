@@ -240,3 +240,33 @@ test("factory methods share implementation discovery and reject replaced receive
     [8, false, []],
   ]);
 });
+
+test("distinguishes nested invocations of the same forwarding helper from recursion", () => {
+  const result = analyse([
+    "export function a() {}",
+    "export function b() {}",
+    "declare const flag: boolean;",
+    "function pick(cb: () => void) { return cb; }",
+    "pick(pick(flag ? a : b))();",
+    "function loop(): () => void { return flag ? a : loop(); }",
+    "loop()();",
+  ]);
+  expect(result.callImplementations).toMatchObject([
+    { line: 5, resolution: "alternatives", exhaustive: true, candidates: [{ line: 1 }, { line: 2 }] },
+    { line: 7, resolution: "partial", limitations: ["cyclic-flow"], candidates: [{ line: 1 }] },
+  ]);
+});
+
+test("evaluates a default referencing an earlier parameter at each factory invocation", () => {
+  const result = analyse([
+    "export function a() {}",
+    "export function b() {}",
+    "function choose(first: () => void, second = first) { return second; }",
+    "choose(a)();",
+    "choose(b, undefined)();",
+    "choose(a, b)();",
+  ]);
+  expect(result.callImplementations?.map(s => [s.line, s.resolution, s.candidates.map(c => c.line)]))
+    .toEqual([[4, "resolved", [1]], [5, "resolved", [2]]]);
+  expect(result.calls.some(c => c.line === 6 && c.calleeId === "function:main.ts#b")).toBe(true);
+});

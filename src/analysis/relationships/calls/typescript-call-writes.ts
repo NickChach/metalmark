@@ -184,11 +184,12 @@ export function writtenMembers(checker: Checker, index: TypeScriptDeclarationInd
       for (const [position, arg] of (call.arguments ?? []).entries()) {
         const value = unwrapExpression(arg);
         if (!isIdentifier(value) && !isObjectLiteralExpression(value) && !isArrayLiteralExpression(value)
-          && !branchValues(value)) continue;
+          && !branchValues(value) && !staticMemberAccess(value)) continue;
         const input = identity(value);
         const stored = isObjectLiteralExpression(input) || isArrayLiteralExpression(input) || isNewExpression(input)
           || isCallExpression(input);
         if (!stored && !isParameterDeclaration(input) && !branchValues(input)
+          && !isPropertyAssignment(input) && !isShorthandPropertyAssignment(input)
           && !(namespace && isIdentifier(input) && symbols.valueSymbol(input)?.id === namespace.id)) continue;
         signature ??= checker.getResolvedSignature(call);
         const owner = signature.declaration?.resolve();

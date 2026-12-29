@@ -58,7 +58,7 @@ export function callCandidates(checker: Checker, index: TypeScriptDeclarationInd
   function analyse(root: Expression) {
     const found = new Map<string, Candidate>();
     const problems = new Set<string>();
-    const active = new Set<Node>();
+    const active: { value: Expression; frame?: Frame }[] = [];
     const visited = new Map<Frame | undefined, Set<Node>>();
     let basis: Basis | undefined;
     let budget = maxExpressions;
@@ -74,11 +74,11 @@ export function callCandidates(checker: Checker, index: TypeScriptDeclarationInd
 
     function trace(input: Expression, frame?: Frame): void {
       const value = unwrapExpression(input);
-      if (--budget < 0 || active.size >= maxDepth) {
+      if (--budget < 0 || active.length >= maxDepth) {
         problems.add("analysis-limit");
         return;
       }
-      if (active.has(value)) {
+      if (active.some(entry => entry.value === value && entry.frame === frame)) {
         problems.add("cyclic-flow");
         return;
       }
@@ -86,11 +86,11 @@ export function callCandidates(checker: Checker, index: TypeScriptDeclarationInd
       if (seen.has(value)) return;
       seen.add(value);
       visited.set(frame, seen);
-      active.add(value);
+      active.push({ value, frame });
       try {
         visit(value, frame);
       } finally {
-        active.delete(value);
+        active.pop();
       }
     }
 
@@ -107,6 +107,13 @@ export function callCandidates(checker: Checker, index: TypeScriptDeclarationInd
       }
       if (isCallExpression(value)) {
         basis ??= "return-values";
+        // Recursive calls create fresh frames, but repeat a site in the caller chain.
+        for (let caller = frame; caller; caller = caller.outer) {
+          if (caller.site === value) {
+            problems.add("cyclic-flow");
+            return;
+          }
+        }
         const fn = values.implementation(value.expression);
         if (!fn) {
           problems.add("unknown-supplier");
@@ -165,7 +172,8 @@ export function callCandidates(checker: Checker, index: TypeScriptDeclarationInd
         }
         for (const issue of limitations) problems.add(issue);
         for (const input of inputs) {
-          trace(input, context?.outer);
+          // Defaults run in the callee and can reference earlier parameters.
+          trace(input, input === node.initializer ? context : context?.outer);
           if (budget < 0) break;
         }
         return;
