@@ -2,7 +2,7 @@
 
 ## A Static Analysis Framework for Software Change Impact Assessment and Counterfactual Refactoring
 
-**Technical Whitepaper, v0.7.0**
+**Technical Whitepaper, v0.7.1**
 
 November 2026 | Last update: December 2026
 

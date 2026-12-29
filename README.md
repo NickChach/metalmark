@@ -1064,7 +1064,7 @@ Run `npm run typecheck` and `npm test` to check the source. Use `node src/cli.ts
 
 Full CI runs `node test/benchmarks/call-coverage.ts` to check call evidence against the source and compare `-calls` with `-graph`.
 
-Run `npm run audit` for the full Vitest suite, Phases I–III and the v0.7.0 test prioritisation and discovery checks. Run one group with
+Run `npm run audit` for the full Vitest suite, Phases I–III and the v0.7.1 test prioritisation and discovery checks. Run one group with
 `npm run audit -- phase-i`, `phase-ii`, `phase-iii` or `tests`. The release audit and Phase III require the visualiser dependencies and
 Chromium. Run `npm run --silent benchmark:accuracy` for the test recommendation benchmark in JSON. Run `npm run audit -- phase-iv`
 separately to check [Phase IV features in development](test/acceptance/README.md#phase-iv-acceptance). Unimplemented features fail their
