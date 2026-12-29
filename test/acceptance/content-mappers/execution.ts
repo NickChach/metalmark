@@ -40,7 +40,8 @@ for (const [command, args] of Object.entries(commands)) {
     assert.deepEqual(p.events(), []);
     // Experiments may refuse an incomplete comparison. An empty delta alone would conceal the disabled mapper.
     if (command === "experiment" && result.status === 1) {
-      assert.match(result.stderr, /mapper|run-external-code/i);
+      assert.equal(result.stdout, "");
+      assert.match(result.stderr, /incomplete mapper coverage.*-run-external-code/i);
       return;
     }
     assert.equal(result.status, 0, result.stderr);
@@ -139,11 +140,9 @@ test("CM-SECURITY / a patch cannot introduce a new executable", () => {
   const result = invoke(p.dir, "-diff", "-patch", "change.patch", optIn);
   assert.ok(!p.events().some(e => e.name === "other-mapper"), "The patch launched a new mapper");
   assert.equal(readFileSync(file, "utf8"), original);
-  if (result.status === 1) assert.match(result.stderr, /mapper/i);
-  else {
-    assert.equal(result.status, 0, result.stderr);
-    assert.ok(JSON.parse(result.stdout).diagnostics.head.some((d: Diagnostic) => /mapper/i.test(d.message)));
-  }
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /content mappers with Git registrations that differ from the local project/i);
 });
 
 test("CM-SECURITY / Git rejects changed inherited options before launching either mapper", () => {
@@ -156,7 +155,8 @@ test("CM-SECURITY / Git rejects changed inherited options before launching eithe
   const result = invoke(p.dir, "-diff", "-patch", "change.patch", optIn);
   assert.deepEqual(p.events(), []);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /mapper/i);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /content mappers with Git registrations that differ from the local project/i);
 });
 
 test("CM-SECURITY / Git rejects snapshot-provided mapper manifests", () => {
@@ -166,7 +166,8 @@ test("CM-SECURITY / Git rejects snapshot-provided mapper manifests", () => {
   const result = invoke(p.dir, "-diff", "-head", "INDEX", optIn);
   assert.deepEqual(p.events(), []);
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /mapper/i);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /Git comparisons require content mappers registered by package name and locally installed node_modules/i);
 });
 
 test("CM-SECURITY / experiments refuse edits to mapped text", () => {

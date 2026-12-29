@@ -52,6 +52,7 @@ export const requiredCases: Readonly<Record<string, readonly string[]>> = {
     "dashboard / opens the configured local repository and reports both changed files",
     "explorer / a clean project supports search, directed paths, history and cycles",
     "calls / distinguishes known destinations from callback signatures and restores filters",
+    "calls / displays candidate groups with local edges and constructor provenance",
     "calls / paginates evidence and preserves competing declarations on narrow screens",
     "explorer / projects outside Git retain the tree and graph",
     "dashboard / warns about incomplete analysis and separates diagnostics by snapshot",

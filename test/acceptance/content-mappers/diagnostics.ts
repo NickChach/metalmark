@@ -389,15 +389,10 @@ test("CM-DIAGNOSTICS / Git test selection discloses a mapper present only in the
   commitBaseline(p.dir);
   writeFileSync(join(p.dir, "tsconfig.json"), JSON.stringify(config));
   const result = invoke(p.dir, "-tests", optIn);
-  if (result.status === 1) {
-    assert.match(result.stderr, /mapper/i);
-    return;
-  }
-  assert.equal(result.status, 0, result.stderr);
-  const { diagnostics, warnings } = JSON.parse(result.stdout);
-  const messages = [...warnings, ...[...diagnostics.baseline, ...diagnostics.head].map((d: ProjectDiagnostic) => d.message)];
-  assert.ok(messages.some(message => /mapper/i.test(message) && /differ|chang|inconsistent|compar|incomplete/i.test(message)),
-    JSON.stringify(messages));
+  assert.equal(result.status, 1);
+  assert.equal(result.stdout, "");
+  assert.match(result.stderr, /cannot compare snapshots with content mappers enabled in only one snapshot/i);
+  assert.deepEqual(p.events(), []);
 });
 
 test("CM-DIAGNOSTICS / disabled Git comparisons disclose changed options even without eligible files", () => {

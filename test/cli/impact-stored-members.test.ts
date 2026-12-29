@@ -53,6 +53,7 @@ test("impact traces stored object members, method values, awaited imports and co
     ...Array.from(expected.keys()).flatMap(id => ["--symbol", id]),
   ]);
   expect(report.diagnostics).toBeUndefined();
+  expect(report.byTarget.map(({ targetId }) => targetId).sort()).toEqual([...expected.keys()].sort());
   for (const { targetId, dependents } of report.byTarget) {
     expect(dependents.flatMap(({ id, path }) => (path ?? []).flatMap(edge =>
       edge.evidence.map(({ line }) => [id, edge.kind, line]))))
