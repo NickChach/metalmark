@@ -943,6 +943,10 @@ even if the working tree is clean or the project has no Git repository.
   resolution percentage. Filter by destination, missing edge reason, source file or enclosing symbol. Select a call to inspect its range,
   binding evidence, module, package and signature declarations when available. A signature can describe a callback whose runtime target
   remains dynamic. Choose Explore enclosing symbol to inspect its graph, then Back to return to the filtered list.
+  **Implementations** includes calls through indexed variables. Filter by resolution or basis to inspect candidate locations,
+  whether the set is exhaustive and what limited the analysis. Candidates add no graph edges. **Global constructor aliases**
+  shows the local binding and the destination of the underlying constructor. Direct global bindings and well-known symbols
+  such as `Symbol.iterator` appear in the evidence for calls without a local edge.
 - **Cycles** lists circular dependencies across the whole project. Select a member to explore it.
 - **Changes** compares HEAD with the working tree when Git has at least one commit. A, M and D indicate added, modified and deleted
   declarations. Select a change to inspect its impact or switch to Git diff. Deleted declarations remain in Changes.

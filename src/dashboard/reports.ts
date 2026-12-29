@@ -6,12 +6,12 @@ import { fileNode } from "../graph/source-identity.ts";
 import type { ProjectRequest } from "../project/project-input.ts";
 
 export function projectReport(config: ProjectRequest) {
-  const { sourceFiles, nodes, edges, unresolved = [], diagnostics = [] } = graphReport(config, true);
+  const { sourceFiles, nodes, edges, callImplementations, unresolved = [], diagnostics = [] } = graphReport(config, true);
   const unresolvedCalls = unresolved.filter(site => site.kind === "CALLS");
   // A file without imports or declarations may have no graph node.
   const ids = new Set(nodes.map(node => node.id));
   const files = sourceFiles.map(fileNode).filter(node => !ids.has(node.id));
-  return { name: basename(dirname(config.configFile)), nodes: [...nodes, ...files], edges, unresolvedCalls, diagnostics };
+  return { name: basename(dirname(config.configFile)), nodes: [...nodes, ...files], edges, unresolvedCalls, callImplementations, diagnostics };
 }
 
 export type ComparisonReport = Omit<GitDiffReport, "configPath">;

@@ -341,9 +341,12 @@ describe("local dashboard", () => {
     assert.equal(await coverage.locator("dd").first().innerText(), "1");
     await coverage.getByRole("combobox", { name: "Destination", exact: true }).selectOption({ label: "Dynamic" });
     await inspector.getByText("a.ts:1:54–1:58").waitFor();
-    await inspector.getByText("parameter").waitFor();
+    await inspector.getByText("parameter", { exact: true }).waitFor();
     await inspector.getByText("Selected signature").waitFor();
     await inspector.getByText("a.ts:1:26").waitFor();
+    await inspector.getByText("Candidate implementations (1)").waitFor();
+    await inspector.getByText("partial", { exact: true }).waitFor();
+    await inspector.getByText(/exported-function/u).waitFor();
     await inspector.getByRole("button", { name: "Explore enclosing symbol" }).click();
     await page.getByRole("region", { name: "Project graph" }).waitFor();
     await page.getByRole("button", { name: /Back/u }).click();
@@ -355,6 +358,63 @@ describe("local dashboard", () => {
     await coverage.getByRole("button", { name: /a.ts:1:54/u }).click();
     await inspector.getByText("Selected signature").waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  });
+
+  test("calls / displays candidate groups with local edges and constructor provenance", async t => {
+    const dir = join(temp.path, "call-implementations");
+    mkdirSync(dir);
+    project(dir, {
+      "main.ts": [
+        "export function a() {}",
+        "export function b() {}",
+        "declare const flag: boolean;",
+        "const selected = flag ? a : b;",
+        "selected();",
+        "const Decoder = TextDecoder;",
+        "new Decoder();",
+        "new TextDecoder();",
+        "'abc'[Symbol.iterator]();",
+        "export function run(cb: () => void) { cb(); }",
+        "function choose(first: () => void, second = first) { return second; }",
+        "choose(a)();",
+        "choose(b)();",
+      ].join("\n"),
+    });
+    const dashboard = await serveDashboard(cli, dir);
+    t.after(() => dashboard.close());
+    const page = await open(t, undefined, dashboard.url);
+    await page.getByRole("button", { name: "Calls", exact: true }).click({ timeout: 30000 });
+    const coverage = page.getByRole("region", { name: "Call coverage" });
+    const evidence = page.getByRole("complementary", { name: "Call evidence" });
+    await coverage.getByRole("button", { name: /main.ts:8:1–/u }).click();
+    await evidence.getByText("TextDecoder", { exact: true }).waitFor();
+    await coverage.getByRole("button", { name: /main.ts:9:1–/u }).click();
+    await evidence.getByText("Symbol.iterator", { exact: true }).waitFor();
+    await coverage.getByRole("button", { name: /^Implementations/u }).click();
+    const resolution = coverage.getByRole("combobox", { name: "Resolution" });
+    await resolution.selectOption("=alternatives");
+    await evidence.getByText("main.ts:5:1–5:11").waitFor();
+    await evidence.getByText("Candidate implementations (2)").waitFor();
+    await evidence.getByText("main.ts:1:17").waitFor();
+    await evidence.getByText("main.ts:2:17").waitFor();
+    await evidence.getByText("Yes", { exact: true }).waitFor();
+    await resolution.selectOption("=unknown");
+    await evidence.getByText("Candidate implementations (0)").waitFor();
+    await evidence.getByText(/unknown-caller/u).waitFor();
+    await resolution.selectOption("=resolved");
+    await coverage.getByRole("button", { name: /main.ts:13:1–/u }).click();
+    await evidence.getByText("function:main.ts#b").waitFor();
+    assert.equal(await evidence.getByText("function:main.ts#a").count(), 0);
+    await page.setViewportSize({ width: 360, height: 800 });
+    await coverage.getByRole("button", { name: /^Global constructor aliases/u }).click();
+    await evidence.getByText("variable:main.ts#Decoder").waitFor();
+    await evidence.getByText("global-binding").waitFor();
+    await evidence.getByText("TextDecoder").waitFor();
+    await evidence.getByText("Standard library").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 360);
+    await page.getByRole("button", { name: /Back/u }).click();
+    await evidence.getByText("function:main.ts#b").waitFor();
+    assert.equal(await resolution.inputValue(), "=resolved");
   });
 
   test("calls / paginates evidence and preserves competing declarations on narrow screens", async t => {

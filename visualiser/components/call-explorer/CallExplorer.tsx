@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { callRange, destinations, filterCalls, indexCalls, reasons, type CallSelection } from "../../report-model/call-view";
+import { callControls, callLabels, callRange, destinations, filterCalls, indexCalls, siteKey, views, type CallSelection } from "../../report-model/call-view";
 import type { ProjectReport } from "../../report-model/report";
 import { CallEvidence } from "../call-evidence/CallEvidence";
 import styles from "./call-explorer.module.css";
@@ -15,15 +15,16 @@ interface CallExplorerProps {
 const pageSize = 15;
 
 export function CallExplorer({ project, selection, onSelect, canExplore, onExplore }: CallExplorerProps) {
-	const { filters, position } = selection;
-	const { locations, counts, controls } = useMemo(() => indexCalls(project), [project]);
-	const sites = project.unresolvedCalls;
-	const matches = useMemo(() => filterCalls(sites ?? [], filters), [sites, filters]);
+	const { view = "unresolved", filters, position } = selection;
+	const { locations, counts, groups, bySite } = useMemo(() => indexCalls(project), [project]);
+	const sites = groups[view];
+	const controls = useMemo(() => callControls(sites, view), [sites, view]);
+	const matches = useMemo(() => filterCalls(sites, filters), [sites, filters]);
 	const start = position - position % pageSize;
 	const selected = matches[position];
 	const owner = selected?.from;
 
-	if (!sites) return <p className={styles.calls}>Call evidence is unavailable in this report.</p>;
+	if (!project.unresolvedCalls && !groups.implementations.length && !groups.aliases.length) return <p className={styles.calls}>Call evidence is unavailable in this report.</p>;
 
 	return (
 		<section className={styles.calls} aria-label="Call coverage">
@@ -42,8 +43,17 @@ export function CallExplorer({ project, selection, onSelect, canExplore, onExplo
 				))}
 			</dl>
 
-			<h3>Calls without a local edge ({sites.length})</h3>
-			<p>Destination counts cover these calls only. Filter by reason to isolate unsupported scopes.</p>
+			<div className={styles.views} role="group" aria-label="Call evidence views">
+				{(Object.keys(views) as (keyof typeof views)[]).map(key => (
+					<button key={key} type="button" aria-pressed={key === view}
+						onClick={() => key !== view && onSelect({ view: key, filters: {}, position: 0 })}>
+						{views[key]} ({groups[key].length})
+					</button>
+				))}
+			</div>
+			<p>{view === "unresolved" ? "Destination counts cover calls without a local edge. Filter by reason to isolate unsupported scopes."
+				: view === "implementations" ? "Traced implementations include calls through local bindings. Candidates add no dependency edges."
+				: "These calls retain a local edge to the alias. The destination describes the underlying global constructor."}</p>
 			<div className={styles.filters}>
 				{controls.map(({ key, label, options }) => (
 					<label key={key}>
@@ -55,7 +65,7 @@ export function CallExplorer({ project, selection, onSelect, canExplore, onExplo
 								const value = event.target.value;
 								if (value) next[key] = value.slice(1);
 								else delete next[key];
-								onSelect({ filters: next, position: 0 });
+								onSelect({ view, filters: next, position: 0 });
 							}}
 						>
 							<option value="">All</option>
@@ -63,7 +73,7 @@ export function CallExplorer({ project, selection, onSelect, canExplore, onExplo
 						</select>
 					</label>
 				))}
-				<button type="button" disabled={!Object.keys(filters).length} onClick={() => onSelect({ filters: {}, position: 0 })}>
+				<button type="button" disabled={!Object.keys(filters).length} onClick={() => onSelect({ view, filters: {}, position: 0 })}>
 					Clear filters
 				</button>
 			</div>
@@ -72,14 +82,14 @@ export function CallExplorer({ project, selection, onSelect, canExplore, onExplo
 					<div className={styles.pagination}>
 						<span role="status">
 							{matches.length ? `${start + 1}–${Math.min(start + pageSize, matches.length)} of ${matches.length}`
-								: sites.length ? "No calls match these filters." : "No calls without a local edge."}
+								: sites.length ? "No calls match these filters." : `No ${views[view].toLowerCase()}.`}
 						</span>
 						{matches.length > pageSize && (
 							<>
-								<button type="button" disabled={!start} onClick={() => onSelect({ filters, position: start - pageSize })}>
+								<button type="button" disabled={!start} onClick={() => onSelect({ view, filters, position: start - pageSize })}>
 									Previous
 								</button>
-								<button type="button" disabled={start + pageSize >= matches.length} onClick={() => onSelect({ filters, position: start + pageSize })}>
+								<button type="button" disabled={start + pageSize >= matches.length} onClick={() => onSelect({ view, filters, position: start + pageSize })}>
 									Next
 								</button>
 							</>
@@ -87,22 +97,21 @@ export function CallExplorer({ project, selection, onSelect, canExplore, onExplo
 					</div>
 					<ol start={start + 1}>
 						{matches.slice(start, start + pageSize).map((site, offset) => (
-							<li key={callRange(site)}>
+							<li key={siteKey(site)}>
 								<button
 									type="button"
 									aria-pressed={site === selected}
-									onClick={() => site !== selected && onSelect({ filters, position: start + offset })}
+									onClick={() => site !== selected && onSelect({ view, filters, position: start + offset })}
 								>
 									<code>{callRange(site)}</code>
-									<span>{destinations[site.destination]}</span>
-									<span>{reasons[site.reason]}</span>
+									{callLabels(site).map((label, index) => <span key={index}>{label}</span>)}
 								</button>
 							</li>
 						))}
 					</ol>
 				</div>
 				{selected && (
-					<CallEvidence site={selected} onExplore={owner && canExplore(owner) ? () => onExplore(owner) : undefined} />
+					<CallEvidence key={siteKey(selected)} site={selected} implementation={bySite.get(siteKey(selected))} onExplore={owner && canExplore(owner) ? () => onExplore(owner) : undefined} />
 				)}
 			</div>
 		</section>

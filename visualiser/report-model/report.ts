@@ -57,6 +57,7 @@ export interface ProjectNode extends ReportSymbol {
 export type CallSite = Extract<NonNullable<GraphReport["unresolved"]>[number], { kind: "CALLS" }>;
 
 export interface ProjectReport {
+	callImplementations?: GraphReport["callImplementations"];
 	unresolvedCalls?: readonly CallSite[];
 	name: string;
 	nodes: readonly ProjectNode[];

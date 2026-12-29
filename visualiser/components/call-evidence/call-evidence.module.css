@@ -49,3 +49,8 @@
 		overflow-y: auto;
 	}
 }
+
+.signature > code {
+	display: block;
+	margin-block-start: 0.25rem;
+}

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { callRange, filterCalls, indexCalls } from "./call-view";
+import { callRange, filterCalls, indexCalls, siteKey } from "./call-view";
 import type { CallSite } from "./report";
 
 const source = { file: "a.ts", line: 2, column: 8 };
@@ -34,4 +34,39 @@ test("filters intersect, including unattributed calls and distinct ranges sharin
 	expect(filterCalls(sites, { destination: "dynamic", reason: "no-local-target" })).toEqual([first]);
 	expect(filterCalls(sites, { file: "a.ts", reason: "unsupported-scope" })).toEqual([]);
 	expect(filterCalls(sites, { from: "" })).toEqual([sites[2]]);
+});
+
+test("matches implementation groups by full range and owner without changing coverage", () => {
+	const group = {
+		...source, from: first.from, endLine: 2, endColumn: 14, basis: "return-values" as const,
+		resolution: "resolved" as const, exhaustive: true, candidates: [{ ...source, id: "a" }],
+	};
+	const nested = { ...group, endColumn: 16, candidates: [{ ...source, id: "b" }] };
+	const other = { ...group, from: "owner", resolution: "unknown" as const, exhaustive: false, candidates: [] };
+	const { bySite, groups, locations, counts } = indexCalls({
+		name: "example", nodes: [], diagnostics: [], unresolvedCalls: [first], edges: [],
+		callImplementations: [group, nested, other],
+	});
+	expect(bySite.get(siteKey(first))).toEqual(group);
+	expect(bySite.get(siteKey(sites[1]))).toEqual(nested);
+	expect(bySite.get(siteKey(sites[2]))).toBeUndefined();
+	expect(filterCalls(groups.implementations, { resolution: "unknown", from: "owner" })).toEqual([other]);
+	expect(locations).toBe(0);
+	expect(counts.dynamic).toBe(1);
+});
+
+test("keeps global constructor evidence on the corresponding alias and call location", () => {
+	const globalConstructor = { global: "TextDecoder", destination: "standard-library", basis: "global-binding" } as const;
+	const { groups, locations, counts } = indexCalls({
+		name: "example", nodes: [], diagnostics: [],
+		edges: [
+			{ kind: "CALLS", from: "owner", to: "alias", evidence: [{ ...source, globalConstructor }, { ...source, column: 20 }] },
+			{ kind: "READS", from: "owner", to: "other", evidence: [{ ...source, globalConstructor }] },
+		],
+	});
+	expect(groups.aliases).toEqual([{ ...source, from: "owner", to: "alias", ...globalConstructor }]);
+	expect(filterCalls(groups.aliases, { global: "TextDecoder", destination: "dynamic" })).toEqual([]);
+	expect(groups.implementations).toEqual([]);
+	expect(locations).toBe(2);
+	expect(counts["standard-library"]).toBe(0);
 });
