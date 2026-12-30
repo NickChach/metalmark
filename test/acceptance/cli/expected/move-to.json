@@ -1,0 +1,52 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "introducedDiagnostics": [],
+  "resolvedDiagnostics": [],
+  "graphDelta": {
+    "addedNodeIds": [
+      "file:box.ts",
+      "function:box.ts#double"
+    ],
+    "removedNodeIds": [
+      "function:math.ts#double"
+    ],
+    "addedEdges": [
+      {
+        "from": "file:app.test.ts",
+        "kind": "CALLS",
+        "to": "function:box.ts#double"
+      },
+      {
+        "from": "file:app.test.ts",
+        "kind": "IMPORTS",
+        "to": "file:box.ts"
+      },
+      {
+        "from": "file:app.test.ts",
+        "kind": "TESTS",
+        "to": "function:box.ts#double"
+      },
+      {
+        "from": "file:math.ts",
+        "kind": "IMPORTS",
+        "to": "file:box.ts"
+      }
+    ],
+    "removedEdges": [
+      {
+        "from": "file:app.test.ts",
+        "kind": "CALLS",
+        "to": "function:math.ts#double"
+      },
+      {
+        "from": "file:app.test.ts",
+        "kind": "TESTS",
+        "to": "function:math.ts#double"
+      }
+    ]
+  },
+  "operation": "move",
+  "symbolId": "function:math.ts#double",
+  "destination": "box.ts",
+  "mode": "coordinated"
+}

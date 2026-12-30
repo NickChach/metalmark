@@ -11,18 +11,18 @@ import { runDaggerwing } from "../daggerwing.ts";
 const boundaries: [constraint: string, consumers: string[], allowed: string[], denied: string[]][] = [
   ["project-source-identity", ["project"], ["graph/source-identity"], ["graph", "graph/dependency-graph"]],
   ["dashboard-source-identity", ["dashboard"], ["graph/source-identity"], ["graph", "graph/dependency-graph"]],
-  ["graph-entry", ["analysis", "changes", "experiments", "reporting", "application", "cli"],
+  ["graph-entry", ["analysis", "changes", "experiments", "reporting", "application"],
     ["graph", "graph/source-identity"], ["graph/dependency-graph"]],
-  ["project-entry", ["reporting", "application", "dashboard", "cli"], ["project"], ["project/compiler", "project/project-files"]],
+  ["project-entry", ["reporting", "application", "dashboard"], ["project"], ["project/compiler", "project/project-files"]],
   ["project-compiler-entry", ["analysis", "changes", "experiments"],
     ["project", "project/compiler"], ["project/project-files"]],
-  ["analysis-entry", ["changes", "reporting", "application", "dashboard", "cli"],
+  ["analysis-entry", ["changes", "reporting", "application", "dashboard"],
     ["analysis"], ["analysis/semantics", "analysis/relationships/file-relationships"]],
   ["analysis-transformations-entry", ["experiments"],
     ["analysis", "analysis/semantics"], ["analysis/relationships/file-relationships"]],
-  ["changes-entry", ["reporting", "application", "dashboard", "cli"], ["changes"], ["analysis/git/git-repository"]],
-  ["experiments-entry", ["reporting", "cli"], ["experiments"], ["experiments/typescript-experiments"]],
-  ["reporting-entry", ["application", "dashboard", "cli"], ["reporting"], ["reporting/graph"]],
+  ["changes-entry", ["reporting", "application", "dashboard"], ["changes"], ["analysis/git/git-repository"]],
+  ["experiments-entry", ["reporting", "application"], ["experiments"], ["experiments/typescript-experiments"]],
+  ["reporting-entry", ["application", "dashboard"], ["reporting"], ["reporting/graph"]],
   ["application-entry", ["dashboard", "cli"], ["application"], ["application/workflows"]],
   ["dashboard-entry", ["cli"], ["dashboard/server"], ["dashboard/report-worker"]],
 ];
@@ -102,7 +102,7 @@ test("private imports and re-exports fail at the exact site under the expected e
 
 test("rejects missing public import evidence even when the target still has other imports", () => {
   assert.throws(() => checkImports(true, directory => {
-    const file = join(directory, "src/cli/reporting-entry-0.ts");
+    const file = join(directory, "src/application/reporting-entry-0.ts");
     const lines = readFileSync(file, "utf8").split("\n");
     assert.match(lines[3], /^export type /);
     writeFileSync(file, lines.slice(0, 3).join("\n"));

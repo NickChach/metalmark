@@ -515,3 +515,24 @@ The repeatable audit allows fewer unresolved calls than the baseline of 109 for
 `analysis-dependencies`, 8 for `change-and-experiment-dependencies` and 117 for `component-acyclicity`.
 It rejects additional partial rules, higher counts, unresolved relationships other than calls and any findings.
 The counts compare coverage per rule and do not identify substitutions of individual call sites.
+
+# MET-33 CLI workflow delegation
+
+Run `npm run audit -- cli` or `npm run --silent audit -- cli --json` with Git and Daggerwing available.
+This opt-in suite typechecks the project and builds the CLI. It should fail until all analytical commands
+delegate to Application.
+
+[Command tests](cli/commands.ts) compare global and per-command help, command discovery, invalid flags,
+missing projects, stderr and exit codes. [Workflow tests](cli/workflows.ts) cover every analytical command,
+including historical graphs, both test selection modes, impact errors and all seven experiment transformations.
+They reuse the [Reporting baselines](reporting/expected/) and add [help and experiment fixtures](cli/expected/)
+captured at `8c73aff`. Each case checks stdout byte for byte before checking delegation.
+
+A [process-local observer](cli/observe.ts) wraps the built Reporting and Application exports without naming
+individual functions. It checks that Application returns the report produced by Reporting, directly or in a
+result's `report` field, and that the CLI emits that report. A failure at this step means the wire format
+matched but the observer could not confirm the handoff.
+
+[Boundary tests](cli/boundaries.ts) check the permitted destinations and require complete Daggerwing coverage
+for the CLI and Application dependency rules and the relevant entry points. Run the interfaces audit for the
+full consumer matrix, forbidden imports and project-wide coverage limits.

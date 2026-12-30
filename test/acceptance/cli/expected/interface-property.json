@@ -1,0 +1,15 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "introducedDiagnostics": [],
+  "resolvedDiagnostics": [],
+  "graphDelta": {
+    "addedNodeIds": [],
+    "removedNodeIds": [],
+    "addedEdges": [],
+    "removedEdges": []
+  },
+  "operation": "edit-interface-property",
+  "symbolId": "interface:box.ts#Box",
+  "property": "size",
+  "propertyType": "string"
+}

@@ -1,0 +1,22 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "introducedDiagnostics": [
+    {
+      "code": "TS2322",
+      "severity": "error",
+      "message": "Type 'number' is not assignable to type 'string'.",
+      "file": "math.ts",
+      "line": 1,
+      "column": 46
+    }
+  ],
+  "resolvedDiagnostics": [],
+  "graphDelta": {
+    "addedNodeIds": [],
+    "removedNodeIds": [],
+    "addedEdges": [],
+    "removedEdges": []
+  },
+  "symbolId": "function:math.ts#double",
+  "returnType": "string"
+}

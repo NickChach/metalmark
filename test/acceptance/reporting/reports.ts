@@ -1,17 +1,10 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { test } from "node:test";
 import { runCli } from "../../fixtures/run-cli.ts";
-import { createTempDirectory, git, invoke } from "../phase-iv/project.ts";
-import { prepare, scenarios, type Scenario } from "./fixtures.ts";
-
-function expected(directory: string, name: Scenario) {
-  const fixture = readFileSync(join(import.meta.dirname, "expected", name + ".json"), "utf8");
-  const report = fixture.replaceAll("<project>", JSON.stringify(directory).slice(1, -1))
-    .replaceAll("<repository>", basename(directory));
-  return name === "graph-revision" ? report.replace("<tree>", git(directory, "rev-parse", "HEAD^{tree}").trim()) : report;
-}
+import { createTempDirectory, invoke } from "../phase-iv/project.ts";
+import { expected, prepare, scenarios, type Scenario } from "./fixtures.ts";
 
 const names = Object.keys(scenarios) as Scenario[];
 for (const name of names) {

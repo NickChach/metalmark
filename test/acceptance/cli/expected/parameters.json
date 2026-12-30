@@ -1,0 +1,31 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "introducedDiagnostics": [
+    {
+      "code": "TS2554",
+      "severity": "error",
+      "message": "Expected 0 arguments, but got 1.",
+      "file": "app.test.ts",
+      "line": 3,
+      "column": 29
+    },
+    {
+      "code": "TS2304",
+      "severity": "error",
+      "message": "Cannot find name 'n'.",
+      "file": "math.ts",
+      "line": 1,
+      "column": 35
+    }
+  ],
+  "resolvedDiagnostics": [],
+  "graphDelta": {
+    "addedNodeIds": [],
+    "removedNodeIds": [],
+    "addedEdges": [],
+    "removedEdges": []
+  },
+  "operation": "replace-parameters",
+  "symbolId": "function:math.ts#double",
+  "parameters": ""
+}

@@ -1,4 +1,6 @@
-import { commitBaseline, project, writeFixtureFiles } from "../phase-iv/project.ts";
+import { readFileSync } from "node:fs";
+import { basename, join } from "node:path";
+import { commitBaseline, git, project, writeFixtureFiles } from "../phase-iv/project.ts";
 
 const symbol = "function:math.ts#double";
 const target = ["-symbol", symbol];
@@ -50,4 +52,11 @@ export function prepare(directory: string, name: Scenario) {
   });
   if (["graph-revision", "diff", "tests-changes"].includes(name)) commitBaseline(directory);
   writeFixtureFiles(directory, { "math.ts": "export function double(n: number) { return n * 2; }\n" });
+}
+
+export function expected(directory: string, name: Scenario) {
+  const fixture = readFileSync(join(import.meta.dirname, "expected", name + ".json"), "utf8");
+  const report = fixture.replaceAll("<project>", JSON.stringify(directory).slice(1, -1))
+    .replaceAll("<repository>", basename(directory));
+  return name === "graph-revision" ? report.replace("<tree>", git(directory, "rev-parse", "HEAD^{tree}").trim()) : report;
 }
