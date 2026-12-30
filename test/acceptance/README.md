@@ -461,3 +461,16 @@ Other rules may remain indeterminate. A child process uses Node's module mocks t
 without prescribing their names. For each scenario a converter must return the complete public report before CLI
 emission. The observer rejects internal objects such as graph maps even when JSON would hide them. The relocation
 check tracks the original report declarations by name. Review newly named types and conversions for ownership too.
+
+# MET-29 shared binding acceptance
+
+Run `npm run audit -- bindings` or `npm run --silent audit -- bindings --json`. This opt-in audit leaves the release suite unchanged.
+
+The [fixture](bindings/behaviour.ts) imports two functions with the same name. It checks reference locations for an alias,
+indexed access, a binding declaration and a nested assignment. Coordinated rename must match the graph of a manually
+edited project, preserve the other function and local names, introduce no diagnostics and leave the input files intact.
+
+The [boundary checks](bindings/boundaries.ts) use the built CLI on Metalmark itself. They check imports from Experiments
+and compare resolved call targets for `assignmentPropertyBinding` and `readAssignmentProperties`. Both consumers must
+reach the same implementations outside the collectors. Value reference collection and binding stay in the collectors.
+If these operations are renamed, update the declaration names in the checks.
