@@ -11,7 +11,7 @@ import { hasOriginalSyntax } from "../../source-mapping/source-locations.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import type { SourceDeclarations, TopLevelSymbol } from "../../symbols/typescript-declaration-index.ts";
 import { bindingElementOwners } from "../../syntax/typescript-binding-patterns.ts";
-import { destructuredPropertyName, readAssignmentProperties } from "./typescript-value-destructuring.ts";
+import { destructuredPropertyName, readAssignmentProperties } from "../../syntax/typescript-destructuring.ts";
 
 type ValueOwners = readonly (TopLevelSymbol | FileNode)[];
 

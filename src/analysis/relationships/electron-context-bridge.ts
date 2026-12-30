@@ -9,12 +9,11 @@ import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
+import { assignmentPropertyBinding, destructuredPropertyName, readAssignmentProperties } from "../syntax/typescript-destructuring.ts";
 import { resolveExpressionBinding, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
 import { bridgeId } from "./electron-identity.ts";
 import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
 import { accessKinds } from "./values/typescript-value-access.ts";
-import { assignmentPropertyBinding } from "./values/typescript-value-bindings.ts";
-import { destructuredPropertyName, readAssignmentProperties } from "./values/typescript-value-destructuring.ts";
 
 export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
 

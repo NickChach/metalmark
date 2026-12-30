@@ -3,7 +3,8 @@ import {
   isArrayLiteralExpression, isBigIntLiteral, isBinaryExpression, isObjectLiteralExpression, isPrivateIdentifier,
   isPropertyAssignment, isShorthandPropertyAssignment, isSpreadElement,
 } from "typescript/ast/is";
-import { staticPropertyName, unwrapExpression } from "../../syntax/typescript-ast.ts";
+import { type Checker, IndexKind, type Type } from "typescript/sync";
+import { staticPropertyName, unwrapExpression } from "./typescript-ast.ts";
 
 export function destructuredPropertyName(property: Node | undefined) {
   const member = staticPropertyName(property);
@@ -32,4 +33,17 @@ export function* readAssignmentProperties(target: Expression) {
       pending.push({ target: pattern.left, path });
     }
   }
+}
+
+export function assignmentPropertyBinding(
+  checker: Checker, source: Expression, path: readonly (string | number)[], key: string,
+) {
+  let type: Type | undefined = checker.getTypeAtLocation(source);
+  for (const segment of path) {
+    const receiver = checker.getNonNullableType(type);
+    type = checker.getTypeOfPropertyOfType(receiver, String(segment));
+    if (!type && typeof segment === "number") type = checker.getIndexTypeOfType(receiver, IndexKind.Number);
+    if (!type) return;
+  }
+  return checker.getPropertyOfType(checker.getNonNullableType(type), key);
 }

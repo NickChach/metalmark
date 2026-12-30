@@ -6,11 +6,10 @@ import {
   isShorthandPropertyAssignment, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import type { Checker, Symbol } from "typescript/sync";
-import { assignmentPropertyBinding } from "../../../analysis/relationships/values/typescript-value-bindings.ts";
-import { readAssignmentProperties } from "../../../analysis/relationships/values/typescript-value-destructuring.ts";
 import {
   outerExpression, staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes,
 } from "../../../analysis/syntax/typescript-ast.ts";
+import { assignmentPropertyBinding, readAssignmentProperties } from "../../../analysis/syntax/typescript-destructuring.ts";
 import { indexedBinding, indexedObject } from "../../../analysis/syntax/typescript-indexed-access.ts";
 import { findLiteralMemberBinding, resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
 
