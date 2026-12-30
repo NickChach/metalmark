@@ -7,6 +7,8 @@ const inventory = {
     "architecture documentation matches public modules and permitted consumers",
     "each reusable component declares public modules for its consumers",
     "the CLI has no public interface or incoming imports",
+    "rejects unused Dashboard access to Experiments",
+    "rejects missing and incorrect documented consumers",
     "Project enters Graph only through source identity",
     "dashboard server and reporting retain their single entry points",
     "all cross-component imports use permitted public modules",

@@ -18,13 +18,29 @@ const consumers: Record<string, string[]> = {
   cli: [],
 };
 
+interface Selector {
+  all?: boolean;
+  component?: string | string[];
+  package?: string | string[];
+}
+
 interface EntryRule {
   id: string;
   type: string;
   severity?: string;
-  from: { all?: boolean; component?: string | string[] };
+  from: Selector;
   interface: string;
 }
+interface DependencyRule {
+  id: string;
+  type: "allow-only" | "forbid";
+  severity?: string;
+  scope?: string;
+  from: Selector;
+  to: Selector;
+  relationships?: unknown[];
+}
+
 interface Inspection {
   files: { file: string; scope: string; ownership: { state: string; candidates: string[] } }[];
   interfaces: { id: string; component: string; entryPoints: { file: string; state: string }[] }[];
@@ -33,6 +49,8 @@ interface Inspection {
 const root = resolve(import.meta.dirname, "../../..");
 const policy = JSON.parse(readFileSync(resolve(root, "daggerwing.json"), "utf8"));
 const rules = (policy.constraints as EntryRule[]).filter(rule => rule.type === "access-through");
+const dependencies = (policy.constraints as DependencyRule[]).filter(rule =>
+  rule.type === "allow-only" || rule.type === "forbid");
 const inspection: Inspection = daggerwing("-inspect");
 const files = new Map(inspection.files.map(item => [item.file, item]));
 
@@ -44,11 +62,44 @@ function owner(path: string) {
   return item.ownership.candidates[0];
 }
 
-// Only a component-wide rule protects future files in that consumer.
+// Model only the whole-component import rules used here. Fail visibly on narrower selectors.
+function matches(selector: Selector, component: string) {
+  assert.ok(Object.keys(selector).length === 1 && (selector.all || selector.component),
+    "Unsupported component selector " + JSON.stringify(selector));
+  return selector.all || (Array.isArray(selector.component)
+    ? selector.component.includes(component) : selector.component === component);
+}
+
+function permittedConsumers(target: string, constraints = dependencies) {
+  return Object.keys(policy.components).filter(source => source !== target && constraints.every(rule => {
+    if (rule.severity === "warning" || rule.scope === "internal" || rule.scope === "external") return true;
+    if (rule.type === "forbid" && rule.to.package) return true;
+    if (!matches(rule.from, source)) return true;
+    assert.ok(!rule.relationships || rule.relationships.includes("IMPORTS"), "Check import coverage of " + rule.id);
+    return rule.type === "allow-only" ? matches(rule.to, target) : !matches(rule.to, target);
+  }));
+}
+
 function entries(source: string, target: string) {
-  const applicable = rules.filter(({ from, severity }) => severity !== "warning" && Object.keys(from).length === 1
-    && (from.all || (Array.isArray(from.component) ? from.component.includes(source) : from.component === source)));
+  if (!permittedConsumers(target).includes(source)) return [];
+  const applicable = rules.filter(rule => rule.severity !== "warning" && matches(rule.from, source));
   return inspection.interfaces.filter(api => api.component === target && applicable.some(rule => rule.interface === api.id));
+}
+
+function checkConsumers(constraints = dependencies) {
+  for (const [target, expected] of Object.entries(consumers)) {
+    assert.deepEqual(new Set(permittedConsumers(target, constraints)), new Set(expected), "Consumers of " + target);
+  }
+}
+
+function checkDescription(id: string, description: string) {
+  const match = /^Available to ([^.]+)\. \S/.exec(description);
+  assert.ok(match, "Missing consumer list or purpose for " + id);
+  const api = inspection.interfaces.find(item => item.id === id);
+  assert.ok(api, id);
+  const sources = permittedConsumers(api.component).filter(source =>
+    entries(source, api.component).includes(api) && publicModules(source, api.component).size > 0);
+  assert.deepEqual(match[1].split(", ").sort(), sources.sort(), "Documented consumers of " + id);
 }
 
 test("strict inspection binds every public module to exactly one owner", () => {
@@ -90,9 +141,9 @@ test("architecture documentation matches public modules and permitted consumers"
   ]);
   const actual = new Map<string, string[]>();
   for (const { id, component, entryPoints } of inspection.interfaces) {
-    assert.ok(policy.interfaces[id].description?.trim(), id);
+    checkDescription(id, policy.interfaces[id].description);
     for (const { file } of entryPoints) {
-      actual.set(file, consumers[component].filter(source => publicModules(source, component).has(file)));
+      actual.set(file, permittedConsumers(component).filter(source => publicModules(source, component).has(file)));
     }
   }
   assert.deepEqual(actual, expected);
@@ -100,6 +151,7 @@ test("architecture documentation matches public modules and permitted consumers"
 });
 
 test("each reusable component declares public modules for its consumers", () => {
+  checkConsumers();
   const missing = [];
   for (const [target, sources] of Object.entries(consumers)) {
     for (const source of sources) {
@@ -107,6 +159,19 @@ test("each reusable component declares public modules for its consumers", () => 
     }
   }
   assert.deepEqual(missing, []);
+});
+
+test("rejects unused Dashboard access to Experiments", () => {
+  const widened = structuredClone(dependencies);
+  const dashboard = widened.find(rule => rule.id === "dashboard-dependencies");
+  assert.ok(Array.isArray(dashboard?.to.component));
+  dashboard.to.component.push("experiments");
+  assert.throws(() => checkConsumers(widened), /Consumers of experiments/);
+});
+
+test("rejects missing and incorrect documented consumers", () => {
+  assert.throws(() => checkDescription("experiments", "Dashboard is the only permitted consumer."), /Missing consumer list/);
+  assert.throws(() => checkDescription("experiments", "Available to dashboard. Provides edits."), /Documented consumers/);
 });
 
 test("Project enters Graph only through source identity", () => {

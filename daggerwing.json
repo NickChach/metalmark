@@ -45,52 +45,52 @@
 	"interfaces": {
 		"source-identity": {
 			"component": "graph",
-			"description": "Project normalises diagnostic paths and Dashboard adds files without graph nodes. Both use only source identity.",
+			"description": "Available to project, dashboard. Provides source paths and file identities without graph construction or traversal.",
 			"entryPoints": ["src/graph/source-identity.ts"]
 		},
 		"graph": {
 			"component": "graph",
-			"description": "Analysis, Changes, Experiments, Reporting and CLI can use source identities, graph construction, traversal, comparison and cycle detection.",
+			"description": "Available to analysis, changes, experiments, reporting, cli. Provides source identities, graph construction, traversal, comparison and cycle detection.",
 			"entryPoints": ["src/graph.ts", "src/graph/source-identity.ts"]
 		},
 		"project": {
 			"component": "project",
-			"description": "Reporting, Dashboard and CLI use project requests, inspection and diagnostic metadata without managing compiler sessions.",
+			"description": "Available to reporting, dashboard, cli. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
 			"entryPoints": ["src/project.ts"]
 		},
 		"project-compiler": {
 			"component": "project",
-			"description": "Analysis, Changes and Experiments can also work with live compiler contexts, project files and source mappings.",
+			"description": "Available to analysis, changes, experiments. Includes live compiler contexts, project files and source mappings alongside the project API.",
 			"entryPoints": ["src/project.ts", "src/project/compiler.ts"]
 		},
 		"analysis": {
 			"component": "analysis",
-			"description": "Changes, Reporting, Dashboard and CLI use graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
+			"description": "Available to changes, reporting, dashboard, cli. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
 			"entryPoints": ["src/analysis.ts"]
 		},
 		"analysis-transformations": {
 			"component": "analysis",
-			"description": "Experiments uses graph analysis and shared semantics to locate declarations, resolve aliases, inspect indexed accesses and follow destructuring patterns.",
+			"description": "Available to experiments. Combines graph analysis with declaration lookup, alias resolution, indexed access and destructuring operations.",
 			"entryPoints": ["src/analysis.ts", "src/analysis/semantics.ts"]
 		},
 		"changes": {
 			"component": "changes",
-			"description": "Reporting, Dashboard and CLI use Git comparisons, snapshots and test selection. Dashboard can check for HEAD without running arbitrary Git commands.",
+			"description": "Available to reporting, dashboard, cli. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
 			"entryPoints": ["src/changes.ts"]
 		},
 		"experiments": {
 			"component": "experiments",
-			"description": "CLI invokes virtual edits and Reporting uses the result types. Overlay management and transformation machinery stay internal.",
+			"description": "Available to cli, reporting. Exposes virtual edits and their result types. Overlay management and transformation machinery stay internal.",
 			"entryPoints": ["src/experiments.ts"]
 		},
 		"reports": {
 			"component": "reporting",
-			"description": "CLI and Dashboard use the public JSON types and converters to present analysis results.",
+			"description": "Available to cli, dashboard. Provides public JSON types and converters for analysis results.",
 			"entryPoints": ["src/reporting.ts"]
 		},
 		"dashboard-server": {
 			"component": "dashboard",
-			"description": "CLI launches the dashboard server. Request handling and worker management stay internal.",
+			"description": "Available to cli. Launches the dashboard server. Request handling and worker management stay internal.",
 			"entryPoints": ["src/dashboard/server.ts"]
 		}
 	},

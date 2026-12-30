@@ -481,8 +481,10 @@ Run `npm run audit -- interfaces` or `npm run --silent audit -- interfaces --jso
 This opt-in suite checks the [consumer list](interfaces/entry-points.ts) independently of the policy. It uses
 the existing component permissions, including the CLI as a consumer with no incoming imports.
 
-Document public modules and permitted consumers in [daggerwing.json](../../daggerwing.json). Each interface
-describes its purpose and lists its entry points. The CLI component description records that it has no incoming
+Document public modules and permitted consumers in [daggerwing.json](../../daggerwing.json). Start each interface description
+with `Available to cli, reporting.` using the applicable comma-separated component IDs, then explain its purpose.
+The audit derives consumers from all components, dependency restrictions and entry rules before comparing them
+with the documented list and independent expectations. The CLI component description records that it has no incoming
 dependencies. The audit checks the effective permissions of each public file against the expected consumers.
 Overlapping entry rules must all permit the import. Strict inspection checks unique ownership, and the built CLI
 graph covers cross-component imports, including type-only imports and re-exports. Unrelated indeterminate calls
