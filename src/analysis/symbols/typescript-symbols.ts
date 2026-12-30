@@ -2,9 +2,8 @@ import { indexTypeScriptDeclarations } from "./typescript-declaration-index.ts";
 import { mappedDeclarations } from "../source-mapping/mapped-declarations.ts";
 import { collectInferredSymbolTypes, formatInferredSymbolTypes } from "./typescript-inferred-types.ts";
 import { collectParameterSignatures } from "./typescript-parameters.ts";
-import type { ProjectInput } from "../../project/project-input.ts";
-import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
-import { withTypeScriptProject } from "../../project/typescript-project.ts";
+import type { ProjectInput } from "../../project.ts";
+import { sourceMappings, withTypeScriptProject } from "../../project/compiler.ts";
 
 export function listTypeScriptSymbols(configFile: ProjectInput) {
   return withTypeScriptProject(configFile, context => {

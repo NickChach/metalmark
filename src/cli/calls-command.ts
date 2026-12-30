@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { callsReport } from "../reporting.ts";
-import { resolveTypeScriptCalls } from "../analysis/relationships/calls/typescript-calls.ts";
+import { resolveTypeScriptCalls } from "../analysis.ts";
 import { callEvidenceHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 

@@ -1,5 +1,4 @@
-import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import { sourceMappings, type TypeScriptProjectContext } from "../../project/compiler.ts";
 import { reconcileVueRelationships } from "../frameworks/vue/vue-relationships.ts";
 import { collectElectronIpc } from "../relationships/electron-ipc.ts";
 import type { CompilerRelationship } from "../relationships/file-relationships.ts";

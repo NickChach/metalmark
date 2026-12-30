@@ -1,6 +1,5 @@
 import { dirname, relative, sep } from "node:path";
-import { insideDirectory } from "../../project/project-files.ts";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import { insideDirectory, type TypeScriptProjectContext } from "../../project/compiler.ts";
 
 export function* discoverMdx(
   { configPath, project, files }: TypeScriptProjectContext,

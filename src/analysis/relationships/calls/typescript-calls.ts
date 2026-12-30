@@ -16,8 +16,8 @@ import { callBinding, isInvocation, resolveTypeScriptCall, type Invocation } fro
 import {
   indexTypeScriptDeclarations, type TypeScriptDeclarationIndex,
 } from "../../symbols/typescript-declaration-index.ts";
-import type { ProjectInput } from "../../../project/project-input.ts";
-import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { ProjectInput } from "../../../project.ts";
+import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
 
 export function collectTypeScriptCalls(

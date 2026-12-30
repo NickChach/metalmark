@@ -481,20 +481,12 @@ Run `npm run audit -- interfaces` or `npm run --silent audit -- interfaces --jso
 This opt-in suite checks the [consumer list](interfaces/entry-points.ts) independently of the policy. It uses
 the existing component permissions, including the CLI as a consumer with no incoming imports.
 
-For an executable documentation check, use a Markdown table in a root or `docs/` Markdown file. The first
-three columns give the component ID, one repository-relative public module path and comma-separated consumer IDs.
-Backticks are optional. For example, the existing Dashboard restriction and CLI role give these rows.
-
-| Component | Public module | Permitted consumers |
-| --- | --- | --- |
-| dashboard | `src/dashboard/server.ts` | cli |
-| cli | none | none |
-
-List each module once, combining consumers if interfaces overlap. A consumer must satisfy every applicable
-entry rule. The audit recognises error-level `access-through` rules selecting whole components or all files.
-It compares the table with the effective entry points, checks unique ownership with strict inspection and checks
-all local cross-component imports in the built CLI graph, including type-only imports and re-exports.
-Unrelated indeterminate calls can remain, but every entry rule must be satisfied with complete coverage.
+Document public modules and permitted consumers in [daggerwing.json](../../daggerwing.json). Each interface
+describes its purpose and lists its entry points. The CLI component description records that it has no incoming
+dependencies. The audit checks the effective permissions of each public file against the expected consumers.
+Overlapping entry rules must all permit the import. Strict inspection checks unique ownership, and the built CLI
+graph covers cross-component imports, including type-only imports and re-exports. Unrelated indeterminate calls
+can remain, but every entry rule must be satisfied with complete coverage.
 
 Review the public surface for intent as well. In particular, check that Experiments can use MET-29's shared
 semantics without exposing relationship collector internals. Run `npm run audit -- bindings` for those behaviours.

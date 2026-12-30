@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { graphReport, snapshotReport } from "../reporting.ts";
-import { gitGraph } from "../analysis/git/git-graph.ts";
-import { buildTypeScriptGraph } from "../analysis/graph/typescript-graph.ts";
+import { gitGraph } from "../changes.ts";
+import { buildTypeScriptGraph } from "../analysis.ts";
 import { unresolvedHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 

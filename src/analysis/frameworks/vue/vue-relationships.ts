@@ -1,11 +1,10 @@
 import type { UnresolvedCall } from "../../relationships/calls/call-destination.ts";
 import { dirname } from "node:path";
 import { ModuleKind } from "typescript/sync";
-import type { DependencyRelationship } from "../../../graph/dependency-graph.ts";
+import type { DependencyRelationship } from "../../../graph.ts";
 import { fileNode, relativeSourcePath } from "../../../graph/source-identity.ts";
-import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
-import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
+import type { SourceMappings, TypeScriptProjectContext } from "../../../project/compiler.ts";
+import type { ProjectDiagnostic } from "../../../project.ts";
 import type { UnresolvedRelationship } from "../../graph/unresolved.ts";
 import { importTarget, type PackageNode } from "../../relationships/imports/typescript-imports.ts";
 import type { MappedDeclarations } from "../../source-mapping/mapped-declarations.ts";

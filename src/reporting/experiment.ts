@@ -1,4 +1,4 @@
-import type { runSourceTransformation, TransformationMode } from "../experiments/transformations/engine/run-transformation.ts";
+import type { runSourceTransformation, TransformationMode } from "../experiments.ts";
 import { graphDeltaReport, graphReport } from "./graph.ts";
 
 type Transformation =

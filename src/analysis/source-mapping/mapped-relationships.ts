@@ -1,8 +1,8 @@
 import { implementationSet, type CallImplementation } from "../relationships/calls/typescript-call-candidates.ts";
 import { SpanMapFeature, SpanMapFidelity, type ReadonlyTextRange } from "typescript/ast";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { DependencyRelationship } from "../../graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
-import type { MappedSource, SourceMappings } from "../../project/content-mappers/source-mappings.ts";
+import type { MappedSource, SourceMappings } from "../../project/compiler.ts";
 import type { CompilerRelationship } from "../relationships/file-relationships.ts";
 import type { IpcNode } from "../relationships/electron-ipc.ts";
 import type { PackageNode } from "../relationships/imports/typescript-imports.ts";

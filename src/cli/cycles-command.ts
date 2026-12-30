@@ -1,6 +1,6 @@
 import { cyclesReport } from "../reporting.ts";
-import { buildTypeScriptGraph, dependencyGraphOptions } from "../analysis/graph/typescript-graph.ts";
-import { findDependencyCycles } from "../graph/dependency-cycles.ts";
+import { buildTypeScriptGraph, dependencyGraphOptions } from "../analysis.ts";
+import { findDependencyCycles } from "../graph.ts";
 import { projectCommand } from "./project-command.ts";
 
 export const cyclesCommand = projectCommand(

@@ -1,6 +1,6 @@
 import { SyntaxKind, type Node } from "typescript/ast";
 import { isInterfaceDeclaration, isPropertySignatureDeclaration } from "typescript/ast/is";
-import { staticPropertyName } from "../../../analysis/syntax/typescript-ast.ts";
+import { staticPropertyName } from "../../../analysis/semantics.ts";
 import { type ExperimentInput, runSourceTransformation } from "../engine/run-transformation.ts";
 import { editedDeclarationSpan, findEditedDeclaration, findInterface, token } from "../transformation-targets.ts";
 

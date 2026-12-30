@@ -4,8 +4,8 @@ import {
   isImportEqualsDeclaration, isImportTypeNode, isLiteralTypeNode, isNamedExports, isStringLiteralLikeNode,
 } from "typescript/ast/is";
 import { ModuleKind, type Checker, type Program } from "typescript/sync";
-import type { ImportEvidence } from "../../../graph/dependency-graph.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { ImportEvidence } from "../../../graph.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { requireBinding } from "../../syntax/require-binding.ts";
 import { unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { isTypeOnlyImport } from "../../syntax/typescript-imports.ts";

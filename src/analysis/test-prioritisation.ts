@@ -1,13 +1,13 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { dependencyKinds, type DependencyKind } from "../graph/dependency-graph.ts";
-import { impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph } from "../graph/dependency-reachability.ts";
-import { resolveTargetIds, UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
-import type { ProjectInput } from "../project/project-input.ts";
-import type { ProjectReportMetadata } from "../project/typescript-project-diagnostics.ts";
+import {
+  dependencyKinds, type DependencyKind, impactPath, traceDependents, type ImpactPathEdge, type IncomingGraph,
+  resolveTargetIds, UnknownSymbolIdError,
+} from "../graph.ts";
+import type { ProjectInput, ProjectReportMetadata } from "../project.ts";
 import { compareGitDeclarations, type GitComparison } from "./git/git-diff.ts";
-import { buildTypeScriptGraph, dependencyGraphOptions } from "./graph/typescript-graph.ts";
+import { buildTypeScriptGraph, dependencyGraphOptions } from "../analysis.ts";
 
 interface TestReason {
   targetId: string;

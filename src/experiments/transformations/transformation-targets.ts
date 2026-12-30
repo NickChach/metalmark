@@ -2,9 +2,9 @@ import { dirname, resolve } from "node:path";
 import { ScriptKind, type Identifier, type Node, type SourceFile, type SyntaxKind } from "typescript/ast";
 import { isFunctionDeclaration, isInterfaceDeclaration } from "typescript/ast/is";
 import type { Program } from "typescript/sync";
-import { indexTypeScriptDeclarations } from "../../analysis/symbols/typescript-declaration-index.ts";
-import { UnknownSymbolIdError } from "../../graph/dependency-traversal.ts";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import { indexTypeScriptDeclarations } from "../../analysis/semantics.ts";
+import { UnknownSymbolIdError } from "../../graph.ts";
+import type { TypeScriptProjectContext } from "../../project/compiler.ts";
 import type { SourceEdit } from "./engine/source-edits.ts";
 
 export function findProjectSource({ configPath, sourceFiles, project }: TypeScriptProjectContext, file: string) {

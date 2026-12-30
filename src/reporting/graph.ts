@@ -1,9 +1,10 @@
-import type { gitGraph } from "../analysis/git/git-graph.ts";
-import type { buildTypeScriptGraph } from "../analysis/graph/typescript-graph.ts";
-import type { DependencyEdge, DependencyKind, graphChanges } from "../graph/dependency-graph.ts";
-import type { findDependencyCycles } from "../graph/dependency-cycles.ts";
-import type { findDependents, findDependentsByTarget, UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
-import type { ProjectReportMetadata } from "../project/typescript-project-diagnostics.ts";
+import type { gitGraph } from "../changes.ts";
+import type { buildTypeScriptGraph } from "../analysis.ts";
+import type {
+  DependencyEdge, DependencyKind, graphChanges, findDependencyCycles, findDependents, findDependentsByTarget,
+  UnknownSymbolIdError,
+} from "../graph.ts";
+import type { ProjectReportMetadata } from "../project.ts";
 
 /** Select public graph data explicitly. Traversal indexes and compiler working data stay internal. */
 export function graphReport(graph: ReturnType<typeof buildTypeScriptGraph>) {

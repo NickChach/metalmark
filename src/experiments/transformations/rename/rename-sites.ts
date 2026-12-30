@@ -8,10 +8,9 @@ import {
 import type { Checker, Symbol } from "typescript/sync";
 import {
   outerExpression, staticMemberAccess, staticPropertyName, unwrapExpression, walkTypeScriptNodes,
-} from "../../../analysis/syntax/typescript-ast.ts";
-import { assignmentPropertyBinding, readAssignmentProperties } from "../../../analysis/syntax/typescript-destructuring.ts";
-import { indexedBinding, indexedObject } from "../../../analysis/syntax/typescript-indexed-access.ts";
-import { findLiteralMemberBinding, resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
+  assignmentPropertyBinding, readAssignmentProperties, indexedBinding, indexedObject,
+  findLiteralMemberBinding, resolveAlias, resolvesToDeclaration,
+} from "../../../analysis/semantics.ts";
 
 function memberSite(node: Node) {
   const outer = outerExpression(node);

@@ -4,9 +4,9 @@ import {
   isCallExpression, isIdentifier, isImportTypeNode, isMetaProperty, isShorthandPropertyAssignment,
 } from "typescript/ast/is";
 import { SymbolFlags, type Checker, type Symbol } from "typescript/sync";
-import { staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
-import { requireBinding } from "../../../analysis/syntax/require-binding.ts";
-import { resolveAlias } from "../../../analysis/syntax/typescript-bindings.ts";
+import {
+  staticMemberAccess, unwrapExpression, walkTypeScriptNodes, requireBinding, resolveAlias,
+} from "../../../analysis/semantics.ts";
 import { copyDependencyImport, readImportBinding, removeMovedImportBindings, type ImportedBinding } from "./dependency-imports.ts";
 import { isTypeOnlyReference } from "./type-only-reference.ts";
 

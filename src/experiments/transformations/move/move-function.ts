@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { ScriptKind, SyntaxKind } from "typescript/ast";
 import { isExternalModule } from "typescript/ast/utils";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { type ExperimentInput, runSourceTransformation, type TransformationMode } from "../engine/run-transformation.ts";
 import type { SourceEdit } from "../engine/source-edits.ts";
 import { findFunction, findProjectSource } from "../transformation-targets.ts";

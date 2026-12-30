@@ -2,7 +2,7 @@ import { dirname } from "node:path";
 import { SyntaxKind, type ImportDeclaration, type StringLiteralLikeNode } from "typescript/ast";
 import { isNamedImports } from "typescript/ast/is";
 import type { ResolutionMode } from "typescript/sync";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../project/compiler.ts";
 
 // Wrapped literals and require calls may be absent from the compiler's resolution cache.
 export function resolveLiteralModule(context: TypeScriptProjectContext, literal: StringLiteralLikeNode, mode: ResolutionMode) {

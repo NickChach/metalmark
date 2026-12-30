@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { globSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import type { GraphReport } from "../../../src/reporting.ts";
@@ -75,26 +75,28 @@ function publicModules(source: string, target: string) {
 }
 
 test("architecture documentation matches public modules and permitted consumers", () => {
-  const documented = new Map<string, string[]>();
-  for (const path of globSync(["*.md", "docs/**/*.md"], { cwd: root })) {
-    for (const row of readFileSync(resolve(root, path), "utf8").split("\n")) {
-      const [target, file, sources] = row.trim().replace(/^\|/, "").replaceAll("`", "").split("|").map(cell => cell.trim());
-      if (!Object.hasOwn(consumers, target) || !(file?.startsWith("src/") || file === "none")) continue;
-      assert.ok(sources, row);
-      const key = target + " " + file;
-      assert.ok(!documented.has(key), "Duplicate public module " + key);
-      documented.set(key, sources === "none" ? [] : sources.split(",").map(source => source.trim()).sort());
-    }
-  }
-  const expected = new Map<string, string[]>([["cli none", []]]);
-  for (const { component, entryPoints } of inspection.interfaces) {
+  // Check the documented policy against the intended access, including modules shared by two interfaces.
+  const expected = new Map<string, string[]>([
+    ["src/graph/source-identity.ts", consumers.graph],
+    ["src/graph.ts", ["analysis", "changes", "experiments", "reporting", "cli"]],
+    ["src/project.ts", consumers.project],
+    ["src/project/compiler.ts", ["analysis", "changes", "experiments"]],
+    ["src/analysis.ts", consumers.analysis],
+    ["src/analysis/semantics.ts", ["experiments"]],
+    ["src/changes.ts", consumers.changes],
+    ["src/experiments.ts", consumers.experiments],
+    ["src/reporting.ts", consumers.reporting],
+    ["src/dashboard/server.ts", consumers.dashboard],
+  ]);
+  const actual = new Map<string, string[]>();
+  for (const { id, component, entryPoints } of inspection.interfaces) {
+    assert.ok(policy.interfaces[id].description?.trim(), id);
     for (const { file } of entryPoints) {
-      const allowed = consumers[component].filter(source => publicModules(source, component).has(file));
-      assert.ok(allowed.length, "No permitted consumer for " + file);
-      expected.set(component + " " + file, allowed.sort());
+      actual.set(file, consumers[component].filter(source => publicModules(source, component).has(file)));
     }
   }
-  assert.deepEqual(documented, expected);
+  assert.deepEqual(actual, expected);
+  assert.match(policy.components.cli.description, /no incoming dependencies/i);
 });
 
 test("each reusable component declares public modules for its consumers", () => {

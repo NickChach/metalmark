@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
-import { projectRequest } from "../project/project-input.ts";
+import { projectRequest } from "../project.ts";
 import { serveDashboard } from "../dashboard/server.ts";
 
 export const visualiserCommand: ProjectCommand = {

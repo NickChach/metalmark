@@ -4,7 +4,7 @@ import {
   isNamespaceImport, isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import { SignatureKind, type Checker, type Symbol } from "typescript/sync";
-import type { MappedSource } from "../../../project/content-mappers/source-mappings.ts";
+import type { MappedSource } from "../../../project/compiler.ts";
 import type { MappedDeclarations } from "../../source-mapping/mapped-declarations.ts";
 import { hasOriginalSyntax, nodeSpan, originalSpan } from "../../source-mapping/source-locations.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";

@@ -2,15 +2,13 @@ import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { findDependencyCycles, type DependencyCycle } from "../../graph/dependency-cycles.ts";
-import { buildDependencyGraph, dependencyKey, type DependencyEdge } from "../../graph/dependency-graph.ts";
-import type { ImpactPathEdge } from "../../graph/dependency-reachability.ts";
-import { findDependents } from "../../graph/dependency-traversal.ts";
-import { mapperRegistrations } from "../../project/content-mappers/registrations.ts";
-import { projectRequest, type ProjectInput } from "../../project/project-input.ts";
-import { withTypeScriptProject } from "../../project/typescript-project.ts";
-import { collectTypeScriptGraph, dependencyGraphOptions, mergeGraphDiagnostics } from "../graph/typescript-graph.ts";
-import type { TopLevelSymbol } from "../symbols/typescript-declaration-index.ts";
+import {
+  findDependencyCycles, type DependencyCycle, buildDependencyGraph, dependencyKey, type DependencyEdge,
+  type ImpactPathEdge, findDependents,
+} from "../../graph.ts";
+import { mapperRegistrations, withTypeScriptProject } from "../../project/compiler.ts";
+import { projectRequest, type ProjectInput } from "../../project.ts";
+import { collectTypeScriptGraph, dependencyGraphOptions, mergeGraphDiagnostics, type TopLevelSymbol } from "../../analysis.ts";
 import { diffLines } from "./diff-lines.ts";
 import { gitMapperPermissions } from "./git-mapper-permissions.ts";
 import { openGitProject } from "./git-repository.ts";

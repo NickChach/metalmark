@@ -1,7 +1,6 @@
 import { isFunctionDeclaration, isIdentifier, isStringLiteralLikeNode } from "typescript/ast/is";
 import { isIdentifierText } from "typescript/ast/scanner";
-import { walkTypeScriptNodes } from "../../../analysis/syntax/typescript-ast.ts";
-import { resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
+import { walkTypeScriptNodes, resolvesToDeclaration } from "../../../analysis/semantics.ts";
 import { type ExperimentInput, runSourceTransformation, type TransformationMode } from "../engine/run-transformation.ts";
 import type { SourceEdit } from "../engine/source-edits.ts";
 import { findFunction } from "../transformation-targets.ts";

@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { fileNode, relativeSourcePath } from "../../graph/source-identity.ts";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
-import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
+import type { TypeScriptProjectContext } from "../../project/compiler.ts";
+import type { ProjectDiagnostic } from "../../project.ts";
 import { discoverMdx } from "./mdx-discovery.ts";
 import { projectMdx } from "./mdx-projection.ts";
 

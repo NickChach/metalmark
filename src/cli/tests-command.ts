@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
 import { changeTestsReport, symbolTestsReport } from "../reporting.ts";
-import { testsForChanges, testsForSymbols, UnknownTestTargetError } from "../analysis/test-prioritisation.ts";
-import { isMapperFailure } from "../project/content-mappers/mapper-diagnostics.ts";
+import { testsForChanges, testsForSymbols, UnknownTestTargetError } from "../changes.ts";
+import { isMapperFailure } from "../project.ts";
 import { comparisonOptions, comparisonUsage, gitComparison } from "./diff-command.ts";
 import { requireProject, unknownSymbolResult, type ProjectCommand } from "./project-command.ts";
 

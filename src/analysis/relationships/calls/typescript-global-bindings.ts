@@ -1,7 +1,7 @@
 import { NodeFlags } from "typescript/ast";
 import { isClassDeclaration, isConditionalTypeNode, isIdentifier, isInterfaceDeclaration, isVariableDeclaration } from "typescript/ast/is";
 import { SymbolFlags, type Symbol } from "typescript/sync";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import type { callBinding, Invocation } from "./typescript-call-targets.ts";
 import { callValues } from "./typescript-call-values.ts";

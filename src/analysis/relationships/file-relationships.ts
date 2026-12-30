@@ -1,4 +1,4 @@
-import type { DependencyKind, DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { DependencyKind, DependencyRelationship } from "../../graph.ts";
 import { fileNode, type FileNode } from "../../graph/source-identity.ts";
 
 // Only type dependencies may use a declaration as their evidence instead of a syntax site.

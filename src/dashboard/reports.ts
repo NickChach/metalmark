@@ -1,10 +1,9 @@
 import { basename, dirname } from "node:path";
-import { analyzeGitDiff } from "../analysis/git/git-diff.ts";
-import { runGit } from "../analysis/git/git-repository.ts";
+import { analyzeGitDiff, hasGitHead } from "../changes.ts";
 import { graphReport, gitDiffReport, type GitDiffReport } from "../reporting.ts";
-import { buildTypeScriptGraph } from "../analysis/graph/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../analysis.ts";
 import { fileNode } from "../graph/source-identity.ts";
-import type { ProjectRequest } from "../project/project-input.ts";
+import type { ProjectRequest } from "../project.ts";
 
 export function projectReport(config: ProjectRequest) {
   const graph = buildTypeScriptGraph(config, { includeUnresolved: true, includeDiagnostics: true });
@@ -20,9 +19,7 @@ export type ComparisonReport = Omit<GitDiffReport, "configPath">;
 export type ComparisonResponse = ComparisonReport | { unavailable: string };
 
 export function comparisonReport(config: ProjectRequest): ComparisonResponse {
-  try {
-    runGit(dirname(config.configFile), ["rev-parse", "--verify", "HEAD"]);
-  } catch {
+  if (!hasGitHead(dirname(config.configFile))) {
     return { unavailable: "Git changes require a repository with at least one commit." };
   }
   const { configPath, ...report } = gitDiffReport(analyzeGitDiff(config, { base: "HEAD", head: "WORKTREE" }));

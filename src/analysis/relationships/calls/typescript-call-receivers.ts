@@ -5,7 +5,7 @@ import {
   isPrefixUnaryExpression, isSignatureDeclaration, isThisTypeNode, isVariableDeclaration,
 } from "typescript/ast/is";
 import { IndexKind, isIntersectionType, isObjectType, isTupleType, isUnionType, SymbolFlags, TypeFlags, type NodeHandle, type Type } from "typescript/sync";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { staticMemberAccess, unwrapExpression } from "../../syntax/typescript-ast.ts";
 import type { CallDestination } from "./call-destination.ts";

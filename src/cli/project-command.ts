@@ -1,9 +1,8 @@
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { unknownSymbolReport, type CommandReport } from "../reporting.ts";
-import type { UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
-import type { ProjectRequest } from "../project/project-input.ts";
-import type { ProjectReportMetadata } from "../project/typescript-project-diagnostics.ts";
+import type { UnknownSymbolIdError } from "../graph.ts";
+import type { ProjectRequest, ProjectReportMetadata } from "../project.ts";
 
 export const projectOptions = {
   project: { type: "string" },

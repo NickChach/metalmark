@@ -7,7 +7,7 @@ import {
 } from "typescript/ast/is";
 import { isIntersectionType, isUnionType, SignatureKind, TypeFlags, type NodeHandle, type Type } from "typescript/sync";
 import { relativeSourcePath } from "../../../graph/source-identity.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { declarationFeature } from "../../source-mapping/declaration-scope.ts";
 import { nodeSpan, originalSpan } from "../../source-mapping/source-locations.ts";
 import type { SourceDeclarations } from "../../symbols/typescript-declaration-index.ts";

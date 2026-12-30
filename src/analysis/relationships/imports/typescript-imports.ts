@@ -5,7 +5,7 @@ import { ModuleKind, type ResolvedModule } from "typescript/sync";
 import { enclosingDeclaration, type UnresolvedRelationship } from "../../graph/unresolved.ts";
 import type { CompilerRelationship } from "../file-relationships.ts";
 import { escapeIdComponent, fileNode, relativeSourcePath, type FileNode } from "../../../graph/source-identity.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { resolveLiteralModule } from "../../syntax/typescript-imports.ts";

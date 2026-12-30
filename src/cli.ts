@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { inspectionReport, symbolReport } from "./reporting.ts";
-import { UnknownSymbolIdError } from "./graph/dependency-traversal.ts";
+import { UnknownSymbolIdError } from "./graph.ts";
 import { callsCommand } from "./cli/calls-command.ts";
 import { cyclesCommand } from "./cli/cycles-command.ts";
 import { diffCommand } from "./cli/diff-command.ts";
@@ -11,8 +11,8 @@ import { testsCommand } from "./cli/tests-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { visualiserCommand } from "./cli/visualiser-command.ts";
 import { graphCommand } from "./cli/graph-command.ts";
-import { inspectTypeScriptProject } from "./project/project-inspection.ts";
-import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
+import { inspectTypeScriptProject } from "./project.ts";
+import { listTypeScriptSymbols } from "./analysis.ts";
 
 const commands = new Map<string, ProjectCommand>([
   ["inspect", projectCommand(

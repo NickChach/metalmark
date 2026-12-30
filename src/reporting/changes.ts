@@ -1,6 +1,5 @@
 import { basename } from "node:path";
-import type { analyzeGitDiff } from "../analysis/git/git-diff.ts";
-import type { testsForChanges, testsForSymbols } from "../analysis/test-prioritisation.ts";
+import type { analyzeGitDiff, testsForChanges, testsForSymbols } from "../changes.ts";
 
 export function gitDiffReport(result: ReturnType<typeof analyzeGitDiff>) {
   const { configPath, root, comparison, diagnostics, changes, files, symbols } = result;

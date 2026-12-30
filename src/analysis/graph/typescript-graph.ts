@@ -1,10 +1,9 @@
 import { dirname } from "node:path";
-import { buildDependencyGraph } from "../../graph/dependency-graph.ts";
-import { additionalMapperDiagnostics } from "../../project/content-mappers/mapper-diagnostics.ts";
-import { sourceMappings } from "../../project/content-mappers/source-mappings.ts";
-import type { ProjectInput } from "../../project/project-input.ts";
-import { withTypeScriptProject, type TypeScriptProjectContext } from "../../project/typescript-project.ts";
-import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
+import { buildDependencyGraph } from "../../graph.ts";
+import {
+  additionalMapperDiagnostics, sourceMappings, withTypeScriptProject, type TypeScriptProjectContext,
+} from "../../project/compiler.ts";
+import type { ProjectInput, ProjectDiagnostic } from "../../project.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
 import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
 import { remapMdxGraph } from "../mdx/mdx-graph.ts";

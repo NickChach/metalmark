@@ -1,11 +1,10 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
-import { attributeMapperSources } from "../../../project/content-mappers/mapper-attribution.ts";
-import type { SourceMappings } from "../../../project/content-mappers/source-mappings.ts";
-import { insideDirectory } from "../../../project/project-files.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
-import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
+import {
+  attributeMapperSources, type SourceMappings, insideDirectory, type TypeScriptProjectContext,
+} from "../../../project/compiler.ts";
+import type { ProjectDiagnostic } from "../../../project.ts";
 
 export interface Block {
   content: string;

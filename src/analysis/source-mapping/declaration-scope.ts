@@ -1,6 +1,6 @@
 import { SpanMapFeature, SpanMapFidelity, type Node, type Statement } from "typescript/ast";
 import { isBlock, isStatement, isVariableDeclaration } from "typescript/ast/is";
-import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import type { MappedSource } from "../../project/compiler.ts";
 import { walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { nodeSpan, originalSpan } from "./source-locations.ts";
 

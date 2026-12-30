@@ -3,13 +3,12 @@ import { dirname } from "node:path";
 import type { Node, SourceFile, Statement, StringLiteralLikeNode } from "typescript/ast";
 import { ModuleKind, type NodeHandle, type Symbol } from "typescript/sync";
 import { getSymbolIdentity, relativeSourcePath } from "../../graph/source-identity.ts";
-import { sourceMappings, type MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import { sourceMappings, type MappedSource, type TypeScriptProjectContext } from "../../project/compiler.ts";
 import { declarationLocation, mappedDeclarationScopes, mappedStatements } from "../source-mapping/declaration-scope.ts";
 import { generatedBindings } from "../source-mapping/generated-bindings.ts";
 import { resolveLiteralModule } from "../syntax/typescript-imports.ts";
 import { callbackNames } from "../relationships/calls/typescript-call-arguments.ts";
 import { indexedDeclarations, type TopLevelDeclaration } from "./typescript-declarations.ts";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
 
 export interface TopLevelSymbol extends Pick<TopLevelDeclaration, "kind" | "name" | "file" | "line" | "column"> {
   id: string;

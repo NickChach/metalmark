@@ -1,5 +1,5 @@
 import { implementationSet } from "../relationships/calls/typescript-call-candidates.ts";
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
+import type { DependencyRelationship } from "../../graph.ts";
 import { fileNode, getSymbolIdentity } from "../../graph/source-identity.ts";
 import type { originalGraphInputs } from "../graph/graph-inputs.ts";
 import type { collectMdxDocuments, MdxProjection } from "./mdx-documents.ts";

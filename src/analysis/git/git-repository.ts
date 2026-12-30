@@ -17,6 +17,15 @@ export function runGit(directory: string, args: string[], options: { env?: Recor
   return stdout;
 }
 
+export function hasGitHead(directory: string) {
+  try {
+    runGit(directory, ["rev-parse", "--verify", "HEAD"]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function openGitProject(configFile: string) {
   const requestedPath = resolve(configFile);
   // Keep the path inside the repository lexical. A directory link in the

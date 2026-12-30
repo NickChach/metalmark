@@ -1,7 +1,6 @@
 import { dirname, resolve } from "node:path";
-import { isMapperFailure } from "../../../project/content-mappers/mapper-diagnostics.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
-import type { ProjectDiagnostic } from "../../../project/typescript-project-diagnostics.ts";
+import { isMapperFailure, type ProjectDiagnostic } from "../../../project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { baselineOffset, type EditedFile } from "./source-edits.ts";
 
 export function requireMapperCoverage(diagnostics: readonly ProjectDiagnostic[] = []) {

@@ -1,6 +1,6 @@
 import type { UnresolvedCall } from "../relationships/calls/call-destination.ts";
 import type { Node } from "typescript/ast";
-import type { ImportEvidence } from "../../graph/dependency-graph.ts";
+import type { ImportEvidence } from "../../graph.ts";
 import type { CompilerSite } from "../source-mapping/source-locations.ts";
 import type { SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 

@@ -2,12 +2,12 @@ import { dirname, resolve } from "node:path";
 import { createFileSystemLayer } from "typescript/fs";
 import { trackTypeScriptBaseline } from "./filesystem/baseline/track-baseline.ts";
 import { withExperimentOverlay } from "./filesystem/overlay/experiment-overlay.ts";
-import { collectTypeScriptGraph, mergeGraphDiagnostics } from "../analysis/graph/typescript-graph.ts";
-import { projectRequest, type ProjectInput } from "../project/project-input.ts";
-import { collectTypeScriptProjectInspection } from "../project/project-inspection.ts";
+import { collectTypeScriptGraph, mergeGraphDiagnostics } from "../analysis.ts";
+import { projectRequest, type ProjectInput } from "../project.ts";
 import {
-  withTypeScriptProject, type TypeScriptProjectContext, type TypeScriptProjectQuery,
-} from "../project/typescript-project.ts";
+  collectTypeScriptProjectInspection, withTypeScriptProject, type TypeScriptProjectContext,
+  type TypeScriptProjectQuery,
+} from "../project/compiler.ts";
 
 /** Paths can be absolute or relative to the selected tsconfig directory. */
 export interface TypeScriptExperiment {

@@ -8,7 +8,7 @@ import {
   isVariableDeclaration,
 } from "typescript/ast/is";
 import { isIntersectionType, isUnionType, ModuleKind, SymbolFlags, type NodeHandle, type ResolvedModule, type Symbol } from "typescript/sync";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import type { CompilerSite } from "../../source-mapping/source-locations.ts";
 import type { TypeScriptDeclarationIndex } from "../../symbols/typescript-declaration-index.ts";
 import { sourceLocation, unwrapExpression } from "../../syntax/typescript-ast.ts";
@@ -16,7 +16,7 @@ import { awaitedImport, isModuleMember, resolveAlias } from "../../syntax/typesc
 import { isTypeOnlyImport, resolveLiteralModule } from "../../syntax/typescript-imports.ts";
 import { resolvedPackageName } from "../imports/typescript-imports.ts";
 import { builtinDeclaration, callSignatures, type CallSignatureEvidence } from "./typescript-call-signature.ts";
-import type { GlobalConstructorEvidence } from "../../../graph/dependency-graph.ts";
+import type { GlobalConstructorEvidence } from "../../../graph.ts";
 import { globalBindings } from "./typescript-global-bindings.ts";
 import { callReceivers } from "./typescript-call-receivers.ts";
 import { callValues } from "./typescript-call-values.ts";

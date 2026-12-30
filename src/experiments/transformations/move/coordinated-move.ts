@@ -1,7 +1,7 @@
 import type { FunctionDeclaration, SourceFile } from "typescript/ast";
 import { isFunctionDeclaration } from "typescript/ast/is";
-import { resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import { resolvesToDeclaration } from "../../../analysis/semantics.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { checkRewiredNamedLinks, rewiredNamedLinks } from "./module-links.ts";
 import { moduleSpecifierForMove } from "./module-specifiers.ts";
 import { collectMovedDependencies, findDestinationBinding, verifyMovedReferences } from "./move-dependencies.ts";

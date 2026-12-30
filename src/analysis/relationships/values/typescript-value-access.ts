@@ -7,7 +7,7 @@ import {
   isPropertyAssignment, isPropertyDeclaration, isReturnStatement, isShorthandPropertyAssignment, isSpreadAssignment,
   isSpreadElement, isVariableDeclaration,
 } from "typescript/ast/is";
-import type { MappedSource } from "../../../project/content-mappers/source-mappings.ts";
+import type { MappedSource } from "../../../project/compiler.ts";
 import { hasOriginalSyntax } from "../../source-mapping/source-locations.ts";
 import { isExpressionWrapper, outerExpression } from "../../syntax/typescript-ast.ts";
 

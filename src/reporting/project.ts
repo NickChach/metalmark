@@ -1,7 +1,6 @@
-import type { GlobalConstructorEvidence } from "../graph/dependency-graph.ts";
-import type { resolveTypeScriptCalls } from "../analysis/relationships/calls/typescript-calls.ts";
-import type { listTypeScriptSymbols } from "../analysis/symbols/typescript-symbols.ts";
-import type { inspectTypeScriptProject } from "../project/project-inspection.ts";
+import type { GlobalConstructorEvidence } from "../graph.ts";
+import type { resolveTypeScriptCalls, listTypeScriptSymbols } from "../analysis.ts";
+import type { inspectTypeScriptProject } from "../project.ts";
 
 export function inspectionReport(result: ReturnType<typeof inspectTypeScriptProject>) {
   const { configPath, diagnostics, contentMappers, configFiles, rootFiles, sourceFiles, projectReferences } = result;

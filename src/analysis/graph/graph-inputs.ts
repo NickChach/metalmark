@@ -1,5 +1,5 @@
-import type { DependencyRelationship } from "../../graph/dependency-graph.ts";
-import type { TypeScriptProjectContext } from "../../project/typescript-project.ts";
+import type { DependencyRelationship } from "../../graph.ts";
+import type { TypeScriptProjectContext } from "../../project/compiler.ts";
 import { collectTypeScriptCalls } from "../relationships/calls/typescript-calls.ts";
 import { collectTypeScriptImports } from "../relationships/imports/typescript-imports.ts";
 import { collectTypeScriptTypeRelationships } from "../relationships/types/typescript-type-dependencies.ts";

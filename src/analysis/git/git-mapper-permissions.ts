@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { mapperRegistrations } from "../../project/content-mappers/registrations.ts";
-import { startCompiler } from "../../project/typescript-compiler.ts";
+import { mapperRegistrations, startCompiler } from "../../project/compiler.ts";
 import type { GitSnapshot } from "./git-snapshot.ts";
 
 // A Git endpoint supplies source text, never permission to execute a new mapper.

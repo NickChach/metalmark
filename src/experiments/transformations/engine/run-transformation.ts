@@ -1,8 +1,7 @@
-import { collectTypeScriptGraph, dependencyGraphOptions, withGraphMetadata } from "../../../analysis/graph/typescript-graph.ts";
-import { graphChanges, type DependencyEdge } from "../../../graph/dependency-graph.ts";
-import { isContentMappedSource } from "../../../project/content-mappers/source-mappings.ts";
-import type { ProjectRequest } from "../../../project/project-input.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import { collectTypeScriptGraph, dependencyGraphOptions, withGraphMetadata } from "../../../analysis.ts";
+import { graphChanges, type DependencyEdge } from "../../../graph.ts";
+import { isContentMappedSource, type TypeScriptProjectContext } from "../../../project/compiler.ts";
+import type { ProjectRequest } from "../../../project.ts";
 import { createTypeScriptExperimentRunner } from "../../typescript-experiments.ts";
 import { compareDiagnostics, locateDiagnostics, requireMapperCoverage } from "./diagnostic-delta.ts";
 import { applySourceEdits, editedOffset, type SourceEdit } from "./source-edits.ts";

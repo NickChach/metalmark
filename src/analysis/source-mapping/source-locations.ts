@@ -1,5 +1,5 @@
 import { SpanMapFeature, SpanMapFidelity, SpanMapKind, type Node, type ReadonlyTextRange, type SourceFile } from "typescript/ast";
-import { isContentMappedSource, type MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import { isContentMappedSource, type MappedSource } from "../../project/compiler.ts";
 import { sourceLocation } from "../syntax/typescript-ast.ts";
 
 export interface CompilerSite {

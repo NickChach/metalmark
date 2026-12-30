@@ -1,12 +1,10 @@
 import { parseArgs } from "node:util";
 import { experimentReport } from "../reporting.ts";
-import type { ExperimentInput, TransformationMode } from "../experiments/transformations/engine/run-transformation.ts";
-import { deleteTypeScriptFunction, replaceTypeScriptParameters } from "../experiments/transformations/local/function-edits.ts";
-import { editTypeScriptInterfaceProperty } from "../experiments/transformations/local/interface-property.ts";
-import { removeTypeScriptImport } from "../experiments/transformations/local/remove-import.ts";
-import { experimentWithTypeScriptReturnType } from "../experiments/transformations/local/return-type.ts";
-import { moveTypeScriptFunction } from "../experiments/transformations/move/move-function.ts";
-import { renameTypeScriptFunction } from "../experiments/transformations/rename/rename-function.ts";
+import {
+  type ExperimentInput, type TransformationMode, deleteTypeScriptFunction, replaceTypeScriptParameters,
+  editTypeScriptInterfaceProperty, removeTypeScriptImport, experimentWithTypeScriptReturnType,
+  moveTypeScriptFunction, renameTypeScriptFunction,
+} from "../experiments.ts";
 import { unresolvedHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 

@@ -1,7 +1,7 @@
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { serverFS, type FileSystemCallbacks } from "typescript/fs";
-import { insideDirectory, readOptional } from "../../project/project-files.ts";
+import { insideDirectory, readOptional } from "../../project/compiler.ts";
 import { runGit } from "./git-repository.ts";
 
 interface SnapshotEntry {

@@ -1,6 +1,6 @@
 import { SpanMapFeature, SpanMapFidelity } from "typescript/ast";
 import { fileNode } from "../../graph/source-identity.ts";
-import type { SourceMappings } from "../../project/content-mappers/source-mappings.ts";
+import type { SourceMappings } from "../../project/compiler.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
 import type { ReportedSymbol } from "../symbols/typescript-inferred-types.ts";
 import type { ParameterSignature } from "../symbols/typescript-parameters.ts";

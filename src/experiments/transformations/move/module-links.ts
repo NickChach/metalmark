@@ -3,7 +3,7 @@ import {
   isExportDeclaration, isImportDeclaration, isNamedExports, isNamedImports, isStringLiteral,
 } from "typescript/ast/is";
 import type { Checker, Program } from "typescript/sync";
-import { resolveAlias, resolvesToDeclaration } from "../../../analysis/syntax/typescript-bindings.ts";
+import { resolveAlias, resolvesToDeclaration } from "../../../analysis/semantics.ts";
 import { moduleSpecifierForMove } from "./module-specifiers.ts";
 import { evaluatesModule } from "./module-evaluation.ts";
 

@@ -4,7 +4,7 @@ import {
   isPropertySignatureDeclaration, isShorthandPropertyAssignment, isVariableDeclaration,
 } from "typescript/ast/is";
 import type { Checker, NodeHandle, Symbol } from "typescript/sync";
-import type { MappedSource } from "../../project/content-mappers/source-mappings.ts";
+import type { MappedSource } from "../../project/compiler.ts";
 import { staticPropertyName, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { resolveAlias } from "../syntax/typescript-bindings.ts";
 import { hasOriginalSyntax, nodeSpan } from "./source-locations.ts";

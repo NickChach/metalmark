@@ -10,24 +10,24 @@
 	"components": {
 		"graph": {
 			"description": "Define source identities and the dependency graph, traverse relationships and detect cycles.",
-			"include": ["src/graph/**"]
+			"include": ["src/graph.ts", "src/graph/**"]
 		},
 		"project": {
 			"description": "Load TypeScript projects, manage compiler snapshots and map diagnostics to original sources.",
-			"include": ["src/project/**"]
+			"include": ["src/project.ts", "src/project/**"]
 		},
 		"analysis": {
 			"description": "Extract declarations and relationships from source files and build dependency graphs.",
-			"include": ["src/analysis/**"],
+			"include": ["src/analysis.ts", "src/analysis/**"],
 			"exclude": ["src/analysis/git/**", "src/analysis/test-prioritisation.ts"]
 		},
 		"changes": {
 			"description": "Analyse Git snapshots, compare declarations and prioritise affected tests.",
-			"include": ["src/analysis/git/**", "src/analysis/test-prioritisation.ts"]
+			"include": ["src/changes.ts", "src/analysis/git/**", "src/analysis/test-prioritisation.ts"]
 		},
 		"experiments": {
 			"description": "Apply virtual edits and compare analysis and diagnostics against the baseline.",
-			"include": ["src/experiments/**"]
+			"include": ["src/experiments.ts", "src/experiments/**"]
 		},
 		"reporting": {
 			"description": "Own public JSON report types and convert analysis results into those shapes in memory. Keep compiler resources and graph indexes out of public reports.",
@@ -38,14 +38,61 @@
 			"include": ["src/dashboard/**"]
 		},
 		"cli": {
-			"description": "Parse arguments, run commands, launch the dashboard, emit reports to stdout and handle errors and exit codes.",
+			"description": "Parse arguments, run commands, launch the dashboard, emit reports to stdout and handle errors and exit codes. The CLI has no incoming dependencies or public modules.",
 			"include": ["src/cli.ts", "src/cli/**"]
 		}
 	},
 	"interfaces": {
-		"source-identity": { "component": "graph", "entryPoints": ["src/graph/source-identity.ts"] },
-		"reports": { "component": "reporting", "entryPoints": ["src/reporting.ts"] },
-		"dashboard-server": { "component": "dashboard", "entryPoints": ["src/dashboard/server.ts"] }
+		"source-identity": {
+			"component": "graph",
+			"description": "Project normalises diagnostic paths and Dashboard adds files without graph nodes. Both use only source identity.",
+			"entryPoints": ["src/graph/source-identity.ts"]
+		},
+		"graph": {
+			"component": "graph",
+			"description": "Analysis, Changes, Experiments, Reporting and CLI can use source identities, graph construction, traversal, comparison and cycle detection.",
+			"entryPoints": ["src/graph.ts", "src/graph/source-identity.ts"]
+		},
+		"project": {
+			"component": "project",
+			"description": "Reporting, Dashboard and CLI use project requests, inspection and diagnostic metadata without managing compiler sessions.",
+			"entryPoints": ["src/project.ts"]
+		},
+		"project-compiler": {
+			"component": "project",
+			"description": "Analysis, Changes and Experiments can also work with live compiler contexts, project files and source mappings.",
+			"entryPoints": ["src/project.ts", "src/project/compiler.ts"]
+		},
+		"analysis": {
+			"component": "analysis",
+			"description": "Changes, Reporting, Dashboard and CLI use graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
+			"entryPoints": ["src/analysis.ts"]
+		},
+		"analysis-transformations": {
+			"component": "analysis",
+			"description": "Experiments uses graph analysis and shared semantics to locate declarations, resolve aliases, inspect indexed accesses and follow destructuring patterns.",
+			"entryPoints": ["src/analysis.ts", "src/analysis/semantics.ts"]
+		},
+		"changes": {
+			"component": "changes",
+			"description": "Reporting, Dashboard and CLI use Git comparisons, snapshots and test selection. Dashboard can check for HEAD without running arbitrary Git commands.",
+			"entryPoints": ["src/changes.ts"]
+		},
+		"experiments": {
+			"component": "experiments",
+			"description": "CLI invokes virtual edits and Reporting uses the result types. Overlay management and transformation machinery stay internal.",
+			"entryPoints": ["src/experiments.ts"]
+		},
+		"reports": {
+			"component": "reporting",
+			"description": "CLI and Dashboard use the public JSON types and converters to present analysis results.",
+			"entryPoints": ["src/reporting.ts"]
+		},
+		"dashboard-server": {
+			"component": "dashboard",
+			"description": "CLI launches the dashboard server. Request handling and worker management stay internal.",
+			"entryPoints": ["src/dashboard/server.ts"]
+		}
 	},
 	"constraints": [
 		{
@@ -107,6 +154,62 @@
 			"from": { "component": "reporting" },
 			"to": { "component": ["changes", "experiments", "analysis", "project", "graph"] },
 			"rationale": "Reporting converts engine results into public JSON structures independently of CLI output and dashboard transport."
+		},
+		{
+			"id": "dashboard-source-identity",
+			"type": "access-through",
+			"from": { "component": "dashboard" },
+			"interface": "source-identity",
+			"rationale": "The dashboard only needs file identities to represent sources without graph nodes."
+		},
+		{
+			"id": "graph-entry",
+			"type": "access-through",
+			"from": { "component": ["analysis", "changes", "experiments", "reporting", "cli"] },
+			"interface": "graph",
+			"rationale": "Expose graph operations and identities while keeping individual algorithms private."
+		},
+		{
+			"id": "project-entry",
+			"type": "access-through",
+			"from": { "component": ["reporting", "dashboard", "cli"] },
+			"interface": "project",
+			"rationale": "Adapters and reporting use project requests, inspection and metadata without managing compiler sessions."
+		},
+		{
+			"id": "project-compiler-entry",
+			"type": "access-through",
+			"from": { "component": ["analysis", "changes", "experiments"] },
+			"interface": "project-compiler",
+			"rationale": "Only engine components work with live compiler contexts and source mappings."
+		},
+		{
+			"id": "analysis-entry",
+			"type": "access-through",
+			"from": { "component": ["changes", "reporting", "dashboard", "cli"] },
+			"interface": "analysis",
+			"rationale": "Consumers use analysis results without importing collectors or transformation helpers."
+		},
+		{
+			"id": "analysis-transformations-entry",
+			"type": "access-through",
+			"from": { "component": "experiments" },
+			"interface": "analysis-transformations",
+			"rationale": "Transformations can resolve declarations and bindings without entering relationship collectors."
+		},
+		{
+			"id": "changes-entry",
+			"type": "access-through",
+			"from": { "all": true },
+			"interface": "changes",
+			"rationale": "Expose comparisons, snapshots and test selection without exposing Git command execution."
+		},
+		{
+			"id": "experiments-entry",
+			"type": "access-through",
+			"from": { "all": true },
+			"interface": "experiments",
+			"rationale": "Keep transformation machinery and virtual filesystem management inside Experiments."
 		},
 		{
 			"id": "reporting-entry",

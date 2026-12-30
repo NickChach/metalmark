@@ -1,9 +1,9 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import type { ProjectRequest } from "../../project/project-input.ts";
-import { withTypeScriptProject } from "../../project/typescript-project.ts";
-import { collectTypeScriptGraph, withGraphMetadata } from "../graph/typescript-graph.ts";
+import type { ProjectRequest } from "../../project.ts";
+import { withTypeScriptProject } from "../../project/compiler.ts";
+import { collectTypeScriptGraph, withGraphMetadata } from "../../analysis.ts";
 import { mapperPermission } from "./git-mapper-permissions.ts";
 import { openGitProject } from "./git-repository.ts";
 import { gitSnapshots } from "./git-snapshot.ts";

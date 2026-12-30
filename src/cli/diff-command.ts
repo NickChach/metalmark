@@ -1,6 +1,6 @@
 import { parseArgs } from "node:util";
 import { gitDiffReport } from "../reporting.ts";
-import { analyzeGitDiff, type GitComparison } from "../analysis/git/git-diff.ts";
+import { analyzeGitDiff, type GitComparison } from "../changes.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const comparisonUsage = "[--base <revision>] [--head <revision|INDEX|WORKTREE> | --patch <path>]";

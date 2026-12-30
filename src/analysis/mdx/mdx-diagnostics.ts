@@ -1,5 +1,5 @@
 import { DiagnosticCategory, type Program } from "typescript/sync";
-import type { ProjectDiagnostic } from "../../project/typescript-project-diagnostics.ts";
+import type { ProjectDiagnostic } from "../../project.ts";
 import type { MdxProjection } from "./mdx-documents.ts";
 
 export function collectMdxSemanticDiagnostics(program: Program, projections: readonly MdxProjection[]) {

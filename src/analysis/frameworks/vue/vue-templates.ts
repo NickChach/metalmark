@@ -3,8 +3,8 @@ import {
   isAccessExpression, isBlock, isCallExpression, isExpressionStatement, isIdentifier, isNewExpression, isShorthandPropertyAssignment,
   isStringLiteralLikeNode, isTypeNode,
 } from "typescript/ast/is";
-import type { DependencyKind } from "../../../graph/dependency-graph.ts";
-import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
+import type { DependencyKind } from "../../../graph.ts";
+import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
 import { invocationTarget, isInvocation } from "../../relationships/calls/typescript-call-targets.ts";
 import { accessKinds } from "../../relationships/values/typescript-value-access.ts";
 import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
