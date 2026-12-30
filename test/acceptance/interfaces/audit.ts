@@ -3,10 +3,12 @@ import { runInventory } from "../run-inventory.ts";
 
 const inventory = {
   "enforcement.ts": [
+    "rejects missing public import evidence even when the target still has other imports",
     "all permitted consumers can import and re-export public values and types",
     "private imports and re-exports fail at the exact site under the expected entry rule",
   ],
   "entry-points.ts": [
+    "rejects restricted or warning-only cycle detection",
     "the policy validates and preserves default dependency and cycle relationships",
     "strict checking stays within the MET-31 coverage baseline",
     "strict inspection binds every public module to exactly one owner",

@@ -213,12 +213,35 @@ test("all cross-component imports use permitted public modules", () => {
   assert.deepEqual(violations, []);
 });
 
+interface CycleRule {
+  id: string;
+  type: string;
+  severity?: string;
+  components?: string[];
+  relationships?: unknown[];
+}
+
+const cycles: CycleRule[] = policy.constraints.filter((rule: CycleRule) => rule.type === "acyclic");
+
+function checkCycleRule(rules: CycleRule[]) {
+  assert.deepEqual(rules.map(rule => rule.id), ["component-acyclicity"]);
+  const [rule] = rules;
+  assert.equal(rule.components, undefined, "Cycle detection must cover all components");
+  assert.equal(rule.severity ?? "error", "error", "Cycles must be errors");
+  assert.equal(rule.relationships, undefined, rule.id);
+}
+
 test("the policy validates and preserves default dependency and cycle relationships", () => {
   assert.equal(daggerwing("-validate").status, "success");
-  const direction = dependencies.filter(rule => rule.scope === "cross-component");
-  const cycles = policy.constraints.filter((rule: EntryRule) => rule.type === "acyclic");
-  assert.deepEqual(cycles.map((rule: EntryRule) => rule.id), ["component-acyclicity"]);
-  for (const rule of [...direction, ...cycles]) assert.equal(rule.relationships, undefined, rule.id);
+  checkCycleRule(cycles);
+  for (const rule of dependencies) {
+    if (rule.scope === "cross-component") assert.equal(rule.relationships, undefined, rule.id);
+  }
+});
+
+test("rejects restricted or warning-only cycle detection", () => {
+  assert.throws(() => checkCycleRule([{ ...cycles[0], components: ["graph", "project"] }]), /cover all components/);
+  assert.throws(() => checkCycleRule([{ ...cycles[0], severity: "warning" }]), /Cycles must be errors/);
 });
 
 const check = daggerwing("-check");
