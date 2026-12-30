@@ -1,7 +1,7 @@
 {
 	"version": 1,
 	"name": "Metalmark",
-	"description": "Enforce module boundaries across the TypeScript engine, reporting, CLI and dashboard server.",
+	"description": "Enforce module boundaries across the TypeScript engine, reporting, application, CLI and dashboard server.",
 	"project": "./tsconfig.json",
 	"scope": {
 		"include": ["src/**"],
@@ -33,6 +33,10 @@
 			"description": "Own public JSON report types and convert analysis results into those shapes in memory. Keep compiler resources and graph indexes out of public reports.",
 			"include": ["src/reporting.ts", "src/reporting/**"]
 		},
+		"application": {
+			"description": "Coordinate reusable analysis workflows for validated inputs and delegate report construction to Reporting.",
+			"include": ["src/application.ts", "src/application/**"]
+		},
 		"dashboard": {
 			"description": "Serve the visualiser and coordinate report requests in a worker.",
 			"include": ["src/dashboard/**"]
@@ -50,12 +54,12 @@
 		},
 		"graph": {
 			"component": "graph",
-			"description": "Available to analysis, changes, experiments, reporting, cli. Provides source identities, graph construction, traversal, comparison and cycle detection.",
+			"description": "Available to analysis, changes, experiments, reporting, application, cli. Provides source identities, graph construction, traversal, comparison and cycle detection.",
 			"entryPoints": ["src/graph.ts", "src/graph/source-identity.ts"]
 		},
 		"project": {
 			"component": "project",
-			"description": "Available to reporting, dashboard, cli. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
+			"description": "Available to reporting, application, dashboard, cli. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
 			"entryPoints": ["src/project.ts"]
 		},
 		"project-compiler": {
@@ -65,7 +69,7 @@
 		},
 		"analysis": {
 			"component": "analysis",
-			"description": "Available to changes, reporting, dashboard, cli. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
+			"description": "Available to changes, reporting, application, dashboard, cli. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
 			"entryPoints": ["src/analysis.ts"]
 		},
 		"analysis-transformations": {
@@ -75,7 +79,7 @@
 		},
 		"changes": {
 			"component": "changes",
-			"description": "Available to reporting, dashboard, cli. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
+			"description": "Available to reporting, application, dashboard, cli. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
 			"entryPoints": ["src/changes.ts"]
 		},
 		"experiments": {
@@ -85,8 +89,13 @@
 		},
 		"reports": {
 			"component": "reporting",
-			"description": "Available to cli, dashboard. Provides public JSON types and converters for analysis results.",
+			"description": "Available to application, cli, dashboard. Provides public JSON types and converters for analysis results.",
 			"entryPoints": ["src/reporting.ts"]
+		},
+		"application": {
+			"component": "application",
+			"description": "Available to cli, dashboard. Provides typed analysis operations independent of CLI arguments and HTTP requests.",
+			"entryPoints": ["src/application.ts"]
 		},
 		"dashboard-server": {
 			"component": "dashboard",
@@ -165,14 +174,14 @@
 		{
 			"id": "graph-entry",
 			"type": "access-through",
-			"from": { "component": ["analysis", "changes", "experiments", "reporting", "cli"] },
+			"from": { "component": ["analysis", "changes", "experiments", "reporting", "application", "cli"] },
 			"interface": "graph",
 			"rationale": "Expose graph operations and identities while keeping individual algorithms private."
 		},
 		{
 			"id": "project-entry",
 			"type": "access-through",
-			"from": { "component": ["reporting", "dashboard", "cli"] },
+			"from": { "component": ["reporting", "application", "dashboard", "cli"] },
 			"interface": "project",
 			"rationale": "Adapters and reporting use project requests, inspection and metadata without managing compiler sessions."
 		},
@@ -186,7 +195,7 @@
 		{
 			"id": "analysis-entry",
 			"type": "access-through",
-			"from": { "component": ["changes", "reporting", "dashboard", "cli"] },
+			"from": { "component": ["changes", "reporting", "application", "dashboard", "cli"] },
 			"interface": "analysis",
 			"rationale": "Consumers use analysis results without importing collectors or transformation helpers."
 		},
@@ -219,12 +228,27 @@
 			"rationale": "Consumers import public report types and conversions through a single entry point so internal converters can change independently."
 		},
 		{
+			"id": "application-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": "application" },
+			"to": { "component": ["reporting", "changes", "analysis", "project", "graph"] },
+			"rationale": "Application coordinates analysis and report construction independently of CLI output and dashboard transport."
+		},
+		{
+			"id": "application-entry",
+			"type": "access-through",
+			"from": { "all": true },
+			"interface": "application",
+			"rationale": "Consumers use typed operations while workflow implementation details stay inside Application."
+		},
+		{
 			"id": "dashboard-dependencies",
 			"type": "allow-only",
 			"scope": "cross-component",
 			"from": { "component": "dashboard" },
-			"to": { "component": ["reporting", "changes", "analysis", "project", "graph"] },
-			"rationale": "The dashboard can use shared reports and project and change analysis without invoking CLI commands or edit workflows."
+			"to": { "component": ["application", "reporting", "changes", "analysis", "project", "graph"] },
+			"rationale": "The dashboard can use shared workflows, reports and project and change analysis without invoking CLI commands or edit workflows."
 		},
 		{
 			"id": "dashboard-entry",
