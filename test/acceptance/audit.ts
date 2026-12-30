@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { auditBindings } from "./bindings/audit.ts";
 import { auditContentMappers } from "./content-mappers/audit.ts";
+import { auditInterfaces } from "./interfaces/audit.ts";
 import { auditPhaseI } from "./phase-i/audit.ts";
 import { auditPhaseII } from "./phase-ii/audit.ts";
 import { auditPhaseIV } from "./phase-iv/audit.ts";
@@ -40,6 +41,7 @@ const audits: Audit[] = [
   { name: "content-mappers", run: auditContentMappers, release: false, build: "build:cli", json: true, signOff: false },
   { name: "reporting", run: auditReporting, release: false, build: "build:cli", json: true, signOff: false },
   { name: "bindings", run: auditBindings, release: false, build: "build:cli", json: true, signOff: false },
+  { name: "interfaces", run: auditInterfaces, release: false, build: "build:cli", json: true, signOff: false },
 ];
 const names = (audits: Audit[]) => audits.map(audit => audit.name);
 const usage = [
