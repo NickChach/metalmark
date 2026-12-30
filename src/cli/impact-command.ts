@@ -1,8 +1,7 @@
 import { parseArgs } from "node:util";
-import { impactReport } from "../reporting.ts";
-import { dependencyKinds, findDependents, findDependentsByTarget, UnknownSymbolIdError } from "../graph.ts";
-import { projectOptions, requireProject, unknownSymbolResult, type ProjectCommand } from "./project-command.ts";
-import { buildTypeScriptGraph, dependencyGraphOptions } from "../analysis.ts";
+import { queryImpact } from "../application.ts";
+import { dependencyKinds } from "../graph.ts";
+import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
 export const impactCommand: ProjectCommand = {
   description: "Find direct and transitive dependents of selected symbols, files, or packages.",
@@ -19,7 +18,7 @@ export const impactCommand: ProjectCommand = {
         "no-paths": { type: "boolean" },
       },
     });
-    const configFile = requireProject(command, values);
+    const project = requireProject(command, values);
     if (!values.symbol?.length) throw new Error("The impact command requires --symbol <id>.");
 
     const depth = values["max-depth"];
@@ -32,20 +31,13 @@ export const impactCommand: ProjectCommand = {
       if (!kind) throw new Error(`Unknown edge kind "${value}". Expected one of ${dependencyKinds.join(", ")}.`);
       return kind;
     });
-    const options = {
+    const report = queryImpact(project, {
+      targetIds: values.symbol,
+      maxDepth,
       edgeKinds: edgeKinds && new Set(edgeKinds),
       includePaths: !values["no-paths"],
-    };
-
-    const graph = buildTypeScriptGraph(configFile, { ...dependencyGraphOptions, includeDiagnostics: true });
-    const findImpact = values["per-target"] ? findDependentsByTarget : findDependents;
-    const metadata = { configPath: graph.configPath, diagnostics: graph.diagnostics };
-    try {
-      const impact = findImpact(graph, values.symbol, maxDepth, options);
-      return { report: impactReport(metadata, impact, options.edgeKinds) };
-    } catch (error) {
-      if (!(error instanceof UnknownSymbolIdError) || !graph.diagnostics) throw error;
-      return unknownSymbolResult(error, metadata);
-    }
+      perTarget: values["per-target"],
+    });
+    return "error" in report ? { report, exitCode: 1 } : { report };
   },
 };

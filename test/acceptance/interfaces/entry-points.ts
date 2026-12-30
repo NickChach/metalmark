@@ -8,12 +8,13 @@ import { daggerwing } from "../daggerwing.ts";
 
 // Independent of the policy under test. Sharing an interface does not grant a new dependency.
 const consumers: Record<string, string[]> = {
-  graph: ["project", "analysis", "changes", "experiments", "reporting", "dashboard", "cli"],
-  project: ["analysis", "changes", "experiments", "reporting", "dashboard", "cli"],
-  analysis: ["changes", "experiments", "reporting", "dashboard", "cli"],
-  changes: ["reporting", "dashboard", "cli"],
+  graph: ["project", "analysis", "changes", "experiments", "reporting", "application", "dashboard", "cli"],
+  project: ["analysis", "changes", "experiments", "reporting", "application", "dashboard", "cli"],
+  analysis: ["changes", "experiments", "reporting", "application", "dashboard", "cli"],
+  changes: ["reporting", "application", "dashboard", "cli"],
   experiments: ["reporting", "cli"],
-  reporting: ["dashboard", "cli"],
+  reporting: ["application", "dashboard", "cli"],
+  application: ["dashboard", "cli"],
   dashboard: ["cli"],
   cli: [],
 };
@@ -129,7 +130,7 @@ test("architecture documentation matches public modules and permitted consumers"
   // Check the documented policy against the intended access, including modules shared by two interfaces.
   const expected = new Map<string, string[]>([
     ["src/graph/source-identity.ts", consumers.graph],
-    ["src/graph.ts", ["analysis", "changes", "experiments", "reporting", "cli"]],
+    ["src/graph.ts", ["analysis", "changes", "experiments", "reporting", "application", "cli"]],
     ["src/project.ts", consumers.project],
     ["src/project/compiler.ts", ["analysis", "changes", "experiments"]],
     ["src/analysis.ts", consumers.analysis],
@@ -137,6 +138,7 @@ test("architecture documentation matches public modules and permitted consumers"
     ["src/changes.ts", consumers.changes],
     ["src/experiments.ts", consumers.experiments],
     ["src/reporting.ts", consumers.reporting],
+    ["src/application.ts", consumers.application],
     ["src/dashboard/server.ts", consumers.dashboard],
   ]);
   const actual = new Map<string, string[]>();

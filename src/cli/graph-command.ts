@@ -1,7 +1,7 @@
 import { parseArgs } from "node:util";
-import { graphReport, snapshotReport } from "../reporting.ts";
+import { snapshotReport } from "../reporting.ts";
 import { gitGraph } from "../changes.ts";
-import { buildTypeScriptGraph } from "../analysis.ts";
+import { queryGraph } from "../application.ts";
 import { unresolvedHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
@@ -22,8 +22,7 @@ export const graphCommand: ProjectCommand = {
     if (base && !patch) throw new Error("--base requires --patch.");
     if (revision && patch) throw new Error("Specify either --revision or --patch.");
     if (!revision && !patch) {
-      const graph = buildTypeScriptGraph(requireProject(command, values), { includeUnresolved: include, includeDiagnostics: true });
-      return { report: graphReport(graph) };
+      return { report: queryGraph(requireProject(command, values), include) };
     }
     // A historical configuration can be absent on disk.
     const project = requireProject(command, { ...values, project: values.project ?? "tsconfig.json" });

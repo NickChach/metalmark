@@ -1,13 +1,12 @@
 import { basename, dirname } from "node:path";
-import { analyzeGitDiff, hasGitHead } from "../changes.ts";
-import { graphReport, gitDiffReport, type GitDiffReport } from "../reporting.ts";
-import { buildTypeScriptGraph } from "../analysis.ts";
+import { hasGitHead } from "../changes.ts";
+import type { GitDiffReport } from "../reporting.ts";
+import { compareChanges, queryGraph } from "../application.ts";
 import { fileNode } from "../graph/source-identity.ts";
 import type { ProjectRequest } from "../project.ts";
 
 export function projectReport(config: ProjectRequest) {
-  const graph = buildTypeScriptGraph(config, { includeUnresolved: true, includeDiagnostics: true });
-  const { sourceFiles, nodes, edges, callImplementations, unresolved = [], diagnostics = [] } = graphReport(graph);
+  const { sourceFiles, nodes, edges, callImplementations, unresolved = [], diagnostics = [] } = queryGraph(config, true);
   const unresolvedCalls = unresolved.filter(site => site.kind === "CALLS");
   // A file without imports or declarations may have no graph node.
   const ids = new Set(nodes.map(node => node.id));
@@ -22,7 +21,7 @@ export function comparisonReport(config: ProjectRequest): ComparisonResponse {
   if (!hasGitHead(dirname(config.configFile))) {
     return { unavailable: "Git changes require a repository with at least one commit." };
   }
-  const { configPath, ...report } = gitDiffReport(analyzeGitDiff(config, { base: "HEAD", head: "WORKTREE" }));
+  const { configPath, ...report } = compareChanges(config, { base: "HEAD", head: "WORKTREE" });
   return report;
 }
 
