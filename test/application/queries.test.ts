@@ -66,3 +66,12 @@ test("comparison reports changes from the requested Git snapshots", () => {
     changes: [{ id: target, status: "modified" }],
   });
 }, 15_000);
+
+test("comparison reports retain only the snapshot selectors used for that query", () => {
+  using fixture = singleFileProject("app.ts", source);
+  commitBaseline(dirname(fixture.configPath));
+  const comparison = { base: "HEAD", head: "WORKTREE", requestId: "caller-only" };
+  const report = compareChanges(projectRequest(fixture.configPath), comparison);
+  comparison.head = "INDEX";
+  expect(report.comparison).toStrictEqual({ base: "HEAD", head: "WORKTREE" });
+}, 15_000);

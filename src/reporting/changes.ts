@@ -1,8 +1,11 @@
 import { basename } from "node:path";
-import type { analyzeGitDiff, testsForChanges, testsForSymbols } from "../changes.ts";
+import type { analyzeGitDiff, GitComparison, testsForChanges, testsForSymbols } from "../changes.ts";
 
 export function gitDiffReport(result: ReturnType<typeof analyzeGitDiff>) {
-  const { configPath, root, comparison, diagnostics, changes, files, symbols } = result;
+  const { configPath, root, comparison: request, diagnostics, changes, files, symbols } = result;
+  const comparison: GitComparison = "patch" in request
+    ? { base: request.base, patch: request.patch }
+    : { base: request.base, head: request.head };
   return { configPath, repository: basename(root), comparison, diagnostics, changes, files, symbols };
 }
 
