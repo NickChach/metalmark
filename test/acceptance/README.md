@@ -492,3 +492,17 @@ can remain, but every entry rule must be satisfied with complete coverage.
 
 Review the public surface for intent as well. In particular, check that Experiments can use MET-29's shared
 semantics without exposing relationship collector internals. Run `npm run audit -- bindings` for those behaviours.
+
+## MET-31 entry-point enforcement
+
+The same interfaces audit runs Daggerwing validation and checks that cross-component direction rules and cycle
+detection retain the default relationships. The [isolated fixtures](interfaces/enforcement.ts) copy the policy into
+two temporary TypeScript projects. Each permitted consumer imports and re-exports values and types from its public
+modules. The second project repeats those operations against private modules, including modules reserved for other
+consumers. Every violation must match the expected rule, target, source file, line and column.
+
+At commit `e131c3e`, strict inspection passed and strict checking returned exit 3 with no violations. All 11 entry
+rules had complete coverage. The audit allows fewer unresolved calls than the baseline of 109 for
+`analysis-dependencies`, 8 for `change-and-experiment-dependencies` and 117 for `component-acyclicity`.
+It rejects additional partial rules, higher counts, unresolved relationships other than calls and any findings.
+The counts compare coverage per rule and do not identify substitutions of individual call sites.

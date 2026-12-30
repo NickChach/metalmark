@@ -2,7 +2,13 @@ import type { AuditOptions } from "../audit.ts";
 import { runInventory } from "../run-inventory.ts";
 
 const inventory = {
+  "enforcement.ts": [
+    "all permitted consumers can import and re-export public values and types",
+    "private imports and re-exports fail at the exact site under the expected entry rule",
+  ],
   "entry-points.ts": [
+    "the policy validates and preserves default dependency and cycle relationships",
+    "strict checking stays within the MET-31 coverage baseline",
     "strict inspection binds every public module to exactly one owner",
     "architecture documentation matches public modules and permitted consumers",
     "each reusable component declares public modules for its consumers",

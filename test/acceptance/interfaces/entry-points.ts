@@ -213,9 +213,38 @@ test("all cross-component imports use permitted public modules", () => {
   assert.deepEqual(violations, []);
 });
 
-test("strict checking enforces every entry rule with complete coverage", () => {
-  const check = daggerwing("-check");
+test("the policy validates and preserves default dependency and cycle relationships", () => {
+  assert.equal(daggerwing("-validate").status, "success");
+  const direction = dependencies.filter(rule => rule.scope === "cross-component");
+  const cycles = policy.constraints.filter((rule: EntryRule) => rule.type === "acyclic");
+  assert.deepEqual(cycles.map((rule: EntryRule) => rule.id), ["component-acyclicity"]);
+  for (const rule of [...direction, ...cycles]) assert.equal(rule.relationships, undefined, rule.id);
+});
+
+const check = daggerwing("-check");
+
+test("strict checking stays within the MET-31 coverage baseline", () => {
+  // e131c3e. Improvements are allowed. The cycle rule also sees the two groups of unresolved calls.
+  const baseline = new Map([
+    ["analysis-dependencies", 109],
+    ["change-and-experiment-dependencies", 8],
+    ["component-acyclicity", 117],
+  ]);
   assert.deepEqual(check.findings, []);
+  for (const result of check.results) {
+    if (result.coverage === "complete") {
+      assert.equal(result.status, "satisfied", result.constraint);
+      continue;
+    }
+    const limit = baseline.get(result.constraint);
+    assert.ok(limit, "New coverage gap in " + result.constraint);
+    assert.equal(result.status, "indeterminate", result.constraint);
+    assert.ok(result.unresolved.length <= limit, result.constraint + " unresolved sites: " + result.unresolved.length);
+    for (const site of result.unresolved) assert.equal(site.kind, "CALLS", result.constraint);
+  }
+});
+
+test("strict checking enforces every entry rule with complete coverage", () => {
   assert.ok(rules.length);
   for (const rule of rules) {
     const result = check.results.find((item: { constraint: string }) => item.constraint === rule.id);
