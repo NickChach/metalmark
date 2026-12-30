@@ -1,0 +1,17 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "configFiles": [
+    "tsconfig.json"
+  ],
+  "rootFiles": [
+    "app.test.ts",
+    "math.ts",
+    "node.d.ts"
+  ],
+  "sourceFiles": [
+    "app.test.ts",
+    "math.ts",
+    "node.d.ts"
+  ],
+  "projectReferences": []
+}

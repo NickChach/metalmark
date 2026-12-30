@@ -1,0 +1,154 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "sourceFiles": [
+    "app.test.ts",
+    "math.ts",
+    "node.d.ts"
+  ],
+  "nodes": [
+    {
+      "id": "file:app.test.ts",
+      "kind": "file",
+      "name": "app.test.ts",
+      "file": "app.test.ts"
+    },
+    {
+      "id": "file:math.ts",
+      "kind": "file",
+      "name": "math.ts",
+      "file": "math.ts"
+    },
+    {
+      "id": "function:math.ts#double",
+      "file": "math.ts",
+      "kind": "function",
+      "name": "double",
+      "line": 1,
+      "column": 17,
+      "inferredType": "(n: number) => number"
+    },
+    {
+      "id": "package:node:test",
+      "kind": "package",
+      "name": "node:test"
+    }
+  ],
+  "edges": [
+    {
+      "from": "file:app.test.ts",
+      "kind": "CALLS",
+      "to": "function:math.ts#double",
+      "evidence": [
+        {
+          "file": "app.test.ts",
+          "line": 3,
+          "column": 22
+        }
+      ]
+    },
+    {
+      "from": "file:app.test.ts",
+      "kind": "IMPORTS",
+      "to": "file:math.ts",
+      "evidence": [
+        {
+          "file": "app.test.ts",
+          "line": 2,
+          "column": 24,
+          "import": {
+            "specifier": "./math",
+            "kind": "runtime",
+            "resolution": "typescript"
+          }
+        }
+      ]
+    },
+    {
+      "from": "file:app.test.ts",
+      "kind": "IMPORTS",
+      "to": "package:node:test",
+      "evidence": [
+        {
+          "file": "app.test.ts",
+          "line": 1,
+          "column": 22,
+          "import": {
+            "specifier": "node:test",
+            "kind": "runtime",
+            "resolution": "node-builtin"
+          }
+        }
+      ]
+    },
+    {
+      "from": "file:app.test.ts",
+      "kind": "TESTS",
+      "to": "function:math.ts#double",
+      "evidence": [
+        {
+          "file": "app.test.ts",
+          "line": 3,
+          "column": 22
+        }
+      ]
+    }
+  ],
+  "parameterSignatures": [
+    {
+      "kind": "ArrowFunction",
+      "file": "app.test.ts",
+      "line": 3,
+      "column": 16,
+      "parameters": []
+    },
+    {
+      "kind": "FunctionDeclaration",
+      "name": "double",
+      "file": "math.ts",
+      "line": 1,
+      "column": 1,
+      "ownerIds": [
+        "function:math.ts#double"
+      ],
+      "parameters": [
+        {
+          "name": "n",
+          "type": "number",
+          "optional": false,
+          "rest": false,
+          "hasDefault": false
+        }
+      ]
+    },
+    {
+      "kind": "FunctionDeclaration",
+      "name": "test",
+      "file": "node.d.ts",
+      "line": 1,
+      "column": 30,
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "rest": false,
+          "hasDefault": false
+        },
+        {
+          "name": "run",
+          "type": "() => void",
+          "optional": false,
+          "rest": false,
+          "hasDefault": false
+        }
+      ]
+    },
+    {
+      "kind": "FunctionType",
+      "file": "node.d.ts",
+      "line": 1,
+      "column": 70,
+      "parameters": []
+    }
+  ]
+}

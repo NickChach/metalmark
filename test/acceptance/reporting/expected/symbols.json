@@ -1,0 +1,72 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "symbols": [
+    {
+      "id": "function:math.ts#double",
+      "file": "math.ts",
+      "kind": "function",
+      "name": "double",
+      "line": 1,
+      "column": 17,
+      "inferredType": "(n: number) => number"
+    }
+  ],
+  "parameterSignatures": [
+    {
+      "kind": "ArrowFunction",
+      "file": "app.test.ts",
+      "line": 3,
+      "column": 16,
+      "parameters": []
+    },
+    {
+      "kind": "FunctionDeclaration",
+      "name": "double",
+      "file": "math.ts",
+      "line": 1,
+      "column": 1,
+      "ownerIds": [
+        "function:math.ts#double"
+      ],
+      "parameters": [
+        {
+          "name": "n",
+          "type": "number",
+          "optional": false,
+          "rest": false,
+          "hasDefault": false
+        }
+      ]
+    },
+    {
+      "kind": "FunctionDeclaration",
+      "name": "test",
+      "file": "node.d.ts",
+      "line": 1,
+      "column": 30,
+      "parameters": [
+        {
+          "name": "name",
+          "type": "string",
+          "optional": false,
+          "rest": false,
+          "hasDefault": false
+        },
+        {
+          "name": "run",
+          "type": "() => void",
+          "optional": false,
+          "rest": false,
+          "hasDefault": false
+        }
+      ]
+    },
+    {
+      "kind": "FunctionType",
+      "file": "node.d.ts",
+      "line": 1,
+      "column": 70,
+      "parameters": []
+    }
+  ]
+}

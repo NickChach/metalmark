@@ -1,0 +1,18 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "diagnostics": [
+    {
+      "code": "SOLUTION_CONFIG",
+      "severity": "warning",
+      "message": "This config only lists project references. Select a referenced project's tsconfig with --project to analyze its sources.",
+      "projectReferences": [
+        "app"
+      ]
+    }
+  ],
+  "error": {
+    "code": "UNKNOWN_SYMBOL_ID",
+    "symbolId": "function:math.ts#double",
+    "message": "Unknown symbol ID function:math.ts#double."
+  }
+}

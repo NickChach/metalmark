@@ -1,0 +1,21 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "edgeKinds": [
+    "CALLS"
+  ],
+  "targetIds": [
+    "function:math.ts#double"
+  ],
+  "byTarget": [
+    {
+      "targetId": "function:math.ts#double",
+      "dependents": [
+        {
+          "id": "file:app.test.ts",
+          "distance": 1,
+          "targetId": "function:math.ts#double"
+        }
+      ]
+    }
+  ]
+}

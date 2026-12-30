@@ -1,0 +1,25 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "diagnostics": [
+    {
+      "code": "TS1109",
+      "severity": "error",
+      "message": "Expression expected.",
+      "file": "math.ts",
+      "line": 3,
+      "column": 16
+    },
+    {
+      "code": "TS2882",
+      "severity": "error",
+      "message": "Cannot find module or type declarations for side-effect import of './missing'.",
+      "file": "math.ts",
+      "line": 1,
+      "column": 8
+    }
+  ],
+  "targetIds": [
+    "function:math.ts#double"
+  ],
+  "dependents": []
+}

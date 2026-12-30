@@ -443,3 +443,19 @@ and matches the caller, callee and location of each relationship in the two CLI 
 project with the same invocation inventory in both commands. Projects with mapper-generated code or recognised CommonJS loaders
 can have different inventories. `localOrLibrary` counts local sites and identified non-local destinations once each.
 `dynamicEvidence` counts signature coverage within dynamic calls. Use the labelled fixtures to check the accuracy of new edges.
+
+# MET-28 reporting acceptance
+
+Run `npm run audit -- reporting` or `npm run --silent audit -- reporting --json` with Git and Daggerwing available.
+This opt-in suite typechecks the project and builds the CLI. It expects Reporting to be implemented before it passes.
+
+The [scenario inventory](reporting/fixtures.ts) covers the nine JSON commands. The visualiser starts a server and has
+separate browser checks. The [expected documents](reporting/expected/) capture the built CLI at d83af70 before MET-28.
+Only the temporary project path, repository directory name and Git tree ID are supplied by the fixture. Review changes
+to these documents as public API changes. The audit never regenerates them.
+
+The architecture cases require a bound Reporting entry point, complete Reporting rules and no confirmed violations.
+Other rules may remain indeterminate. A child process uses Node's module mocks to observe exported converter functions
+without prescribing their names. For each scenario a converter must return the complete public report before CLI
+emission. The observer rejects internal objects such as graph maps even when JSON would hide them. The relocation
+check tracks the original report declarations by name. Review newly named types and conversions for ownership too.

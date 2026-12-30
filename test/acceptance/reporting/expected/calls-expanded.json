@@ -1,0 +1,32 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "unresolvedCalls": [
+    {
+      "destination": "project-local",
+      "evidence": {
+        "basis": "unindexed-declaration",
+        "declaration": {
+          "file": "node.d.ts",
+          "line": 1,
+          "column": 30
+        }
+      },
+      "endLine": 3,
+      "endColumn": 32,
+      "file": "app.test.ts",
+      "line": 3,
+      "column": 1,
+      "reason": "no-local-target"
+    }
+  ],
+  "callImplementations": [],
+  "calls": [
+    {
+      "callerId": "file:app.test.ts",
+      "calleeId": "function:math.ts#double",
+      "file": "app.test.ts",
+      "line": 3,
+      "column": 22
+    }
+  ]
+}

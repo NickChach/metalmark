@@ -1,0 +1,34 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "advisory": true,
+  "targetIds": [
+    "function:math.ts#double"
+  ],
+  "warnings": [],
+  "tests": [
+    {
+      "file": "app.test.ts",
+      "distance": 1,
+      "reasons": [
+        {
+          "targetId": "function:math.ts#double",
+          "distance": 1,
+          "path": [
+            {
+              "from": "file:app.test.ts",
+              "kind": "TESTS",
+              "to": "function:math.ts#double",
+              "evidence": [
+                {
+                  "file": "app.test.ts",
+                  "line": 3,
+                  "column": 22
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

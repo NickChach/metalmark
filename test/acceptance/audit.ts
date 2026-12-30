@@ -5,6 +5,7 @@ import { auditContentMappers } from "./content-mappers/audit.ts";
 import { auditPhaseI } from "./phase-i/audit.ts";
 import { auditPhaseII } from "./phase-ii/audit.ts";
 import { auditPhaseIV } from "./phase-iv/audit.ts";
+import { auditReporting } from "./reporting/audit.ts";
 
 export interface AuditStage {
   name: string;
@@ -36,6 +37,7 @@ const audits: Audit[] = [
   { name: "tests", run: options => auditPhaseIV(options, true), release: true, build: "build:cli", json: true, signOff: false },
   { name: "phase-iv", run: auditPhaseIV, release: false, build: "build:cli", json: true, signOff: false },
   { name: "content-mappers", run: auditContentMappers, release: false, build: "build:cli", json: true, signOff: false },
+  { name: "reporting", run: auditReporting, release: false, build: "build:cli", json: true, signOff: false },
 ];
 const names = (audits: Audit[]) => audits.map(audit => audit.name);
 const usage = [

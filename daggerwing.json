@@ -1,0 +1,134 @@
+{
+	"version": 1,
+	"name": "Metalmark",
+	"description": "Enforce module boundaries across the TypeScript engine, reporting, CLI and dashboard server.",
+	"project": "./tsconfig.json",
+	"scope": {
+		"include": ["src/**"],
+		"unassigned": "error"
+	},
+	"components": {
+		"graph": {
+			"description": "Define source identities and the dependency graph, traverse relationships and detect cycles.",
+			"include": ["src/graph/**"]
+		},
+		"project": {
+			"description": "Load TypeScript projects, manage compiler snapshots and map diagnostics to original sources.",
+			"include": ["src/project/**"]
+		},
+		"analysis": {
+			"description": "Extract declarations and relationships from source files and build dependency graphs.",
+			"include": ["src/analysis/**"],
+			"exclude": ["src/analysis/git/**", "src/analysis/test-prioritisation.ts"]
+		},
+		"changes": {
+			"description": "Analyse Git snapshots, compare declarations and prioritise affected tests.",
+			"include": ["src/analysis/git/**", "src/analysis/test-prioritisation.ts"]
+		},
+		"experiments": {
+			"description": "Apply virtual edits and compare analysis and diagnostics against the baseline.",
+			"include": ["src/experiments/**"]
+		},
+		"reporting": {
+			"description": "Own public JSON report types and convert analysis results into those shapes in memory. Keep compiler resources and graph indexes out of public reports.",
+			"include": ["src/reporting.ts", "src/reporting/**"]
+		},
+		"dashboard": {
+			"description": "Serve the visualiser and coordinate report requests in a worker.",
+			"include": ["src/dashboard/**"]
+		},
+		"cli": {
+			"description": "Parse arguments, run commands, launch the dashboard, emit reports to stdout and handle errors and exit codes.",
+			"include": ["src/cli.ts", "src/cli/**"]
+		}
+	},
+	"interfaces": {
+		"source-identity": { "component": "graph", "entryPoints": ["src/graph/source-identity.ts"] },
+		"reports": { "component": "reporting", "entryPoints": ["src/reporting.ts"] },
+		"dashboard-server": { "component": "dashboard", "entryPoints": ["src/dashboard/server.ts"] }
+	},
+	"constraints": [
+		{
+			"id": "component-acyclicity",
+			"type": "acyclic",
+			"rationale": "Keep the component dependency graph acyclic, including type-only imports and re-exports."
+		},
+		{
+			"id": "graph-independence",
+			"type": "forbid",
+			"scope": "cross-component",
+			"from": { "component": "graph" },
+			"to": { "all": true },
+			"rationale": "Graph algorithms must work independently of project loading, language analysis and presentation."
+		},
+		{
+			"id": "graph-parser-independence",
+			"type": "forbid",
+			"from": { "component": "graph" },
+			"to": { "package": ["typescript", "@mdx-js/mdx"] },
+			"relationships": ["IMPORTS"],
+			"rationale": "Keep compiler and parser types and implementations out of the graph model."
+		},
+		{
+			"id": "project-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": "project" },
+			"to": { "component": "graph" },
+			"rationale": "Project loading and diagnostics must work before analysis begins."
+		},
+		{
+			"id": "project-source-identity",
+			"type": "access-through",
+			"from": { "component": "project" },
+			"interface": "source-identity",
+			"rationale": "Project diagnostics share source paths with the graph without depending on graph construction or traversal."
+		},
+		{
+			"id": "analysis-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": "analysis" },
+			"to": { "component": ["project", "graph"] },
+			"rationale": "The analyser must work on a loaded project without requiring Git, experiments or a user interface."
+		},
+		{
+			"id": "change-and-experiment-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": ["changes", "experiments"] },
+			"to": { "component": ["analysis", "project", "graph"] },
+			"rationale": "Git comparisons and virtual experiments share the analysis engine and run independently of each other."
+		},
+		{
+			"id": "reporting-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": "reporting" },
+			"to": { "component": ["changes", "experiments", "analysis", "project", "graph"] },
+			"rationale": "Reporting converts engine results into public JSON structures independently of CLI output and dashboard transport."
+		},
+		{
+			"id": "reporting-entry",
+			"type": "access-through",
+			"from": { "all": true },
+			"interface": "reports",
+			"rationale": "Consumers import public report types and conversions through a single entry point so internal converters can change independently."
+		},
+		{
+			"id": "dashboard-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": "dashboard" },
+			"to": { "component": ["reporting", "changes", "analysis", "project", "graph"] },
+			"rationale": "The dashboard can use shared reports and project and change analysis without invoking CLI commands or edit workflows."
+		},
+		{
+			"id": "dashboard-entry",
+			"type": "access-through",
+			"from": { "all": true },
+			"interface": "dashboard-server",
+			"rationale": "Consumers launch the server through its entry point. Request handling and worker management stay internal."
+		}
+	]
+}

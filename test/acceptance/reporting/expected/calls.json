@@ -1,0 +1,12 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "calls": [
+    {
+      "callerId": "file:app.test.ts",
+      "calleeId": "function:math.ts#double",
+      "file": "app.test.ts",
+      "line": 3,
+      "column": 22
+    }
+  ]
+}

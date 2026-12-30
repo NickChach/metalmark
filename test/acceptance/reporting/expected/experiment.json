@@ -1,0 +1,35 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "introducedDiagnostics": [
+    {
+      "code": "TS2306",
+      "severity": "error",
+      "message": "File '<project>/math.ts' is not a module.",
+      "file": "app.test.ts",
+      "line": 2,
+      "column": 24
+    }
+  ],
+  "resolvedDiagnostics": [],
+  "graphDelta": {
+    "addedNodeIds": [],
+    "removedNodeIds": [
+      "function:math.ts#double"
+    ],
+    "addedEdges": [],
+    "removedEdges": [
+      {
+        "from": "file:app.test.ts",
+        "kind": "CALLS",
+        "to": "function:math.ts#double"
+      },
+      {
+        "from": "file:app.test.ts",
+        "kind": "TESTS",
+        "to": "function:math.ts#double"
+      }
+    ]
+  },
+  "operation": "delete-function",
+  "symbolId": "function:math.ts#double"
+}

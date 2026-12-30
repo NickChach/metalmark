@@ -1,0 +1,43 @@
+{
+  "configPath": "<project>/tsconfig.json",
+  "advisory": true,
+  "comparison": {
+    "base": "HEAD",
+    "head": "WORKTREE"
+  },
+  "targetIds": [
+    "function:math.ts#double"
+  ],
+  "diagnostics": {
+    "baseline": [],
+    "head": []
+  },
+  "warnings": [],
+  "tests": [
+    {
+      "file": "app.test.ts",
+      "distance": 1,
+      "reasons": [
+        {
+          "targetId": "function:math.ts#double",
+          "distance": 1,
+          "snapshot": "head",
+          "path": [
+            {
+              "from": "file:app.test.ts",
+              "kind": "TESTS",
+              "to": "function:math.ts#double",
+              "evidence": [
+                {
+                  "file": "app.test.ts",
+                  "line": 3,
+                  "column": 22
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
