@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { experimentReport } from "../reporting.ts";
 import type { ExperimentInput, TransformationMode } from "../experiments/transformations/engine/run-transformation.ts";
 import { deleteTypeScriptFunction, replaceTypeScriptParameters } from "../experiments/transformations/local/function-edits.ts";
 import { editTypeScriptInterfaceProperty } from "../experiments/transformations/local/interface-property.ts";
@@ -95,21 +96,25 @@ export const experimentCommand: ProjectCommand = {
   extraUsage: " [--include-graph [--include-unresolved]] [--symbol <id>] (" + transformationNames.map(name => "--" + name + transformationFlags[name].usage).join(" | ") + ")",
   run(command, args) {
     const { configFile, operation } = parseExperiment(command, args);
-    switch (operation.kind) {
-      case "remove-import":
-        return { report: removeTypeScriptImport(configFile, operation.location) };
-      case "delete-function":
-        return { report: deleteTypeScriptFunction(configFile, operation.symbol) };
-      case "return-type":
-        return { report: experimentWithTypeScriptReturnType(configFile, operation.symbol, operation.text) };
-      case "parameters":
-        return { report: replaceTypeScriptParameters(configFile, operation.symbol, operation.text) };
-      case "interface-property":
-        return { report: editTypeScriptInterfaceProperty(configFile, operation.symbol, operation.property, operation.propertyType) };
-      case "rename":
-        return { report: renameTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode) };
-      case "move-to":
-        return { report: moveTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode) };
-    }
+    return { report: experimentReport(runExperiment(configFile, operation)) };
   },
 };
+
+function runExperiment(configFile: ExperimentInput, operation: ExperimentOperation) {
+  switch (operation.kind) {
+    case "remove-import":
+      return removeTypeScriptImport(configFile, operation.location);
+    case "delete-function":
+      return deleteTypeScriptFunction(configFile, operation.symbol);
+    case "return-type":
+      return experimentWithTypeScriptReturnType(configFile, operation.symbol, operation.text);
+    case "parameters":
+      return replaceTypeScriptParameters(configFile, operation.symbol, operation.text);
+    case "interface-property":
+      return editTypeScriptInterfaceProperty(configFile, operation.symbol, operation.property, operation.propertyType);
+    case "rename":
+      return renameTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode);
+    case "move-to":
+      return moveTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode);
+  }
+}

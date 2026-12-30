@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import type { ProjectRequest } from "../../project/project-input.ts";
 import { withTypeScriptProject } from "../../project/typescript-project.ts";
-import { collectTypeScriptGraph, graphReportFromContext } from "../graph/typescript-graph.ts";
+import { collectTypeScriptGraph, withGraphMetadata } from "../graph/typescript-graph.ts";
 import { mapperPermission } from "./git-mapper-permissions.ts";
 import { openGitProject } from "./git-repository.ts";
 import { gitSnapshots } from "./git-snapshot.ts";
@@ -28,7 +28,7 @@ export function gitGraph(request: ProjectRequest, selection: Selection, includeU
   }
   const runExternalCode = request.runExternalCode && mapperPermission(configPath, snapshot, requestedPath);
   return withTypeScriptProject({ configFile: configPath, runExternalCode }, context => ({
-    ...graphReportFromContext(context, collectTypeScriptGraph(context, { includeUnresolved })),
+    ...withGraphMetadata(context, collectTypeScriptGraph(context, { includeUnresolved }), true),
     snapshot: { repository: basename(root), ...metadata },
   }), { hostFileSystem: snapshot.host, inputPolicy: "allow-empty" });
 }

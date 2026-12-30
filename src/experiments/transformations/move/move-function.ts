@@ -22,7 +22,7 @@ export function moveTypeScriptFunction(
 ) {
   if (!destinationFile.trim()) throw new Error("--move-to requires a destination file.");
 
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     if (!node.name || !node.body || !isExternalModule(source)
       || !node.modifiers?.some(({ kind }) => kind === SyntaxKind.ExportKeyword)
@@ -63,5 +63,5 @@ export function moveTypeScriptFunction(
     };
   });
 
-  return { ...report, operation: "move", symbolId, destination: destinationFile, mode };
+  return { ...result, transformation: { kind: "move", symbolId, destination: destinationFile, mode } as const };
 }

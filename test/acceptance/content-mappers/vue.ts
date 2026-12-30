@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
-import type { resolveTypeScriptCalls } from "../../../src/analysis/relationships/calls/typescript-calls.ts";
+import type { CallsReport, GraphReport } from "../../../src/reporting.ts";
 import type { DependencyEdge, DependencyKind } from "../../../src/graph/dependency-graph.ts";
 import type { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
@@ -12,7 +11,7 @@ import {
   regressionFiles, setup, toolbar, unknown, unresolvedFiles, unused,
 } from "./vue-project.ts";
 
-type Calls = ReturnType<typeof resolveTypeScriptCalls>;
+type Calls = CallsReport;
 type Impact = ReturnType<typeof findDependents> & { diagnostics?: unknown[] };
 type Position = [line: number, column: number];
 

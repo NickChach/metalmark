@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readdirSync, statSync, unlinkSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
+import type { GraphReport } from "../../../src/reporting.ts";
 import { createTempDirectory, project, report, writeFixtureFiles } from "./project.ts";
 
 interface CacheStats {

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport } from "../../../fixtures/analysis-reports.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
@@ -52,7 +52,7 @@ test("traces class method calls to their declared targets and through their bodi
   const childRun = "method:service.ts#Child%23run";
   const named = "method:service.ts#Service%23named";
   const staticRun = "method:service.ts#Service.run";
-  expect(resolveTypeScriptCalls(configPath).calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line]))
+  expect(callReport(configPath).calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line]))
     .toEqual([
       [checkout, run, 3],
       [checkout, staticRun, 4],

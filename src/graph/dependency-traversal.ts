@@ -13,7 +13,7 @@ interface ImpactDependent {
   path?: ImpactPathEdge[];
 }
 
-interface ImpactReport<Dependent extends ImpactDependent> {
+interface TraversalResult<Dependent extends ImpactDependent> {
   targetIds: string[];
   dependents: Dependent[];
 }
@@ -76,19 +76,19 @@ export function findDependents(
   requestedIds: readonly string[],
   maxDepth?: number,
   options?: ImpactOptions & { includePaths?: true },
-): ImpactReport<ImpactDependent & { path: ImpactPathEdge[] }>;
+): TraversalResult<ImpactDependent & { path: ImpactPathEdge[] }>;
 export function findDependents(
   graph: IncomingGraph,
   requestedIds: readonly string[],
   maxDepth: number | undefined,
   options: ImpactOptions,
-): ImpactReport<ImpactDependent>;
+): TraversalResult<ImpactDependent>;
 export function findDependents(
   graph: IncomingGraph,
   requestedIds: readonly string[],
   maxDepth?: number,
   options: ImpactOptions = {},
-): ImpactReport<ImpactDependent> {
+): TraversalResult<ImpactDependent> {
   const targetIds = validateTargets(graph, requestedIds, maxDepth);
   return { targetIds, dependents: collectDependents(graph, targetIds, maxDepth, options) };
 }

@@ -2,12 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { GitDiffReport } from "../../../src/analysis/git/git-diff.ts";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
-import type { resolveTypeScriptCalls } from "../../../src/analysis/relationships/calls/typescript-calls.ts";
-import type { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
-import type { testsForChanges, testsForSymbols } from "../../../src/analysis/test-prioritisation.ts";
-import type { runSourceTransformation } from "../../../src/experiments/transformations/engine/run-transformation.ts";
+import type { CallsReport, ChangeTestsReport, ExperimentReport, GitDiffReport, GraphReport, SymbolReport, SymbolTestsReport } from "../../../src/reporting.ts";
 import type { DependencyEdge } from "../../../src/graph/dependency-graph.ts";
 import type { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
@@ -30,8 +25,8 @@ const preview = "src/Preview.vue";
 const generated = /\.vue\.ts\b|\.panel\.(?:\d+\.)?tsx?\b|__VLS_|compilerSpan|#generatedOnly\b|#regenerated\b|#phantom\b/;
 
 type Fixture = () => Disposable & { dir: string };
-type Symbols = ReturnType<typeof listTypeScriptSymbols>;
-type Calls = ReturnType<typeof resolveTypeScriptCalls>;
+type Symbols = SymbolReport;
+type Calls = CallsReport;
 
 // Share detached CLI observations only. Every case can run on its own.
 function observe<T extends { diagnostics?: readonly unknown[] }>(create: Fixture, ...args: string[]) {
@@ -378,7 +373,7 @@ test("CM-TESTS / only the original registration establishes a mapped test target
 
 test("CM-TESTS / symbol selection follows the mapped test through checkout to the native utility", () => {
   using p = consumerProject();
-  const result = report<ReturnType<typeof testsForSymbols>>(p.dir, "-tests", "-symbol", id, optIn);
+  const result = report<SymbolTestsReport>(p.dir, "-tests", "-symbol", id, optIn);
   assert.deepEqual(result.diagnostics ?? [], []);
   assert.deepEqual(result.warnings, []);
   assert.deepEqual(result.targetIds, [id]);
@@ -422,7 +417,7 @@ test("CM-EXPERIMENTS / deleting a native utility matches physical Vue diagnostic
     .map(([, file, line, column, code]) => [file, Number(line), Number(column), code]).sort();
   assert.deepEqual(errors, [[preview, 2, 10, "TS2305"], [card, 2, 10, "TS2305"]].sort());
 
-  const result = report<ReturnType<typeof runSourceTransformation>>(
+  const result = report<ExperimentReport>(
     baseline.dir, "-experiment", "-symbol", id, "-delete-function", optIn,
   );
   for (const [file, contents] of Object.entries(vueFiles)) assert.equal(readFileSync(join(baseline.dir, file), "utf8"), contents);
@@ -474,7 +469,7 @@ test("CM-GIT / an edited mapped declaration reports its original name and source
 test("CM-TESTS / Git selection explains the native edit using the mapped head path", () => {
   using p = consumerProject();
   changeNative(p.dir);
-  const result = report<ReturnType<typeof testsForChanges>>(p.dir, "-tests", optIn);
+  const result = report<ChangeTestsReport>(p.dir, "-tests", optIn);
   assert.deepEqual(result.diagnostics, { baseline: [], head: [] });
   assert.deepEqual(result.targetIds, [id]);
   assert.deepEqual(result.warnings, []);
@@ -535,7 +530,7 @@ test("CM-TESTS / a generated test around an authored call cannot recommend a fil
   assert.deepEqual(copied().edges.filter(e => e.kind === "CALLS"), [call("variable:" + panel + "#total", id, panel, 3, 22)]);
   assert.deepEqual(copied().edges.filter(e => e.kind === "TESTS"), []);
   using p = copiedOperandsProject();
-  assert.deepEqual(report<ReturnType<typeof testsForSymbols>>(p.dir, "-tests", "-symbol", id, optIn).tests, []);
+  assert.deepEqual(report<SymbolTestsReport>(p.dir, "-tests", "-symbol", id, optIn).tests, []);
 });
 
 test("CM-VALUES / a generated assignment cannot turn an authored read into a write", () => {

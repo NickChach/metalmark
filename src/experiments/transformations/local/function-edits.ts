@@ -4,15 +4,15 @@ import { type ExperimentInput, runSourceTransformation } from "../engine/run-tra
 import { editedDeclarationSpan, findEditedDeclaration, findFunction, token } from "../transformation-targets.ts";
 
 export function deleteTypeScriptFunction(configFile: ExperimentInput, symbolId: string) {
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     return { edits: [{ source, start: node.getStart(source, true), end: node.end, replacement: "" }] };
   });
-  return { ...report, operation: "delete-function", symbolId };
+  return { ...result, transformation: { kind: "delete-function", symbolId } as const };
 }
 
 export function replaceTypeScriptParameters(configFile: ExperimentInput, symbolId: string, parameters: string) {
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     const start = token(node, source, SyntaxKind.OpenParenToken)?.end;
     const end = token(node, source, SyntaxKind.CloseParenToken)?.getStart(source);
@@ -32,5 +32,5 @@ export function replaceTypeScriptParameters(configFile: ExperimentInput, symbolI
       },
     };
   });
-  return { ...report, operation: "replace-parameters", symbolId, parameters };
+  return { ...result, transformation: { kind: "replace-parameters", symbolId, parameters } as const };
 }

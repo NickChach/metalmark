@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import type { GraphReport } from "../../src/analysis/graph/typescript-graph.ts";
-import type { resolveTypeScriptCalls } from "../../src/analysis/relationships/calls/typescript-calls.ts";
+import type { CallsReport, GraphReport } from "../../src/reporting.ts";
 import type { UnresolvedCall } from "../../src/analysis/relationships/calls/call-destination.ts";
 
-type Calls = Pick<ReturnType<typeof resolveTypeScriptCalls>, "calls" | "unresolvedCalls" | "callImplementations">;
+type Calls = Pick<CallsReport, "calls" | "unresolvedCalls" | "callImplementations">;
 type Graph = Pick<GraphReport, "edges" | "unresolved" | "callImplementations">;
 export type Invocation = Pick<UnresolvedCall, "file" | "line" | "column" | "endLine" | "endColumn">;
 const start = ({ file, line, column }: Pick<Invocation, "file" | "line" | "column">) => JSON.stringify([file, line, column]);

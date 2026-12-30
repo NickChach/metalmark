@@ -6,7 +6,7 @@ export function experimentWithTypeScriptReturnType(configFile: ExperimentInput, 
   const returnType = proposedType.trim();
   if (!returnType) throw new Error("--return-type requires a TypeScript return type.");
 
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     const start = node.type?.getStart(source) ?? node.body?.getStart(source);
     if (start === undefined) throw new Error("The selected function requires a return annotation or a function body.");
@@ -28,5 +28,5 @@ export function experimentWithTypeScriptReturnType(configFile: ExperimentInput, 
       },
     };
   });
-  return { ...report, symbolId, returnType };
+  return { ...result, transformation: { kind: "return-type", symbolId, returnType } as const };
 }

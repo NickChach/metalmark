@@ -4,8 +4,7 @@ import { dirname, resolve } from "node:path";
 import { SyntaxKind, type Node } from "typescript/ast";
 import { isCallExpression } from "typescript/ast/is";
 import { API } from "typescript/sync";
-import type { GraphReport } from "../../src/analysis/graph/typescript-graph.ts";
-import type { resolveTypeScriptCalls } from "../../src/analysis/relationships/calls/typescript-calls.ts";
+import type { CallsReport, GraphReport } from "../../src/reporting.ts";
 import { verifyCallCoverage, type Invocation } from "./verify-call-coverage.ts";
 import { runCli } from "../fixtures/run-cli.ts";
 
@@ -21,7 +20,7 @@ function report(command: string) {
   return output;
 }
 
-const calls: ReturnType<typeof resolveTypeScriptCalls> = report("-calls");
+const calls: CallsReport = report("-calls");
 const graph: GraphReport = report("-graph");
 const invocations: Invocation[] = [];
 using api = new API();

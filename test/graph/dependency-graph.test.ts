@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
+import { graphDeltaReport } from "../../src/reporting.ts";
 import {
-  buildDependencyGraph, graphChanges, graphDeltaReport, type DependencyRelationship,
+  buildDependencyGraph, graphChanges, type DependencyRelationship,
 } from "../../src/graph/dependency-graph.ts";
 
 test("keeps evidence for changed edges internally and ignores location-only changes", () => {

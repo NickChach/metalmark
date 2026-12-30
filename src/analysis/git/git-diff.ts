@@ -1,6 +1,6 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { findDependencyCycles, type DependencyCycle } from "../../graph/dependency-cycles.ts";
 import { buildDependencyGraph, dependencyKey, type DependencyEdge } from "../../graph/dependency-graph.ts";
@@ -146,7 +146,7 @@ export function analyzeGitDiff(configFile: ProjectInput, comparison: GitComparis
   const symbols = [...relatedIds].sort().map(id => ({ id, name: nodes.get(id)?.name ?? id }));
   return {
     configPath,
-    repository: basename(root),
+    root,
     comparison,
     diagnostics: { baseline: before.diagnostics, head: after.diagnostics },
     changes,
@@ -154,8 +154,6 @@ export function analyzeGitDiff(configFile: ProjectInput, comparison: GitComparis
     symbols,
   };
 }
-
-export type GitDiffReport = ReturnType<typeof analyzeGitDiff>;
 
 interface ImpactSnapshot {
   graph: SnapshotAnalysis["graph"];

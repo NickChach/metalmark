@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
-import { graphReport } from "../../../../src/analysis/graph/typescript-graph.ts";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport, graphReport } from "../../../fixtures/analysis-reports.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 
@@ -45,7 +44,7 @@ test("distinguishes verified library values, injected signatures, unresolved nam
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics?.map(d => d.code)).toEqual(["TS2304"]);
   const sites = result.unresolvedCalls!;
   expect(sites.map(s => [s.line, s.destination])).toEqual([
@@ -96,7 +95,7 @@ test("tracks stored, destructured, recursive and shadowed callables without gues
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([
     [4, "function:lib.ts#parseInt"], [5, "function:lib.ts#parseInt"],
@@ -117,7 +116,7 @@ test("keeps chained UTF-16 ranges separate and ignores a callback's library sign
   const path = writeTypeScriptProject(dir.path, config, {
     ...dependencies, "main.ts": 'function f(create: () => typeof parseInt) {\n  "😀"; create()("1");\n}',
   });
-  const { unresolvedCalls } = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const { unresolvedCalls } = callReport(path, { includeUnresolved: true });
   expect(unresolvedCalls?.map(s => [s.line, s.column, s.endLine, s.endColumn, s.destination])).toEqual([
     [2, 9, 2, 22, "dynamic"], [2, 9, 2, 17, "dynamic"],
   ]);
@@ -135,7 +134,7 @@ test("links base constructors and returned methods, preserving ambiguous alterna
       "choose(true).run();",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([
     [2, "class:main.ts#Base"], [4, "method:main.ts#factory::<return>.run"], [4, "function:main.ts#factory"],
     [6, "function:main.ts#choose"],
@@ -178,7 +177,7 @@ test("attributes regular expressions, fluent calls and verified library instance
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   const sites = result.unresolvedCalls!;
@@ -223,7 +222,7 @@ test("requires agreement across all receiver sources and recognises the compiler
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.at(-1)?.calleeId).toBe("method:main.ts#use::shadow.parseInt");
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -255,7 +254,7 @@ test("follows a library's concrete readonly field and rejects replaceable, gener
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -294,7 +293,7 @@ test("requires a real factory for callable library results and export identity f
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => s.calleeId)).toEqual(["method:main.ts#use::Buffer.size"]);
   const sites = result.unresolvedCalls!;
@@ -324,7 +323,7 @@ test("tracks writes through aliases without treating unrelated instances as modi
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([[10, "function:main.ts#b"]]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -346,7 +345,7 @@ test("keeps an escaped array or instance dynamic even if its original method has
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const sites = result.unresolvedCalls!.filter(s => s.line > 5);
   expect(sites.map(s => [s.line, s.destination, s.evidence?.signature?.name])).toEqual([
@@ -375,7 +374,7 @@ test("distinguishes reads before an escape from deferred or repeated reads", () 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const methods = result.unresolvedCalls!.filter(site => [4, 5, 6, 7, 9, 11, 13].includes(site.line)
     && (site.destination === "standard-library" || site.evidence?.signature?.name === "join"));
@@ -401,7 +400,7 @@ test("recognises branded primitives without accepting structural or asserted sub
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -427,7 +426,7 @@ test("recognises fresh rest arrays while rejecting reassignment and member write
       "export function assigned(input: number[]) { let [...a] = input; a = input; a.map(String); }",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -467,7 +466,7 @@ test("requires a verified array producer and concrete library element for iterat
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   const members = result.unresolvedCalls!.filter(s => s.evidence?.basis !== "module-export");
@@ -503,7 +502,7 @@ test("follows a direct collection wrapper and rejects nonempty fallbacks, storag
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.unresolvedCalls?.filter(s => s.evidence?.basis === "receiver" || s.evidence?.signature?.name === "run")
     .map(s => [s.line, s.destination])).toEqual([
@@ -524,7 +523,7 @@ test("keeps conflicting global declarations separate from shadowed and injected 
       "parseFloat('1');",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([[5, "variable:main.ts#<file>::parseInt"]]);
   const sites = result.unresolvedCalls!;
@@ -561,7 +560,7 @@ test("retains competing contracts instead of selecting the first union member", 
       "export function use(flag: boolean) { choose(flag)(); invoke(left); invoke(right); }",
     ].join("\n"),
   });
-  const report = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const report = callReport(path, { includeUnresolved: true });
   expect(report.calls.map(s => s.calleeId)).toEqual([
     "function:main.ts#choose", "function:main.ts#invoke", "function:main.ts#invoke",
   ]);
@@ -591,7 +590,7 @@ test("keeps the narrowed callback contract separate from non-callable sentinels 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination, s.evidence?.signature])).toEqual([
@@ -626,7 +625,7 @@ test("type-only and asserted namespace aliases cannot establish a runtime target
       "copy.make()();",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([[11, "function:other.ts#run"]]);
   expect(result.unresolvedCalls?.map(s => s.line)).toEqual([6, 7, 8, 9, 10, 12, 14, 15, 15]);
   expect(result.unresolvedCalls?.every(s => s.destination === "unknown" || s.destination === "dynamic")).toBe(true);
@@ -655,7 +654,7 @@ test("checks runtime namespace exports across type-only barrels, destructuring a
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([9, 10, 11].map(n => [n, "function:lib.ts#write"]));
   expect(result.unresolvedCalls?.map(s => s.line)).toEqual([4, 5, 6, 7, 8, 12]);
   expect(result.unresolvedCalls?.every(s => s.destination === "unknown" || s.destination === "dynamic")).toBe(true);
@@ -678,7 +677,7 @@ test("keeps the supplying module on awaited and import-equals calls without trus
       '}',
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination, s.evidence?.module, s.evidence?.package])).toEqual([

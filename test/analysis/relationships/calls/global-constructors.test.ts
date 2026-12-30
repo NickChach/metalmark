@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { expect, test } from "vitest";
-import { graphReport } from "../../../../src/analysis/graph/typescript-graph.ts";
+import { graphReport } from "../../../fixtures/analysis-reports.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 

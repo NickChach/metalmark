@@ -79,34 +79,13 @@ export function buildTypeScriptGraph(
   { inputPolicy: "allow-empty" });
 }
 
-function withGraphMetadata(context: TypeScriptProjectContext, collected: CollectedGraph, includeDiagnostics: boolean) {
+export function withGraphMetadata(context: TypeScriptProjectContext, collected: CollectedGraph, includeDiagnostics: boolean) {
   const graph = { ...collected, sourceFiles: sourceMappings(context).files };
   if (!includeDiagnostics && context.sourceFiles.length) return graph;
   const diagnostics = mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics,
     context.sourceFiles.length ? "partial" : "require-inputs");
   return includeDiagnostics && diagnostics.length ? { ...graph, diagnostics } : graph;
 }
-
-/** Project a live analysis onto the ordinary graph command's JSON fields. */
-export function graphReportFromContext(context: TypeScriptProjectContext, graph: CollectedGraph) {
-  const { configPath, sourceFiles, nodes, edges, parameterSignatures, unresolved, callImplementations, diagnostics, mdxSemanticDiagnostics } =
-    withGraphMetadata(context, graph, true);
-  // Only experiment deltas check MDX expressions. Preserve ordinary document and mapping diagnostics.
-  const excluded = mdxSemanticDiagnostics && new Set(mdxSemanticDiagnostics);
-  const reported = excluded ? diagnostics?.filter(item => !excluded.has(item)) : diagnostics;
-  return {
-    configPath, ...(reported?.length && { diagnostics: reported }), sourceFiles,
-    nodes, edges, parameterSignatures, ...(unresolved && { unresolved, callImplementations }),
-  };
-}
-
-export function graphReport(configFile: ProjectInput, includeUnresolved = false) {
-  return withTypeScriptProject(configFile, context =>
-    graphReportFromContext(context, collectTypeScriptGraph(context, { includeUnresolved })),
-  { inputPolicy: "allow-empty" });
-}
-
-export type GraphReport = ReturnType<typeof graphReport>;
 
 export function mergeGraphDiagnostics(
   graph: CollectedGraph, projectDiagnostics: readonly ProjectDiagnostic[] = [],

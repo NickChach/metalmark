@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { gitDiffReport } from "../reporting.ts";
 import { analyzeGitDiff, type GitComparison } from "../analysis/git/git-diff.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
@@ -21,6 +22,6 @@ export const diffCommand: ProjectCommand = {
   extraUsage: " " + comparisonUsage,
   run(command, args) {
     const { values } = parseArgs({ args, options: comparisonOptions });
-    return { report: analyzeGitDiff(requireProject(command, values), gitComparison(values)) };
+    return { report: gitDiffReport(analyzeGitDiff(requireProject(command, values), gitComparison(values))) };
   },
 };

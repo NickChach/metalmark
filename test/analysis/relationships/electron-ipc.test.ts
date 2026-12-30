@@ -2,7 +2,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { buildTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
-import { compareDependencyGraphs } from "../../../src/graph/dependency-graph.ts";
+import { graphDeltaReport } from "../../../src/reporting.ts";
+import { graphChanges } from "../../../src/graph/dependency-graph.ts";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
@@ -96,7 +97,7 @@ test("traces Electron requests and events and exposes channel mismatches", () =>
   writeFileSync(join(fixture.path, "preload.ts"), preload.replace("library:search", "library:renamed"));
   const changed = buildTypeScriptGraph(config, { includeDiagnostics: true });
   expect(changed.diagnostics).toBeUndefined();
-  const delta = compareDependencyGraphs(graph, changed);
+  const delta = graphDeltaReport(graphChanges(graph, changed));
   expect(delta.addedNodeIds).toEqual(["ipc-channel:invoke:library:renamed"]);
   expect(delta.removedEdges).toEqual([{ from: preloadSearch, kind: "IPC", to: search }]);
   expect(findDependents(changed, [searchHandler], undefined, { edgeKinds: new Set(["IPC"]) }).dependents)

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport } from "../../../fixtures/analysis-reports.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 
@@ -7,7 +7,7 @@ function analyse(code: string[]) {
   using dir = createTempDirectory("symbol-keys");
   const config = writeTypeScriptProject(dir.path, { compilerOptions: { strict: true, types: [], target: "es2022" } },
     { "main.ts": code.join("\n") });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   return result;
 }

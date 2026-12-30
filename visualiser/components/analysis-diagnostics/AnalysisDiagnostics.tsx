@@ -1,4 +1,4 @@
-import type { GitDiffReport } from "../../../src/analysis/git/git-diff";
+import type { GitDiffReport } from "../../../src/reporting";
 import styles from "./analysis-diagnostics.module.css";
 
 interface AnalysisDiagnosticsProps {

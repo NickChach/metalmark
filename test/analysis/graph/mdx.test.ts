@@ -1,7 +1,8 @@
 import { join } from "node:path";
 import { createFileSystemWithLib } from "typescript/fs";
 import { expect, test } from "vitest";
-import { buildTypeScriptGraph, collectTypeScriptGraph, graphReport } from "../../../src/analysis/graph/typescript-graph.ts";
+import { graphReport } from "../../fixtures/analysis-reports.ts";
+import { buildTypeScriptGraph, collectTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
 import { renameTypeScriptFunction } from "../../../src/experiments/transformations/rename/rename-function.ts";
 import { createTypeScriptExperimentSession } from "../../../src/experiments/typescript-experiments.ts";
 import { findDependents } from "../../../src/graph/dependency-traversal.ts";

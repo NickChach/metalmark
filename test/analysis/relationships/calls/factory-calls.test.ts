@@ -1,6 +1,5 @@
 import { expect, test } from "vitest";
-import { graphReport } from "../../../../src/analysis/graph/typescript-graph.ts";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport, graphReport } from "../../../fixtures/analysis-reports.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 import { checkoutConfig } from "./checkout-config.ts";
@@ -32,7 +31,7 @@ test("follows concrete factory results through copies, destructuring, nested ret
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.unresolvedCalls).toEqual([]);
   const targets = result.calls.filter(c => c.file === "checkout.ts").map(c => [c.line, c.column, c.calleeId]);
@@ -85,7 +84,7 @@ test("rejects replaced, injected, cyclic and ambiguous factory results even when
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([
     [6, "function:checkout.ts#recursive"], [11, "function:checkout.ts#changed"],
@@ -107,7 +106,7 @@ test("visits inline object callbacks without assigning stored callbacks to the w
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.column, s.callerId, s.calleeId])).toEqual(
     [[3, 23], [3, 34], [3, 66], [4, 27], [4, 57]].map(pair => [
@@ -140,7 +139,7 @@ test("follows a single local assignment and rejects competing, indirect or late 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([4, 5, 6].map(line => [line, "function:checkout.ts#save"]));
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -164,7 +163,7 @@ test("indexes stable local expressions at declaration and at a later assignment"
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const first = "variable:checkout.ts#use::first", next = "function:checkout.ts#use::next";
   expect(result.calls.filter(s => s.line === 8).map(s => s.calleeId)).toEqual([first, next]);
@@ -198,7 +197,7 @@ test("links callbacks only when every private caller supplies the same stable va
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.line <= 11).map(s => [s.line, s.calleeId])).toEqual([
     [2, "function:checkout.ts#first"], [10, "function:checkout.ts#second"], [11, "variable:checkout.ts#arrow"],
@@ -228,7 +227,7 @@ test("uses each direct wrapper argument independently and tracks named function 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.line >= 7).map(s => [s.line, s.calleeId])).toEqual([
     [7, "function:checkout.ts#a"], [7, "function:checkout.ts#b"], [8, "function:checkout.ts#identity"],
@@ -258,7 +257,7 @@ test("does not mistake structurally identical factories or an injected result fo
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.calleeId.includes("<return>")).map(s => [s.line, s.calleeId]))
     .toEqual([[10, "property:checkout.ts#make::<return>.run"]]);
@@ -281,7 +280,7 @@ test("requires the actual object for literal methods and properties reached via 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const go = "method:api.ts#api.go", run = "property:api.ts#api.run";
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([[1, go], [1, go], [7, go], [7, run], [8, go], [8, run]]);
@@ -312,7 +311,7 @@ test("indexes an inline argument or default when a local callback invocation can
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const scoped = (name: string) => "function:checkout.ts#" + name;
   expect(result.calls.filter(s => s.calleeId.includes("::")).map(s => [s.line, s.calleeId])).toEqual([
@@ -339,7 +338,7 @@ test("checks named recursion and agrees on identical conditional bindings", () =
       "export function choose(b: boolean) { const call = b ? first : first; call(); }",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([
     [3, "variable:checkout.ts#invoke"], [7, "function:checkout.ts#first"], [6, "variable:checkout.ts#invoke"],
@@ -365,7 +364,7 @@ test("checks competing object implementations before accepting a structurally co
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.calleeId.endsWith(".run") || s.calleeId.endsWith(".start"))
     .map(s => [s.line, s.calleeId])).toEqual([[10, "method:checkout.ts#make::<return>.run"]]);
@@ -392,7 +391,7 @@ test("links statically selected readonly tuple entries without using a mutable o
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.calleeId])).toEqual([[5, "function:checkout.ts#a"], [6, "function:checkout.ts#b"]]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual(
@@ -416,7 +415,7 @@ test("resolves a finite computed key only when every possible slot supplies the 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.map(s => [s.line, s.column, s.calleeId])).toEqual([
     [6, 3, "function:checkout.ts#first"], [6, 16, "function:checkout.ts#first"],
@@ -441,7 +440,7 @@ test("records immediate invocations, their stable arguments and both execution o
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.unresolvedCalls).toEqual([]);
   const run = "function:checkout.ts#run";
@@ -470,7 +469,7 @@ test("agrees across immutable aliases of the same callable, including multiple r
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.calleeId === "variable:checkout.ts#task").map(s => s.line)).toEqual([2, 9]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([[3, "dynamic"]]);
@@ -499,7 +498,7 @@ test("follows each factory's own supplied fields, nested wrappers and closed des
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const a = "function:checkout.ts#a", b = "function:checkout.ts#b";
   expect(result.calls.filter(s => s.calleeId === a || s.calleeId === b).map(s => [s.line, s.calleeId])).toEqual([
@@ -525,7 +524,7 @@ test("requires a concrete spread, unique key and constructed class for result tr
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const a = "function:checkout.ts#a", b = "function:checkout.ts#b";
   expect(result.calls.filter(s => s.calleeId === a || s.calleeId === b).map(s => [s.line, s.calleeId]))
@@ -559,7 +558,7 @@ test("follows a field preserved by every return path and rejects a conflicting r
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.calleeId.endsWith("::run") || s.calleeId.endsWith("#other"))
     .map(s => [s.line, s.calleeId])).toEqual([[15, "function:checkout.ts#make::run"]]);
@@ -586,7 +585,7 @@ test("uses a method's own receiver through nested returns and rejects injected f
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.calleeId.endsWith(".run")).map(s => [s.line, s.calleeId])).toEqual([
     [9, "method:checkout.ts#make::<return>.run"],
@@ -623,7 +622,7 @@ test("distinguishes concrete async results, native wrappers and injected or assi
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.calleeId === "function:checkout.ts#local").map(s => s.line)).toEqual([10, 11, 12]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination])).toEqual([
@@ -652,7 +651,7 @@ test("resolves guarded functions, defaults and nested destructuring only from st
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const a = "function:checkout.ts#first", b = "function:checkout.ts#second";
   expect(result.calls.filter(s => s.calleeId === a || s.calleeId === b).map(s => [s.line, s.calleeId])).toEqual([
@@ -682,7 +681,7 @@ test("accounts for writes through member aliases, escaped objects and unindexed 
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([]);
   expect(result.unresolvedCalls?.map(s => [s.line, s.destination, s.reason])).toEqual([
@@ -717,7 +716,7 @@ test("propagates writes at known call sites even when the mutator has other poss
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls.filter(s => s.file === "checkout.ts" && s.line > 8).map(s => [s.line, s.calleeId])).toEqual([
     [9, "function:checkout.ts#second"], [10, "function:checkout.ts#second"], [11, "function:checkout.ts#first"],

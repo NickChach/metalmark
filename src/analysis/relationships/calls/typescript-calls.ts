@@ -1,4 +1,3 @@
-import type { GlobalConstructorEvidence } from "../../../graph/dependency-graph.ts";
 import { callCandidates, type CallImplementation } from "./typescript-call-candidates.ts";
 import { SyntaxKind, type Node } from "typescript/ast";
 import {
@@ -20,15 +19,6 @@ import {
 import type { ProjectInput } from "../../../project/project-input.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../project/typescript-project.ts";
 import { genericCallDependencies } from "../types/typescript-generic-call-dependencies.ts";
-
-interface ResolvedCall {
-  globalConstructor?: GlobalConstructorEvidence;
-  callerId: string;
-  calleeId: string;
-  file: string;
-  line: number;
-  column: number;
-}
 
 export function collectTypeScriptCalls(
   context: TypeScriptProjectContext, index: TypeScriptDeclarationIndex,
@@ -157,10 +147,7 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     return {
       ...metadata,
       ...(projection?.diagnostics?.length && { diagnostics: [...(metadata.diagnostics ?? []), ...projection.diagnostics] }),
-      ...(unresolvedCalls && { unresolvedCalls, callImplementations }),
-      calls: relationships.map(
-        ({ from, to, evidence }): ResolvedCall => ({ callerId: from, calleeId: to, ...evidence }),
-      ),
+      unresolvedCalls, callImplementations, relationships,
     };
   });
 }

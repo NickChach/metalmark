@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { buildTypeScriptGraph } from "../../../../src/analysis/graph/typescript-graph.ts";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport } from "../../../fixtures/analysis-reports.ts";
 import { findDependents } from "../../../../src/graph/dependency-traversal.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
@@ -26,7 +26,7 @@ test("attributes calls in inline JSX callbacks to the enclosing component and pr
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   expect(result.calls).toEqual([[6, 23], [7, 50], [8, 31], [9, 17]].map(([line, column]) => ({
     callerId: "function:view.tsx#Panel", calleeId: "function:view.tsx#save", file: "view.tsx", line, column,
@@ -54,7 +54,7 @@ test("visits alternative callback bodies without picking a runtime branch", () =
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(project, { includeUnresolved: true });
+  const result = callReport(project, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const owner = "function:checkout.ts#use";
   expect(result.calls.map(s => [s.line, s.callerId, s.calleeId])).toEqual([
@@ -78,7 +78,7 @@ test("attributes calls in directly default-exported functions to their files", (
     "expression.ts": 'import { helper } from "./helper";\nexport default (function () { return helper(); });',
   });
   const target = "function:helper.ts#helper";
-  expect(resolveTypeScriptCalls(config).calls).toEqual([
+  expect(callReport(config).calls).toEqual([
     { callerId: "function:arrow.ts#<file>::default", calleeId: target, file: "arrow.ts", line: 2, column: 26 },
     { callerId: "function:arrow.ts#<file>::default", calleeId: target, file: "arrow.ts", line: 2, column: 47 },
     { callerId: "file:arrow.ts", calleeId: target, file: "arrow.ts", line: 2, column: 26 },
@@ -114,7 +114,7 @@ test("tracks local functions and file calls while respecting shadowing and the p
     ].join("\n"),
   });
 
-  expect(resolveTypeScriptCalls(configPath)).toEqual({
+  expect(callReport(configPath)).toEqual({
     configPath,
     diagnostics: [{
       code: "TS2304", severity: "error", message: "Cannot find name 'missing'.",
@@ -160,7 +160,7 @@ test("attributes calls inside inline callbacks to their enclosing symbols", () =
     ].join("\n"),
   });
 
-  expect(resolveTypeScriptCalls(configPath).calls.map(({ callerId, calleeId, line, column }) => (
+  expect(callReport(configPath).calls.map(({ callerId, calleeId, line, column }) => (
     [callerId, calleeId, line, column]
   ))).toEqual([
     ["function:checkout.ts#formatAll", "function:pricing.ts#formatAmount", 3, 32],
@@ -183,7 +183,7 @@ test("visits computed method names and superclass expressions in the outer funct
     ].join("\n"),
   });
 
-  const { calls } = resolveTypeScriptCalls(configPath);
+  const { calls } = callReport(configPath);
   expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     ["function:checkout.ts#build", "function:checkout.ts#key", 5],
     ["function:checkout.ts#build", "function:checkout.ts#makeBase", 6],
@@ -207,7 +207,7 @@ test("attributes calls in directly returned object members to their enclosing sy
     ].join("\n"),
   });
 
-  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  const { calls, diagnostics } = callReport(configPath);
   expect(diagnostics).toBeUndefined();
   expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     ["function:checkout.ts#build", "function:checkout.ts#key", 5],
@@ -240,7 +240,7 @@ test("attributes class initialization calls to the top-level class", () => {
     ].join("\n"),
   });
 
-  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  const { calls, diagnostics } = callReport(configPath);
   expect(diagnostics).toBeUndefined();
   expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     ["class:checkout.ts#Child", "function:checkout.ts#decorate", 6],
@@ -264,7 +264,7 @@ test("traces calls in functions assigned directly to class fields", () => {
       "export function checkout(cart: Cart) { return cart.total(); }",
     ].join("\n"),
   });
-  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  const { calls, diagnostics } = callReport(configPath);
   expect(diagnostics).toBeUndefined();
   const cart = "class:checkout.ts#Cart";
   const total = "property:checkout.ts#Cart%23total";
@@ -302,7 +302,7 @@ test("attributes decorator factory calls on class members to the class", () => {
     ].join("\n"),
   });
 
-  const { calls, diagnostics } = resolveTypeScriptCalls(configPath);
+  const { calls, diagnostics } = callReport(configPath);
   expect(diagnostics).toBeUndefined();
   expect(calls.filter(({ calleeId }) => calleeId === "function:checkout.ts#decorate")).toEqual(
     [4, 6, 8].map(line => ({
@@ -323,7 +323,7 @@ test("attributes calls in nested destructuring defaults to the bindings they sup
     ].join("\n"),
   });
 
-  const { calls } = resolveTypeScriptCalls(configPath);
+  const { calls } = callReport(configPath);
   expect(calls.map(({ callerId, calleeId }) => [callerId, calleeId])).toEqual([
     ["variable:checkout.ts#a", "function:checkout.ts#leaf"],
     ["variable:checkout.ts#a", "function:checkout.ts#pair"],

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
+import type { GraphReport } from "../../../src/reporting.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";

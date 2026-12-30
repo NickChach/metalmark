@@ -10,7 +10,7 @@ export function removeTypeScriptImport(configFile: ExperimentInput, location: st
     throw new Error("--remove-import requires a file, line, and column in the form <file>:<line>:<column>.");
   }
 
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const source = findProjectSource(context, match[1]);
     if (source) {
       for (const node of source.statements) {
@@ -24,5 +24,5 @@ export function removeTypeScriptImport(configFile: ExperimentInput, location: st
     }
     throw new Error(`No static import starts at ${location} in the selected TypeScript project.`);
   });
-  return { ...report, operation: "remove-import", location };
+  return { ...result, transformation: { kind: "remove-import", location } as const };
 }

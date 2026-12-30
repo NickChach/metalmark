@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { impactReport } from "../reporting.ts";
 import { dependencyKinds } from "../graph/dependency-graph.ts";
 import { findDependents, findDependentsByTarget, UnknownSymbolIdError } from "../graph/dependency-traversal.ts";
 import { projectOptions, requireProject, unknownSymbolResult, type ProjectCommand } from "./project-command.ts";
@@ -41,13 +42,8 @@ export const impactCommand: ProjectCommand = {
     const findImpact = values["per-target"] ? findDependentsByTarget : findDependents;
     const metadata = { configPath: graph.configPath, diagnostics: graph.diagnostics };
     try {
-      return {
-        report: {
-          ...metadata,
-          ...(options.edgeKinds && { edgeKinds: [...options.edgeKinds].sort() }),
-          ...findImpact(graph, values.symbol, maxDepth, options),
-        },
-      };
+      const impact = findImpact(graph, values.symbol, maxDepth, options);
+      return { report: impactReport(metadata, impact, options.edgeKinds) };
     } catch (error) {
       if (!(error instanceof UnknownSymbolIdError) || !graph.diagnostics) throw error;
       return unknownSymbolResult(error, metadata);

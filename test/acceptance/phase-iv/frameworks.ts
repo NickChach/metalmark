@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
+import type { GraphReport } from "../../../src/reporting.ts";
 import type { DependencyEdge } from "../../../src/graph/dependency-graph.ts";
 import { writeTypeScriptProject } from "../../fixtures/write-typescript-project.ts";
 import { createTempDirectory, project, report } from "./project.ts";

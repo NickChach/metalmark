@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { inspectionReport, symbolReport } from "./reporting.ts";
 import { UnknownSymbolIdError } from "./graph/dependency-traversal.ts";
 import { callsCommand } from "./cli/calls-command.ts";
 import { cyclesCommand } from "./cli/cycles-command.ts";
@@ -14,10 +15,13 @@ import { inspectTypeScriptProject } from "./project/project-inspection.ts";
 import { listTypeScriptSymbols } from "./analysis/symbols/typescript-symbols.ts";
 
 const commands = new Map<string, ProjectCommand>([
-  ["inspect", projectCommand("Show the configuration and source files TypeScript loaded.", inspectTypeScriptProject)],
+  ["inspect", projectCommand(
+    "Show the configuration and source files TypeScript loaded.",
+    config => inspectionReport(inspectTypeScriptProject(config)),
+  )],
   ["symbols", projectCommand(
     "List top-level symbols, scoped callables, class methods, and enum members.",
-    listTypeScriptSymbols,
+    config => symbolReport(listTypeScriptSymbols(config)),
   )],
   ["calls", callsCommand],
   ["graph", graphCommand],

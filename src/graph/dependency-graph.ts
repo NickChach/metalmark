@@ -67,19 +67,6 @@ export function graphChanges(
   };
 }
 
-export function graphDeltaReport(changes: ReturnType<typeof graphChanges>) {
-  const edgeIdentity = ({ from, kind, to }: DependencyEdge): Dependency => ({ from, kind, to });
-  return {
-    ...changes,
-    addedEdges: changes.addedEdges.map(edgeIdentity),
-    removedEdges: changes.removedEdges.map(edgeIdentity),
-  };
-}
-
-export function compareDependencyGraphs(baseline: DependencyGraph<{ id: string }>, modified: DependencyGraph<{ id: string }>) {
-  return graphDeltaReport(graphChanges(baseline, modified));
-}
-
 function compareText(left: string, right: string): number {
   if (left === right) return 0;
   return left < right ? -1 : 1;

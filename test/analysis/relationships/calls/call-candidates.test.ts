@@ -2,8 +2,7 @@ import { join } from "node:path";
 import { mapperConfig, output } from "../../../acceptance/content-mappers/mapping-project.ts";
 import { panel, project } from "../../../acceptance/content-mappers/project.ts";
 import { expect, test } from "vitest";
-import { graphReport } from "../../../../src/analysis/graph/typescript-graph.ts";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport, graphReport } from "../../../fixtures/analysis-reports.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
 
@@ -12,7 +11,7 @@ const config = { compilerOptions: { strict: true, module: "ESNext", types: [] } 
 function analyse(lines: string[]) {
   using dir = createTempDirectory("candidates");
   const path = writeTypeScriptProject(dir.path, config, { "main.ts": lines.join("\n") });
-  const result = resolveTypeScriptCalls(path, { includeUnresolved: true });
+  const result = callReport(path, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   return result;
 }
@@ -169,7 +168,7 @@ test("projects implementation locations and downgrades a missing generated alter
     ]);
   expect(sites[1].resolution).toBe("partial");
   expect(sites[1].limitations).toContain("unmapped-implementation");
-  expect(resolveTypeScriptCalls(request, { includeUnresolved: true }).callImplementations)
+  expect(callReport(request, { includeUnresolved: true }).callImplementations)
     .toEqual(sites.map(({ from, ...site }) => site));
 }, 15000);
 

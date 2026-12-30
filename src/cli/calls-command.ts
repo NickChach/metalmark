@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { callsReport } from "../reporting.ts";
 import { resolveTypeScriptCalls } from "../analysis/relationships/calls/typescript-calls.ts";
 import { callEvidenceHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
@@ -12,9 +13,9 @@ export const callsCommand: ProjectCommand = {
       args, options: { ...projectOptions, "include-unresolved": { type: "boolean" } },
     });
     return {
-      report: resolveTypeScriptCalls(requireProject(command, values), {
+      report: callsReport(resolveTypeScriptCalls(requireProject(command, values), {
         includeUnresolved: values["include-unresolved"],
-      }),
+      })),
     };
   },
 };

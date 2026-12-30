@@ -1,6 +1,7 @@
 import { parseArgs } from "node:util";
+import { graphReport, snapshotReport } from "../reporting.ts";
 import { gitGraph } from "../analysis/git/git-graph.ts";
-import { graphReport } from "../analysis/graph/typescript-graph.ts";
+import { buildTypeScriptGraph } from "../analysis/graph/typescript-graph.ts";
 import { unresolvedHelp } from "./unresolved-help.ts";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
 
@@ -20,9 +21,13 @@ export const graphCommand: ProjectCommand = {
     if (revision === "" || base === "" || patch === "") throw new Error("Snapshot options require nonempty values.");
     if (base && !patch) throw new Error("--base requires --patch.");
     if (revision && patch) throw new Error("Specify either --revision or --patch.");
-    if (!revision && !patch) return { report: graphReport(requireProject(command, values), include) };
+    if (!revision && !patch) {
+      const graph = buildTypeScriptGraph(requireProject(command, values), { includeUnresolved: include, includeDiagnostics: true });
+      return { report: graphReport(graph) };
+    }
     // A historical configuration can be absent on disk.
     const project = requireProject(command, { ...values, project: values.project ?? "tsconfig.json" });
-    return { report: gitGraph(project, patch ? { base: base ?? "HEAD", patch } : { revision: revision! }, include) };
+    const graph = gitGraph(project, patch ? { base: base ?? "HEAD", patch } : { revision: revision! }, include);
+    return { report: snapshotReport(graph) };
   },
 };

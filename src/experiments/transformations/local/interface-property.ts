@@ -8,7 +8,7 @@ export function editTypeScriptInterfaceProperty(configFile: ExperimentInput, sym
   propertyType = propertyType.trim();
   if (!propertyType) throw new Error("--property-type requires a TypeScript type.");
 
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const { source, node } = findInterface(context, symbolId);
     const matches = node.members.filter(member => "name" in member && staticPropertyName(member.name as Node)?.key === property);
     const member = matches[0];
@@ -43,5 +43,5 @@ export function editTypeScriptInterfaceProperty(configFile: ExperimentInput, sym
       },
     };
   });
-  return { ...report, operation: "edit-interface-property", symbolId, property, propertyType };
+  return { ...result, transformation: { kind: "edit-interface-property", symbolId, property, propertyType } as const };
 }

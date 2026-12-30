@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { symlinkSync, unlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { test } from "node:test";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
+import type { GraphReport } from "../../../src/reporting.ts";
 import { snapshotFixture } from "../../fixtures/snapshot-fixture.ts";
 import { createTempDirectory } from "../../fixtures/temp-directory.ts";
 import { writeFixtureFiles } from "../../fixtures/write-fixture-files.ts";

@@ -5,10 +5,9 @@ import { test } from "node:test";
 import { SpanMapFeature, SpanMapFidelity } from "typescript/ast";
 import { createFileSystemLayer } from "typescript/fs";
 import { API } from "typescript/sync";
-import { collectTypeScriptGraph, type GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
-import type { resolveTypeScriptCalls } from "../../../src/analysis/relationships/calls/typescript-calls.ts";
+import type { CallsReport, GraphReport, SymbolReport } from "../../../src/reporting.ts";
+import { collectTypeScriptGraph } from "../../../src/analysis/graph/typescript-graph.ts";
 import { projectRelationships } from "../../../src/analysis/source-mapping/relationship-projection.ts";
-import type { listTypeScriptSymbols } from "../../../src/analysis/symbols/typescript-symbols.ts";
 import { sourceLocation } from "../../../src/analysis/syntax/typescript-ast.ts";
 import { withTypeScriptProject, type TypeScriptProjectContext } from "../../../src/project/typescript-project.ts";
 import {
@@ -44,8 +43,8 @@ function observation<T extends { diagnostics?: readonly unknown[] }>(...args: st
 }
 
 const graph = observation<GraphReport>("-graph");
-const symbols = observation<ReturnType<typeof listTypeScriptSymbols>>("-symbols");
-const calls = observation<ReturnType<typeof resolveTypeScriptCalls>>("-calls", "-include-unresolved");
+const symbols = observation<SymbolReport>("-symbols");
+const calls = observation<CallsReport>("-calls", "-include-unresolved");
 
 test("CM-MAPPING / compiler control verifies projections, capabilities and supplemental ownership", () => {
   using p = mappingProject();
@@ -314,7 +313,7 @@ test("CM-MAPPING / original headers and contiguous call segments survive a gener
 
 test("CM-MAPPING / a resolved original call supersedes its unresolved supplemental copy", () => {
   using p = partialProject();
-  const result = report<ReturnType<typeof resolveTypeScriptCalls>>(p.dir, "-calls", "-include-unresolved", optIn);
+  const result = report<CallsReport>(p.dir, "-calls", "-include-unresolved", optIn);
   assert.deepEqual(result.diagnostics ?? [], []);
   assert.deepEqual(result.calls.filter(c => c.file === panel && c.line === 4), [
     { callerId: "file:" + panel, calleeId: id, file: panel, line: 4, column: 1 },
@@ -324,7 +323,7 @@ test("CM-MAPPING / a resolved original call supersedes its unresolved supplement
 
 test("CM-MAPPING / a file-scope copy cannot duplicate a call owned by an original function", () => {
   using p = partialProject();
-  const calls = report<ReturnType<typeof resolveTypeScriptCalls>>(p.dir, "-calls", optIn);
+  const calls = report<CallsReport>(p.dir, "-calls", optIn);
   const graph = report<GraphReport>(p.dir, "-graph", optIn);
   const owners = graph.edges.flatMap(e => e.kind === "CALLS" && e.to === id
     ? e.evidence.filter(site => site.file === panel && site.line === 2).map(() => e.from) : []);

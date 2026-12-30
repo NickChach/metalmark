@@ -1,4 +1,5 @@
 import { parseArgs } from "node:util";
+import { changeTestsReport, symbolTestsReport } from "../reporting.ts";
 import { testsForChanges, testsForSymbols, UnknownTestTargetError } from "../analysis/test-prioritisation.ts";
 import { isMapperFailure } from "../project/content-mappers/mapper-diagnostics.ts";
 import { comparisonOptions, comparisonUsage, gitComparison } from "./diff-command.ts";
@@ -19,12 +20,12 @@ export const testsCommand: ProjectCommand = {
       }
       if (values.symbol.includes("")) throw new Error("--symbol requires a nonempty ID.");
       try {
-        return { report: testsForSymbols(config, values.symbol) };
+        return { report: symbolTestsReport(testsForSymbols(config, values.symbol)) };
       } catch (error) {
         if (!(error instanceof UnknownTestTargetError) || !error.metadata.diagnostics?.some(isMapperFailure)) throw error;
         return unknownSymbolResult(error, error.metadata);
       }
     }
-    return { report: testsForChanges(config, gitComparison(values)) };
+    return { report: changeTestsReport(testsForChanges(config, gitComparison(values))) };
   },
 };

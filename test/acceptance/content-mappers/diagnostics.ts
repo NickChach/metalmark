@@ -2,8 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { GraphReport } from "../../../src/analysis/graph/typescript-graph.ts";
-import type { testsForSymbols } from "../../../src/analysis/test-prioritisation.ts";
+import type { GraphReport, SymbolTestsReport } from "../../../src/reporting.ts";
 import type { findDependents } from "../../../src/graph/dependency-traversal.ts";
 import type { ProjectDiagnostic, ProjectReportMetadata } from "../../../src/project/typescript-project-diagnostics.ts";
 import { runCli } from "../../fixtures/run-cli.ts";
@@ -15,7 +14,7 @@ import { checkMapper, config, id, invoke, optIn, panel, project, report, tsc, va
 import { badge, controls, dynamicFiles, files } from "./vue-project.ts";
 
 type Impact = ReturnType<typeof findDependents> & ProjectReportMetadata;
-type Selection = ReturnType<typeof testsForSymbols>;
+type Selection = SymbolTestsReport;
 
 function error(file: string, line: number, column: number, code: string, message: string): ProjectDiagnostic {
   return { file, line, column, code, message, severity: "error" };

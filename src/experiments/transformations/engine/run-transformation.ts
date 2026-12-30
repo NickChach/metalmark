@@ -1,5 +1,5 @@
-import { collectTypeScriptGraph, dependencyGraphOptions, graphReportFromContext } from "../../../analysis/graph/typescript-graph.ts";
-import { graphChanges, graphDeltaReport, type DependencyEdge } from "../../../graph/dependency-graph.ts";
+import { collectTypeScriptGraph, dependencyGraphOptions, withGraphMetadata } from "../../../analysis/graph/typescript-graph.ts";
+import { graphChanges, type DependencyEdge } from "../../../graph/dependency-graph.ts";
 import { isContentMappedSource } from "../../../project/content-mappers/source-mappings.ts";
 import type { ProjectRequest } from "../../../project/project-input.ts";
 import type { TypeScriptProjectContext } from "../../../project/typescript-project.ts";
@@ -56,8 +56,8 @@ export function runSourceTransformation(
     return {
       configPath: context.configPath,
       ...compareDiagnostics(baseline.diagnostics, modified),
-      graphDelta: graphDeltaReport(changes),
-      ...(expanded && { graph: graphReportFromContext(context, graph) }),
+      graphDelta: changes,
+      ...(expanded && { graph: withGraphMetadata(context, graph, true) }),
       ...(affectedMdxReferences.length > 0 && { affectedMdxReferences }),
     };
   }, { files });

@@ -12,7 +12,7 @@ export function renameTypeScriptFunction(
 ) {
   if (!isIdentifierText(newName)) throw new Error("--rename requires a valid TypeScript identifier.");
 
-  const report = runSourceTransformation(configFile, context => {
+  const result = runSourceTransformation(configFile, context => {
     const { source, node } = findFunction(context, symbolId);
     if (!node.name) throw new Error("Rename requires a named function declaration.");
 
@@ -86,5 +86,5 @@ export function renameTypeScriptFunction(
     };
   });
 
-  return { ...report, operation: "rename", symbolId, newName, mode };
+  return { ...result, transformation: { kind: "rename", symbolId, newName, mode } as const };
 }

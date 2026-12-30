@@ -2,7 +2,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vitest";
 import { findDependents } from "../../../../src/graph/dependency-traversal.ts";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport } from "../../../fixtures/analysis-reports.ts";
 import { buildTypeScriptGraph } from "../../../../src/analysis/graph/typescript-graph.ts";
 import { singleFileProject } from "../../../fixtures/single-file-project.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
@@ -134,7 +134,7 @@ test("traces initializer calls, imported variable reads, and type queries throug
   ]);
   expect(findDependents(graph, [loader]).dependents.find(({ id }) => id === "function:checkout.ts#total"))
     .toMatchObject({ distance: 2, path: [{ kind: "READS", to: settings }, { kind: "CALLS", to: loader }] });
-  expect(resolveTypeScriptCalls(configPath).calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
+  expect(callReport(configPath).calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     [settings, loader, 2],
     ["variable:settings.ts#otherRate", loader, 4],
     ["variable:settings.ts#otherLimit", loader, 4],

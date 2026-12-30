@@ -1,8 +1,8 @@
 import type { DependencyEdge } from "../../src/graph/dependency-graph";
 import type { ImpactPathEdge } from "../../src/graph/dependency-reachability";
-import type { GitDiffReport } from "../../src/analysis/git/git-diff";
+import type { GitDiffReport } from "../../src/reporting";
 import type { GitDiffLine } from "../../src/analysis/git/diff-lines";
-import type { GraphReport } from "../../src/analysis/graph/typescript-graph";
+import type { GraphReport } from "../../src/reporting";
 
 export interface ReportSymbol {
 	id: string;

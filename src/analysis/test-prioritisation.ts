@@ -100,7 +100,7 @@ export function testsForSymbols(configFile: ProjectInput, requestedIds: readonly
   const targetIds = resolveTargetIds(graph, requestedIds, id => new UnknownTestTargetError(id, graph));
   const snapshots = [{ graph }];
   return {
-    configPath: graph.configPath, advisory: true, targetIds, diagnostics: graph.diagnostics,
+    configPath: graph.configPath, targetIds, diagnostics: graph.diagnostics,
     warnings: warnings(snapshots, !!graph.diagnostics?.length),
     tests: prioritiseTests(targetIds, snapshots),
   };
@@ -115,7 +115,7 @@ export function testsForChanges(configFile: ProjectInput, comparison: GitCompari
     { graph: before.graph, snapshot: "baseline" },
   ] as const;
   return {
-    configPath, advisory: true, comparison, targetIds,
+    configPath, comparison, targetIds,
     diagnostics: { baseline: before.diagnostics, head: after.diagnostics },
     warnings: warnings(snapshots, before.diagnostics.length + after.diagnostics.length > 0),
     tests: prioritiseTests(targetIds, snapshots),

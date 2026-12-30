@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { resolveTypeScriptCalls } from "../../../../src/analysis/relationships/calls/typescript-calls.ts";
+import { callReport } from "../../../fixtures/analysis-reports.ts";
 import { listTypeScriptSymbols } from "../../../../src/analysis/symbols/typescript-symbols.ts";
 import { createTempDirectory } from "../../../fixtures/temp-directory.ts";
 import { writeTypeScriptProject } from "../../../fixtures/write-typescript-project.ts";
@@ -21,7 +21,7 @@ test("resolves default expressions via direct imports, namespace members and a b
       "}",
     ].join("\n"),
   });
-  const result = resolveTypeScriptCalls(config, { includeUnresolved: true });
+  const result = callReport(config, { includeUnresolved: true });
   expect(result.diagnostics).toBeUndefined();
   const arrow = "function:arrow.ts#<file>::default", expression = "function:expression.ts#<file>::default";
   expect(result.calls.map(s => [s.line, s.column, s.calleeId])).toEqual([
@@ -53,7 +53,7 @@ test("maps aliases, re-exports and overloads to their original function IDs at e
     ].join("\n"),
   });
 
-  const { calls } = resolveTypeScriptCalls(configPath);
+  const { calls } = callReport(configPath);
   const callerId = "function:checkout.ts#checkout";
   const call = (calleeId: string, line: number, column: number) => ({
     callerId, calleeId, file: "checkout.ts", line, column,
@@ -97,7 +97,7 @@ test("resolves statically named calls through namespace re-exports and expressio
     ].join("\n"),
   });
 
-  const { calls } = resolveTypeScriptCalls(configPath);
+  const { calls } = callReport(configPath);
   expect(calls).toEqual([6, 7, 8, 9, 10, 11, 12, 13, 14, 15].map(line => ({
     callerId: "function:checkout.ts#checkout",
     calleeId: "function:pricing.ts#price",
@@ -120,7 +120,7 @@ test("uses the selected signature when ambient overloads live in different files
     ].join("\n"),
   });
 
-  const { calls } = resolveTypeScriptCalls(configPath);
+  const { calls } = callReport(configPath);
   expect(calls.map(({ callerId, calleeId }) => [callerId, calleeId])).toEqual([
     ["function:checkout.ts#label", "function:text.d.ts#convert"],
     ["function:checkout.ts#amount", "function:numeric.d.ts#convert"],
@@ -151,7 +151,7 @@ test("resolves calls through top-level variable bindings", () => {
   const checkout = "function:checkout.ts#checkout";
   const price = "variable:checkout.ts#price";
   const wrapped = "variable:checkout.ts#wrapped";
-  const { calls } = resolveTypeScriptCalls(configPath);
+  const { calls } = callReport(configPath);
   expect(calls.map(({ callerId, calleeId, line }) => [callerId, calleeId, line])).toEqual([
     [wrapped, price, 3],
     [wrapped, price, 3],
@@ -176,7 +176,7 @@ test("resolves wrapped awaited import literals against the actual module exports
       'export async function mutable() { let mod = await import(("./lib")); mod.work(); }',
     ].join("\n"),
   });
-  const report = resolveTypeScriptCalls(config);
+  const report = callReport(config);
   expect(report.diagnostics).toBeUndefined();
   expect(report.calls.map(({ callerId, calleeId }) => [callerId, calleeId])).toEqual([
     ["function:checkout.ts#inline", "function:lib.ts#work"],
