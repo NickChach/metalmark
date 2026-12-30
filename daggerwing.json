@@ -34,7 +34,7 @@
 			"include": ["src/reporting.ts", "src/reporting/**"]
 		},
 		"application": {
-			"description": "Coordinate reusable analysis workflows for validated inputs and delegate report construction to Reporting.",
+			"description": "Coordinate analysis workflows and dispatch experiments for validated inputs and delegate report construction to Reporting.",
 			"include": ["src/application.ts", "src/application/**"]
 		},
 		"dashboard": {
@@ -42,7 +42,7 @@
 			"include": ["src/dashboard/**"]
 		},
 		"cli": {
-			"description": "Parse arguments, run commands, launch the dashboard, emit reports to stdout and handle errors and exit codes. The CLI has no incoming dependencies or public modules.",
+			"description": "Discover commands, validate flags, delegate analytical workflows to Application, launch the dashboard, emit reports to stdout and handle errors and exit codes. The CLI has no incoming dependencies or public modules.",
 			"include": ["src/cli.ts", "src/cli/**"]
 		}
 	},
@@ -54,12 +54,12 @@
 		},
 		"graph": {
 			"component": "graph",
-			"description": "Available to analysis, changes, experiments, reporting, application, cli. Provides source identities, graph construction, traversal, comparison and cycle detection.",
+			"description": "Available to analysis, changes, experiments, reporting, application. Provides source identities, graph construction, traversal, comparison and cycle detection.",
 			"entryPoints": ["src/graph.ts", "src/graph/source-identity.ts"]
 		},
 		"project": {
 			"component": "project",
-			"description": "Available to reporting, application, dashboard, cli. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
+			"description": "Available to reporting, application, dashboard. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
 			"entryPoints": ["src/project.ts"]
 		},
 		"project-compiler": {
@@ -69,7 +69,7 @@
 		},
 		"analysis": {
 			"component": "analysis",
-			"description": "Available to changes, reporting, application, dashboard, cli. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
+			"description": "Available to changes, reporting, application, dashboard. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
 			"entryPoints": ["src/analysis.ts"]
 		},
 		"analysis-transformations": {
@@ -79,22 +79,22 @@
 		},
 		"changes": {
 			"component": "changes",
-			"description": "Available to reporting, application, dashboard, cli. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
+			"description": "Available to reporting, application, dashboard. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
 			"entryPoints": ["src/changes.ts"]
 		},
 		"experiments": {
 			"component": "experiments",
-			"description": "Available to cli, reporting. Exposes virtual edits and their result types. Overlay management and transformation machinery stay internal.",
+			"description": "Available to application, reporting. Exposes virtual edits and their result types. Overlay management and transformation machinery stay internal.",
 			"entryPoints": ["src/experiments.ts"]
 		},
 		"reports": {
 			"component": "reporting",
-			"description": "Available to application, cli, dashboard. Provides public JSON types and converters for analysis results.",
+			"description": "Available to application, dashboard. Provides public JSON types and converters for analysis results.",
 			"entryPoints": ["src/reporting.ts"]
 		},
 		"application": {
 			"component": "application",
-			"description": "Available to cli, dashboard. Provides typed analysis operations independent of CLI arguments and HTTP requests.",
+			"description": "Available to cli, dashboard. Provides typed analysis operations and experiment dispatch independent of CLI arguments and HTTP requests.",
 			"entryPoints": ["src/application.ts"]
 		},
 		"dashboard-server": {
@@ -174,14 +174,14 @@
 		{
 			"id": "graph-entry",
 			"type": "access-through",
-			"from": { "component": ["analysis", "changes", "experiments", "reporting", "application", "cli"] },
+			"from": { "component": ["analysis", "changes", "experiments", "reporting", "application"] },
 			"interface": "graph",
 			"rationale": "Expose graph operations and identities while keeping individual algorithms private."
 		},
 		{
 			"id": "project-entry",
 			"type": "access-through",
-			"from": { "component": ["reporting", "application", "dashboard", "cli"] },
+			"from": { "component": ["reporting", "application", "dashboard"] },
 			"interface": "project",
 			"rationale": "Adapters and reporting use project requests, inspection and metadata without managing compiler sessions."
 		},
@@ -195,7 +195,7 @@
 		{
 			"id": "analysis-entry",
 			"type": "access-through",
-			"from": { "component": ["changes", "reporting", "application", "dashboard", "cli"] },
+			"from": { "component": ["changes", "reporting", "application", "dashboard"] },
 			"interface": "analysis",
 			"rationale": "Consumers use analysis results without importing collectors or transformation helpers."
 		},
@@ -232,7 +232,7 @@
 			"type": "allow-only",
 			"scope": "cross-component",
 			"from": { "component": "application" },
-			"to": { "component": ["reporting", "changes", "analysis", "project", "graph"] },
+			"to": { "component": ["reporting", "changes", "experiments", "analysis", "project", "graph"] },
 			"rationale": "Application coordinates analysis and report construction independently of CLI output and dashboard transport."
 		},
 		{
@@ -241,6 +241,14 @@
 			"from": { "all": true },
 			"interface": "application",
 			"rationale": "Consumers use typed operations while workflow implementation details stay inside Application."
+		},
+		{
+			"id": "cli-dependencies",
+			"type": "allow-only",
+			"scope": "cross-component",
+			"from": { "component": "cli" },
+			"to": { "component": ["application", "dashboard"] },
+			"rationale": "The CLI delegates analytical workflows and report construction to Application and launches the dashboard through its server interface."
 		},
 		{
 			"id": "dashboard-dependencies",
