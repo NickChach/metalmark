@@ -1,14 +1,12 @@
 import { parseArgs } from "node:util";
-import { changeTestsReport, symbolTestsReport } from "../reporting.ts";
-import { testsForChanges, testsForSymbols, UnknownTestTargetError } from "../changes.ts";
-import { isMapperFailure } from "../project.ts";
+import { queryTests } from "../application.ts";
 import { comparisonOptions, comparisonUsage, gitComparison } from "./diff-command.ts";
-import { requireProject, unknownSymbolResult, type ProjectCommand } from "./project-command.ts";
+import { requireProject, type CommandResult, type ProjectCommand } from "./project-command.ts";
 
 export const testsCommand: ProjectCommand = {
   description: "Prioritise test files for symbols or Git changes with dependency paths. Defaults to HEAD versus WORKTREE.",
   extraUsage: " [--symbol <id> ... | " + comparisonUsage + "]",
-  run(command, args) {
+  run(command, args): CommandResult {
     const { values } = parseArgs({
       args,
       options: { ...comparisonOptions, symbol: { type: "string", multiple: true } },
@@ -19,13 +17,8 @@ export const testsCommand: ProjectCommand = {
         throw new Error("Specify either --symbol or Git comparison options.");
       }
       if (values.symbol.includes("")) throw new Error("--symbol requires a nonempty ID.");
-      try {
-        return { report: symbolTestsReport(testsForSymbols(config, values.symbol)) };
-      } catch (error) {
-        if (!(error instanceof UnknownTestTargetError) || !error.metadata.diagnostics?.some(isMapperFailure)) throw error;
-        return unknownSymbolResult(error, error.metadata);
-      }
     }
-    return { report: changeTestsReport(testsForChanges(config, gitComparison(values))) };
+    const report = queryTests(config, values.symbol ? { targetIds: values.symbol } : gitComparison(values));
+    return "error" in report ? { report, exitCode: 1 } : { report };
   },
 };

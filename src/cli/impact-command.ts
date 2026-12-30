@@ -1,12 +1,11 @@
 import { parseArgs } from "node:util";
-import { queryImpact } from "../application.ts";
-import { dependencyKinds } from "../graph.ts";
-import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
+import { impactEdgeKinds, queryImpact } from "../application.ts";
+import { projectOptions, requireProject, type CommandResult, type ProjectCommand } from "./project-command.ts";
 
 export const impactCommand: ProjectCommand = {
   description: "Find direct and transitive dependents of selected symbols, files, or packages.",
   extraUsage: " --symbol <id> [--symbol <id> ...] [--max-depth <n>] [--edge-kind <kind> ...] [--per-target] [--no-paths]",
-  run(command, args) {
+  run(command, args): CommandResult {
     const { values } = parseArgs({
       args,
       options: {
@@ -27,8 +26,8 @@ export const impactCommand: ProjectCommand = {
       throw new Error("--max-depth must be a non-negative safe integer.");
     }
     const edgeKinds = values["edge-kind"]?.map(value => {
-      const kind = dependencyKinds.find(kind => kind === value);
-      if (!kind) throw new Error(`Unknown edge kind "${value}". Expected one of ${dependencyKinds.join(", ")}.`);
+      const kind = impactEdgeKinds.find(kind => kind === value);
+      if (!kind) throw new Error(`Unknown edge kind "${value}". Expected one of ${impactEdgeKinds.join(", ")}.`);
       return kind;
     });
     const report = queryImpact(project, {

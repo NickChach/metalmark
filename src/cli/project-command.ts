@@ -1,24 +1,15 @@
 import { existsSync } from "node:fs";
 import { parseArgs } from "node:util";
-import { unknownSymbolReport, type CommandReport } from "../reporting.ts";
-import type { UnknownSymbolIdError } from "../graph.ts";
-import type { ProjectRequest, ProjectReportMetadata } from "../project.ts";
+import type { AnalysisReport, AnalysisProject } from "../application.ts";
 
 export const projectOptions = {
   project: { type: "string" },
   "run-external-code": { type: "boolean" },
 } as const;
 
-interface CommandResult {
-  report: CommandReport;
+export interface CommandResult {
+  report: AnalysisReport;
   exitCode?: number;
-}
-
-export function unknownSymbolResult(error: UnknownSymbolIdError, metadata: ProjectReportMetadata): CommandResult {
-  return {
-    exitCode: 1,
-    report: unknownSymbolReport(metadata, error),
-  };
 }
 
 export interface ProjectCommand {
@@ -29,16 +20,16 @@ export interface ProjectCommand {
 
 export function requireProject(
   command: string, values: { project?: string; "run-external-code"?: boolean },
-): ProjectRequest {
+) {
   const configFile = values.project ?? (existsSync("tsconfig.json") ? "tsconfig.json" : undefined);
   if (!configFile) throw new Error(`Run metalmark -${command} in a directory with tsconfig.json or specify -project <tsconfig.json>.`);
-  return { configFile, runExternalCode: values["run-external-code"] === true };
+  return { configFile, runExternalCode: values["run-external-code"] === true } satisfies AnalysisProject;
 }
 
-export function projectCommand(description: string, query: (project: ProjectRequest) => CommandReport): ProjectCommand {
+export function projectCommand(description: string, query: (project: AnalysisProject) => AnalysisReport): ProjectCommand {
   return {
     description,
-    run(command, args) {
+    run(command, args): CommandResult {
       const { values } = parseArgs({ args, options: projectOptions });
       return { report: query(requireProject(command, values)) };
     },

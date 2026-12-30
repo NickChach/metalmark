@@ -1,8 +1,7 @@
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
-import { projectRequest } from "../project.ts";
 import { serveDashboard } from "../dashboard/server.ts";
 
 export const visualiserCommand: ProjectCommand = {
@@ -22,7 +21,8 @@ export const visualiserCommand: ProjectCommand = {
       throw new Error("-port must be an integer between 0 and 65535.");
     }
 
-    const project = values.sample ? undefined : projectRequest(requireProject(command, values));
+    const request = values.sample ? undefined : requireProject(command, values);
+    const project = request && { ...request, configFile: resolve(request.configFile) };
     if (project && !existsSync(project.configFile)) throw new Error(`Project configuration not found: ${project.configFile}`);
     const directory = join(import.meta.dirname, "../../dist/visualiser");
     await serveDashboard(directory, project, Number(values.port ?? 3000));

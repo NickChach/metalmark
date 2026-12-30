@@ -1,12 +1,7 @@
 import { parseArgs } from "node:util";
-import { experimentReport } from "../reporting.ts";
-import {
-  type ExperimentInput, type TransformationMode, deleteTypeScriptFunction, replaceTypeScriptParameters,
-  editTypeScriptInterfaceProperty, removeTypeScriptImport, experimentWithTypeScriptReturnType,
-  moveTypeScriptFunction, renameTypeScriptFunction,
-} from "../experiments.ts";
+import { queryExperiment, type ExperimentRequest, type ExperimentOperation } from "../application.ts";
 import { unresolvedHelp } from "./unresolved-help.ts";
-import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectOptions, requireProject, type CommandResult, type ProjectCommand } from "./project-command.ts";
 
 const transformationFlags = {
   "return-type": { type: "string", usage: " <type>" },
@@ -20,16 +15,7 @@ const transformationFlags = {
 
 const transformationNames = Object.keys(transformationFlags) as (keyof typeof transformationFlags)[];
 
-type ExperimentOperation =
-  | { kind: "remove-import"; location: string }
-  | ({ symbol: string } & (
-    | { kind: "return-type" | "parameters"; text: string }
-    | { kind: "delete-function" }
-    | { kind: "interface-property"; property: string; propertyType: string }
-    | { kind: "rename" | "move-to"; target: string; mode: TransformationMode }
-  ));
-
-function parseExperiment(command: string, args: string[]): { configFile: ExperimentInput; operation: ExperimentOperation } {
+function parseExperiment(command: string, args: string[]): { project: ExperimentRequest; operation: ExperimentOperation } {
   const { values } = parseArgs({
     args,
     options: {
@@ -42,11 +28,11 @@ function parseExperiment(command: string, args: string[]): { configFile: Experim
       ...transformationFlags,
     },
   });
-  const configFile = {
+  const project = {
     ...requireProject(command, values),
     includeGraph: values["include-graph"], includeUnresolved: values["include-unresolved"],
   };
-  if (configFile.includeUnresolved && !configFile.includeGraph) {
+  if (project.includeUnresolved && !project.includeGraph) {
     throw new Error("--include-unresolved requires --include-graph for experiments.");
   }
   const selected = transformationNames.filter(name => values[name] !== undefined);
@@ -65,23 +51,23 @@ function parseExperiment(command: string, args: string[]): { configFile: Experim
   }
   if (kind === "remove-import") {
     if (symbol !== undefined) throw new Error("--remove-import selects its target by location.");
-    return { configFile, operation: { kind, location: values[kind]! } };
+    return { project, operation: { kind, location: values[kind]! } };
   }
   if (!symbol) throw new Error("The experiment command requires --symbol <id> for this transformation.");
 
   // The selected flag has a defined value, including an empty parameter list.
   switch (kind) {
     case "delete-function":
-      return { configFile, operation: { kind, symbol } };
+      return { project, operation: { kind, symbol } };
     case "return-type":
     case "parameters":
-      return { configFile, operation: { kind, symbol, text: values[kind]! } };
+      return { project, operation: { kind, symbol, text: values[kind]! } };
     case "interface-property":
       if (propertyType === undefined) throw new Error("--interface-property requires --property-type <type>.");
-      return { configFile, operation: { kind, symbol, property: values[kind]!, propertyType } };
+      return { project, operation: { kind, symbol, property: values[kind]!, propertyType } };
     case "rename":
     case "move-to":
-      return { configFile, operation: { kind, symbol, target: values[kind]!, mode: mode ?? "isolated" } };
+      return { project, operation: { kind, symbol, target: values[kind]!, mode: mode ?? "isolated" } };
   }
 }
 
@@ -92,27 +78,8 @@ export const experimentCommand: ProjectCommand = {
     + "\n" + unresolvedHelp
     + "\n  Example: metalmark -experiment -remove-import src/app.ts:1:1 -include-graph",
   extraUsage: " [--include-graph [--include-unresolved]] [--symbol <id>] (" + transformationNames.map(name => "--" + name + transformationFlags[name].usage).join(" | ") + ")",
-  run(command, args) {
-    const { configFile, operation } = parseExperiment(command, args);
-    return { report: experimentReport(runExperiment(configFile, operation)) };
+  run(command, args): CommandResult {
+    const { project, operation } = parseExperiment(command, args);
+    return { report: queryExperiment(project, operation) };
   },
 };
-
-function runExperiment(configFile: ExperimentInput, operation: ExperimentOperation) {
-  switch (operation.kind) {
-    case "remove-import":
-      return removeTypeScriptImport(configFile, operation.location);
-    case "delete-function":
-      return deleteTypeScriptFunction(configFile, operation.symbol);
-    case "return-type":
-      return experimentWithTypeScriptReturnType(configFile, operation.symbol, operation.text);
-    case "parameters":
-      return replaceTypeScriptParameters(configFile, operation.symbol, operation.text);
-    case "interface-property":
-      return editTypeScriptInterfaceProperty(configFile, operation.symbol, operation.property, operation.propertyType);
-    case "rename":
-      return renameTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode);
-    case "move-to":
-      return moveTypeScriptFunction(configFile, operation.symbol, operation.target, operation.mode);
-  }
-}

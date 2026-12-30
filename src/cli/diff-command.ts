@@ -1,7 +1,6 @@
 import { parseArgs } from "node:util";
-import { compareChanges } from "../application.ts";
-import type { GitComparison } from "../changes.ts";
-import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
+import { compareChanges, type ChangeComparison } from "../application.ts";
+import { projectOptions, requireProject, type CommandResult, type ProjectCommand } from "./project-command.ts";
 
 export const comparisonUsage = "[--base <revision>] [--head <revision|INDEX|WORKTREE> | --patch <path>]";
 export const comparisonOptions = {
@@ -11,7 +10,7 @@ export const comparisonOptions = {
   patch: { type: "string" },
 } as const;
 
-export function gitComparison({ base = "HEAD", head, patch }: { base?: string; head?: string; patch?: string }): GitComparison {
+export function gitComparison({ base = "HEAD", head, patch }: { base?: string; head?: string; patch?: string }): ChangeComparison {
   if (head !== undefined && patch !== undefined) throw new Error("Specify either --head or --patch.");
   if (!base || head === "" || patch === "") throw new Error("Git comparison options require nonempty values.");
   return patch ? { base, patch } : { base, head: head ?? "WORKTREE" };
@@ -20,7 +19,7 @@ export function gitComparison({ base = "HEAD", head, patch }: { base?: string; h
 export const diffCommand: ProjectCommand = {
   description: "Compare declarations and their impact across two Git snapshots.",
   extraUsage: " " + comparisonUsage,
-  run(command, args) {
+  run(command, args): CommandResult {
     const { values } = parseArgs({ args, options: comparisonOptions });
     return { report: compareChanges(requireProject(command, values), gitComparison(values)) };
   },

@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
-import { inspectionReport, symbolReport } from "./reporting.ts";
-import { UnknownSymbolIdError } from "./graph.ts";
+import { inspectProject, isUnknownSymbolError, querySymbols } from "./application.ts";
 import { callsCommand } from "./cli/calls-command.ts";
 import { cyclesCommand } from "./cli/cycles-command.ts";
 import { diffCommand } from "./cli/diff-command.ts";
@@ -11,17 +10,15 @@ import { testsCommand } from "./cli/tests-command.ts";
 import { projectCommand, type ProjectCommand } from "./cli/project-command.ts";
 import { visualiserCommand } from "./cli/visualiser-command.ts";
 import { graphCommand } from "./cli/graph-command.ts";
-import { inspectTypeScriptProject } from "./project.ts";
-import { listTypeScriptSymbols } from "./analysis.ts";
 
 const commands = new Map<string, ProjectCommand>([
   ["inspect", projectCommand(
     "Show the configuration and source files TypeScript loaded.",
-    config => inspectionReport(inspectTypeScriptProject(config)),
+    inspectProject,
   )],
   ["symbols", projectCommand(
     "List top-level symbols, scoped callables, class methods, and enum members.",
-    config => symbolReport(listTypeScriptSymbols(config)),
+    querySymbols,
   )],
   ["calls", callsCommand],
   ["graph", graphCommand],
@@ -75,8 +72,8 @@ try {
     }
   }
 } catch (error) {
-  if (error instanceof UnknownSymbolIdError) {
-      console.error(`${error.message} Use the symbols command for symbol IDs or the graph command for all node IDs.`);
+  if (isUnknownSymbolError(error)) {
+    console.error(`${error.message} Use the symbols command for symbol IDs or the graph command for all node IDs.`);
   } else {
     console.error(error instanceof Error ? error.message : error);
   }

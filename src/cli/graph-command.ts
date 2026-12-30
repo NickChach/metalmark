@@ -1,9 +1,7 @@
 import { parseArgs } from "node:util";
-import { snapshotReport } from "../reporting.ts";
-import { gitGraph } from "../changes.ts";
-import { queryGraph } from "../application.ts";
+import { queryGraph, querySnapshot } from "../application.ts";
 import { unresolvedHelp } from "./unresolved-help.ts";
-import { projectOptions, requireProject, type ProjectCommand } from "./project-command.ts";
+import { projectOptions, requireProject, type CommandResult, type ProjectCommand } from "./project-command.ts";
 
 export const graphCommand: ProjectCommand = {
   description: "Read the project on disk without Git, or select a Git tree and include snapshot metadata."
@@ -12,7 +10,7 @@ export const graphCommand: ProjectCommand = {
     + "\n" + unresolvedHelp
     + "\n  Example: metalmark -graph -revision HEAD~1 -include-unresolved",
   extraUsage: " [--include-unresolved] [--revision <revision|INDEX|WORKTREE> | [--base <revision>] --patch <path>]",
-  run(command, args) {
+  run(command, args): CommandResult {
     const { values } = parseArgs({ args, options: {
       ...projectOptions, "include-unresolved": { type: "boolean" },
       revision: { type: "string" }, base: { type: "string" }, patch: { type: "string" },
@@ -26,7 +24,7 @@ export const graphCommand: ProjectCommand = {
     }
     // A historical configuration can be absent on disk.
     const project = requireProject(command, { ...values, project: values.project ?? "tsconfig.json" });
-    const graph = gitGraph(project, patch ? { base: base ?? "HEAD", patch } : { revision: revision! }, include);
-    return { report: snapshotReport(graph) };
+    const selection = patch ? { base: base ?? "HEAD", patch } : { revision: revision! };
+    return { report: querySnapshot(project, selection, include) };
   },
 };
