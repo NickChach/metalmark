@@ -453,6 +453,8 @@ The [scenario inventory](reporting/fixtures.ts) covers the nine JSON commands. T
 separate browser checks. The [expected documents](reporting/expected/) capture the built CLI at d83af70 before MET-28.
 Only the temporary project path, repository directory name and Git tree ID are supplied by the fixture. Review changes
 to these documents as public API changes. The audit never regenerates them.
+The [type check](reporting/report-types.ts) compiles each fixture as a TypeScript literal against its exported
+report type. Register new scenarios there so omitted keys and literal discriminants are checked alongside the CLI output.
 
 The architecture cases require a bound Reporting entry point, complete Reporting rules and no confirmed violations.
 Other rules may remain indeterminate. A child process uses Node's module mocks to observe exported converter functions

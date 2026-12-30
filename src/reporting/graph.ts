@@ -32,13 +32,13 @@ export function impactReport(
   edgeKinds?: ReadonlySet<DependencyKind>,
 ) {
   return {
-    configPath, diagnostics, ...(edgeKinds && { edgeKinds: [...edgeKinds].sort() }),
+    configPath, ...(diagnostics && { diagnostics }), ...(edgeKinds && { edgeKinds: [...edgeKinds].sort() }),
     targetIds: impact.targetIds, ...("byTarget" in impact ? { byTarget: impact.byTarget } : { dependents: impact.dependents }),
   };
 }
 
 export function cyclesReport({ configPath, diagnostics }: ProjectReportMetadata, cycles: ReturnType<typeof findDependencyCycles>) {
-  return { configPath, diagnostics, cycles };
+  return { configPath, ...(diagnostics && { diagnostics }), cycles };
 }
 
 export function unknownSymbolReport({ configPath, diagnostics }: ProjectReportMetadata, error: UnknownSymbolIdError) {

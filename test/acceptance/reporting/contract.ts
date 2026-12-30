@@ -1,4 +1,5 @@
 export const inventory = {
+  "report-types.ts": ["every expected JSON document satisfies its exported report type"],
   "reports.ts": [
     "inspect", "symbols", "calls", "calls-expanded", "graph", "graph-expanded", "graph-revision",
     "impact", "impact-filtered", "cycles", "tests", "tests-changes", "diff",

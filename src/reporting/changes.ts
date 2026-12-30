@@ -9,7 +9,7 @@ export function gitDiffReport(result: ReturnType<typeof analyzeGitDiff>) {
 
 export function symbolTestsReport(result: ReturnType<typeof testsForSymbols>) {
   const { configPath, targetIds, diagnostics, warnings, tests } = result;
-  return { configPath, advisory: true as const, targetIds, diagnostics, warnings, tests };
+  return { configPath, advisory: true as const, targetIds, ...(diagnostics && { diagnostics }), warnings, tests };
 }
 
 export function changeTestsReport(result: ReturnType<typeof testsForChanges>) {
