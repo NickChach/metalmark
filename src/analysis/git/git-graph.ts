@@ -22,11 +22,12 @@ export function gitGraph(request: ProjectRequest, selection: Selection, includeU
     return { snapshot: snapshots.patch(baseTree, patch, scratch.path), base, baseTree, patch };
   }
   const { snapshot, ...metadata } = select(selection);
-  const configPath = snapshot.resolveProject(requestedPath);
-  if (snapshot.read(configPath) === undefined) {
+  const project = snapshot.resolveProject(requestedPath);
+  const { configPath } = project;
+  if (!project.hasConfig) {
     throw new Error(`The selected snapshot does not contain the project configuration at ${configPath}.`);
   }
-  const runExternalCode = request.runExternalCode && mapperPermission(configPath, snapshot, requestedPath);
+  const runExternalCode = request.runExternalCode && mapperPermission(project, requestedPath);
   return withTypeScriptProject({ configFile: configPath, runExternalCode }, context => ({
     ...withGraphMetadata(context, collectTypeScriptGraph(context, { includeUnresolved }), true),
     snapshot: { repository: basename(root), ...metadata },

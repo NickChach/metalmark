@@ -1,6 +1,6 @@
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import {
   findDependencyCycles, type DependencyCycle, buildDependencyGraph, dependencyKey, type DependencyEdge,
@@ -12,7 +12,7 @@ import { collectTypeScriptGraph, dependencyGraphOptions, mergeGraphDiagnostics, 
 import { diffLines } from "./diff-lines.ts";
 import { gitMapperPermissions } from "./git-mapper-permissions.ts";
 import { openGitProject } from "./git-repository.ts";
-import { gitSnapshots, type GitSnapshot } from "./git-snapshot.ts";
+import { gitSnapshots, type SnapshotProject } from "./git-snapshot.ts";
 
 export type GitComparison = { base: string } & ({ head: string } | { patch: string });
 type SnapshotName = "baseline" | "head";
@@ -40,8 +40,8 @@ interface GitChange extends DeclarationChange {
   cycles: (DependencyCycle & { snapshot: SnapshotName | "both" })[];
 }
 
-function analyzeSnapshot(configPath: string, snapshot: GitSnapshot, runExternalCode: boolean) {
-  if (snapshot.read(configPath) === undefined) {
+function analyzeSnapshot({ configPath, host, hasConfig }: SnapshotProject, runExternalCode: boolean) {
+  if (!hasConfig) {
     const graph = buildDependencyGraph<ReturnType<typeof collectTypeScriptGraph>["nodes"][number]>([], []);
     return { graph, declarations: new Map<string, string[]>(), diagnostics: [], registrations: [] };
   }
@@ -55,7 +55,7 @@ function analyzeSnapshot(configPath: string, snapshot: GitSnapshot, runExternalC
       declarations: graph.declarationTexts,
       diagnostics: mergeGraphDiagnostics(graph, context.reportMetadata.diagnostics),
     };
-  }, { hostFileSystem: snapshot.host, inputPolicy: "partial" });
+  }, { hostFileSystem: host, inputPolicy: "partial" });
 }
 
 type SnapshotAnalysis = ReturnType<typeof analyzeSnapshot>;
@@ -79,17 +79,18 @@ export function compareGitDeclarations(configFile: ProjectInput, comparison: Git
   const { root, configPath } = openGitProject(request.configFile);
   const snapshots = gitSnapshots(root);
   const baseTree = snapshots.tree(comparison.base);
-  const baseline = snapshots.revision(baseTree);
-  const head = "patch" in comparison
+  const baseline = snapshots.revision(baseTree).resolveProject(configPath);
+  const headSnapshot = "patch" in comparison
     ? snapshots.patch(baseTree, comparison.patch, scratch)
     : snapshots.select(comparison.head).snapshot;
-  if (baseline.read(configPath) === undefined && head.read(configPath) === undefined) {
+  const head = headSnapshot.resolveProject(configPath);
+  if (!baseline.hasConfig && !head.hasConfig) {
     throw new Error(`The selected snapshots do not contain the project configuration at ${configPath}.`);
   }
 
   const permissions = gitMapperPermissions(configPath, baseline, head, request.runExternalCode);
-  const before = analyzeSnapshot(configPath, baseline, permissions.baseline);
-  const after = analyzeSnapshot(configPath, head, permissions.head);
+  const before = analyzeSnapshot(baseline, permissions.baseline);
+  const after = analyzeSnapshot(head, permissions.head);
   // Execution can be disabled even when no eligible file triggers TS18068.
   if (!isDeepStrictEqual(before.registrations, after.registrations)) {
     after.diagnostics = [...after.diagnostics, {
@@ -137,10 +138,9 @@ export function analyzeGitDiff(configFile: ProjectInput, comparison: GitComparis
     paths.add(change.file);
   }
 
-  const files = [...paths].sort().map(path => {
-    const absolute = resolve(dirname(configPath), path);
-    return { path, diff: diffLines(baseline.read(absolute) ?? "", head.read(absolute) ?? "", scratch.path) };
-  });
+  const files = [...paths].sort().map(path => ({
+    path, diff: diffLines(baseline.readSource(path), head.readSource(path), scratch.path),
+  }));
   const symbols = [...relatedIds].sort().map(id => ({ id, name: nodes.get(id)?.name ?? id }));
   return {
     configPath,

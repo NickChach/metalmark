@@ -91,6 +91,8 @@ export function gitSnapshots(root: string) {
 
 export type GitSnapshot = ReturnType<typeof snapshotFileSystem>;
 
+export type SnapshotProject = ReturnType<GitSnapshot["resolveProject"]>;
+
 function snapshotFileSystem(root: string, files: ReadonlyMap<string, SnapshotEntry>) {
   const directories = new Map<string, Set<string>>([[root, new Set()]]);
   for (const path of files.keys()) {
@@ -182,20 +184,30 @@ function snapshotFileSystem(root: string, files: ReadonlyMap<string, SnapshotEnt
     removeFile: serverFS.noop,
   };
 
+  // Reports compare repository content. Host fallback is only for compilation.
+  function read(path: string) {
+    return readSnapshot(follow(path));
+  }
+
   return {
     host,
+    read,
     resolveProject(path: string) {
-      return join(follow(dirname(path)), basename(path));
-    },
-    hasDependencyOverrides() {
-      for (const path of files.keys()) {
-        if (relative(root, path).split(sep).includes("node_modules")) return true;
-      }
-      return false;
-    },
-    read(path: string) {
-      // Reports compare repository content. Host fallback is only for compilation.
-      return readSnapshot(follow(path));
+      // Resolve the directory before interpreting inherited configs and parent-relative source paths.
+      const directory = follow(dirname(path));
+      const configPath = join(directory, basename(path));
+      return {
+        host, configPath, hasConfig: read(configPath) !== undefined,
+        readSource(file: string) {
+          return read(resolve(directory, file)) ?? "";
+        },
+        hasDependencyOverrides() {
+          for (const file of files.keys()) {
+            if (relative(root, file).split(sep).includes("node_modules")) return true;
+          }
+          return false;
+        },
+      };
     },
   };
 
