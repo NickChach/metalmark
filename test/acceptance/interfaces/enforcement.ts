@@ -10,19 +10,18 @@ import { runDaggerwing } from "../daggerwing.ts";
 // Independent expectations. A module public to one consumer can be private to another.
 const boundaries: [constraint: string, consumers: string[], allowed: string[], denied: string[]][] = [
   ["project-source-identity", ["project"], ["graph/source-identity"], ["graph", "graph/dependency-graph"]],
-  ["dashboard-source-identity", ["dashboard"], ["graph/source-identity"], ["graph", "graph/dependency-graph"]],
   ["graph-entry", ["analysis", "changes", "experiments", "reporting", "application"],
     ["graph", "graph/source-identity"], ["graph/dependency-graph"]],
-  ["project-entry", ["reporting", "application", "dashboard"], ["project"], ["project/compiler", "project/project-files"]],
+  ["project-entry", ["reporting", "application"], ["project"], ["project/compiler", "project/project-files"]],
   ["project-compiler-entry", ["analysis", "changes", "experiments"],
     ["project", "project/compiler"], ["project/project-files"]],
-  ["analysis-entry", ["changes", "reporting", "application", "dashboard"],
+  ["analysis-entry", ["changes", "reporting", "application"],
     ["analysis"], ["analysis/semantics", "analysis/relationships/file-relationships"]],
   ["analysis-transformations-entry", ["experiments"],
     ["analysis", "analysis/semantics"], ["analysis/relationships/file-relationships"]],
-  ["changes-entry", ["reporting", "application", "dashboard"], ["changes"], ["analysis/git/git-repository"]],
+  ["changes-entry", ["reporting", "application"], ["changes"], ["analysis/git/git-repository"]],
   ["experiments-entry", ["reporting", "application"], ["experiments"], ["experiments/typescript-experiments"]],
-  ["reporting-entry", ["application", "dashboard"], ["reporting"], ["reporting/graph"]],
+  ["reporting-entry", ["application"], ["reporting"], ["reporting/graph"]],
   ["application-entry", ["dashboard", "cli"], ["application"], ["application/workflows"]],
   ["dashboard-entry", ["cli"], ["dashboard/server"], ["dashboard/report-worker"]],
 ];

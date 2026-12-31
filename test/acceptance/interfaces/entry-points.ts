@@ -8,12 +8,12 @@ import { daggerwing } from "../daggerwing.ts";
 
 // Independent of the policy under test. Sharing an interface does not grant a new dependency.
 const consumers: Record<string, string[]> = {
-  graph: ["project", "analysis", "changes", "experiments", "reporting", "application", "dashboard"],
-  project: ["analysis", "changes", "experiments", "reporting", "application", "dashboard"],
-  analysis: ["changes", "experiments", "reporting", "application", "dashboard"],
-  changes: ["reporting", "application", "dashboard"],
+  graph: ["project", "analysis", "changes", "experiments", "reporting", "application"],
+  project: ["analysis", "changes", "experiments", "reporting", "application"],
+  analysis: ["changes", "experiments", "reporting", "application"],
+  changes: ["reporting", "application"],
   experiments: ["reporting", "application"],
-  reporting: ["application", "dashboard"],
+  reporting: ["application"],
   application: ["dashboard", "cli"],
   dashboard: ["cli"],
   cli: [],

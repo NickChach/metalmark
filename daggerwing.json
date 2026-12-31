@@ -38,7 +38,7 @@
 			"include": ["src/application.ts", "src/application/**"]
 		},
 		"dashboard": {
-			"description": "Serve the visualiser and coordinate report requests in a worker.",
+			"description": "Serve the visualiser, route HTTP requests, manage the worker and deliver project and comparison reports obtained through Application.",
 			"include": ["src/dashboard/**"]
 		},
 		"cli": {
@@ -49,7 +49,7 @@
 	"interfaces": {
 		"source-identity": {
 			"component": "graph",
-			"description": "Available to project, dashboard. Provides source paths and file identities without graph construction or traversal.",
+			"description": "Available to project. Provides source paths and file identities without graph construction or traversal.",
 			"entryPoints": ["src/graph/source-identity.ts"]
 		},
 		"graph": {
@@ -59,7 +59,7 @@
 		},
 		"project": {
 			"component": "project",
-			"description": "Available to reporting, application, dashboard. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
+			"description": "Available to reporting, application. Provides project requests, inspection and diagnostic metadata without exposing compiler sessions.",
 			"entryPoints": ["src/project.ts"]
 		},
 		"project-compiler": {
@@ -69,7 +69,7 @@
 		},
 		"analysis": {
 			"component": "analysis",
-			"description": "Available to changes, reporting, application, dashboard. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
+			"description": "Available to changes, reporting, application. Provides graph analysis, symbol listing and call resolution. Relationship collectors stay internal.",
 			"entryPoints": ["src/analysis.ts"]
 		},
 		"analysis-transformations": {
@@ -79,7 +79,7 @@
 		},
 		"changes": {
 			"component": "changes",
-			"description": "Available to reporting, application, dashboard. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
+			"description": "Available to reporting, application. Provides Git comparisons, snapshots, test selection and a HEAD check without exposing arbitrary Git commands.",
 			"entryPoints": ["src/changes.ts"]
 		},
 		"experiments": {
@@ -89,7 +89,7 @@
 		},
 		"reports": {
 			"component": "reporting",
-			"description": "Available to application, dashboard. Provides public JSON types and converters for analysis results.",
+			"description": "Available to application. Provides public JSON types and converters for analysis results.",
 			"entryPoints": ["src/reporting.ts"]
 		},
 		"application": {
@@ -165,13 +165,6 @@
 			"rationale": "Reporting converts engine results into public JSON structures independently of CLI output and dashboard transport."
 		},
 		{
-			"id": "dashboard-source-identity",
-			"type": "access-through",
-			"from": { "component": "dashboard" },
-			"interface": "source-identity",
-			"rationale": "The dashboard only needs file identities to represent sources without graph nodes."
-		},
-		{
 			"id": "graph-entry",
 			"type": "access-through",
 			"from": { "component": ["analysis", "changes", "experiments", "reporting", "application"] },
@@ -181,9 +174,9 @@
 		{
 			"id": "project-entry",
 			"type": "access-through",
-			"from": { "component": ["reporting", "application", "dashboard"] },
+			"from": { "component": ["reporting", "application"] },
 			"interface": "project",
-			"rationale": "Adapters and reporting use project requests, inspection and metadata without managing compiler sessions."
+			"rationale": "Application and Reporting use project requests, inspection and metadata without managing compiler sessions."
 		},
 		{
 			"id": "project-compiler-entry",
@@ -195,7 +188,7 @@
 		{
 			"id": "analysis-entry",
 			"type": "access-through",
-			"from": { "component": ["changes", "reporting", "application", "dashboard"] },
+			"from": { "component": ["changes", "reporting", "application"] },
 			"interface": "analysis",
 			"rationale": "Consumers use analysis results without importing collectors or transformation helpers."
 		},
@@ -255,8 +248,8 @@
 			"type": "allow-only",
 			"scope": "cross-component",
 			"from": { "component": "dashboard" },
-			"to": { "component": ["application", "reporting", "changes", "analysis", "project", "graph"] },
-			"rationale": "The dashboard can use shared workflows, reports and project and change analysis without invoking CLI commands or edit workflows."
+			"to": { "component": ["application"] },
+			"rationale": "Dashboard delegates analysis and report construction to Application so HTTP and worker code stays independent of graph and Git operations."
 		},
 		{
 			"id": "dashboard-entry",

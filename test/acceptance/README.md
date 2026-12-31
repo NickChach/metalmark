@@ -536,3 +536,19 @@ matched but the observer could not confirm the handoff.
 [Boundary tests](cli/boundaries.ts) check the permitted destinations and require complete Daggerwing coverage
 for the CLI and Application dependency rules and the relevant entry points. Run the interfaces audit for the
 full consumer matrix, forbidden imports and project-wide coverage limits.
+
+# MET-34 Dashboard workflow delegation
+
+Run `npm run audit -- dashboard` or `npm run --silent audit -- dashboard --json` with Git, Daggerwing
+and a free loopback port. This opt-in audit builds the CLI and uses a temporary index page to start
+the built Dashboard server without a visualiser build.
+
+[Endpoint tests](dashboard/endpoints.ts) request both APIs for a changed working tree, a repository
+without a commit and sample mode. The expected responses use the [Reporting fixtures](reporting/expected/)
+and check the extra file nodes, unresolved calls, comparison details and unavailable Git message.
+Sample mode must return the sample marker for the project and HTTP 404 for the comparison.
+
+The [worker observer](dashboard/observe.ts) records Application results separately for each request.
+The worker must receive the finished response from Application, directly or in a result's `report`
+field. For available reports it also checks that Reporting produced the result.
+[Boundary tests](dashboard/boundaries.ts) check the Application-only policy and its enforcement.

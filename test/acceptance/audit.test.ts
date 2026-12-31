@@ -7,7 +7,7 @@ test("the release audit builds the dashboard once and excludes opt-in suites", (
   expect(plan.selected.map(audit => audit.name)).toEqual(["phase-i", "phase-ii", "phase-iii", "tests"]);
   expect(plan.build).toBe("build");
   expect(auditPlan(["phase-iii"], {}).build).toBe("build");
-  for (const phase of ["phase-i", "phase-ii", "tests", "phase-iv", "content-mappers", "reporting", "bindings", "interfaces", "cli"]) {
+  for (const phase of ["phase-i", "phase-ii", "tests", "phase-iv", "content-mappers", "reporting", "bindings", "interfaces", "dashboard", "cli"]) {
     const single = auditPlan([phase], { json: true });
     expect(single.selected.map(audit => audit.name)).toEqual([phase]);
     expect(single.build).toBe("build:cli");
@@ -18,7 +18,7 @@ test("audit flags require a single supporting suite", () => {
   for (const phases of [[], ["phase-iii"]]) {
     expect(() => auditPlan(phases, { json: true })).toThrow(/--json requires/);
   }
-  for (const phases of [[], ["phase-i"], ["tests"], ["content-mappers"], ["reporting"], ["bindings"], ["interfaces"], ["cli"]]) {
+  for (const phases of [[], ["phase-i"], ["tests"], ["content-mappers"], ["reporting"], ["bindings"], ["interfaces"], ["dashboard"], ["cli"]]) {
     expect(() => auditPlan(phases, { "sign-off": true })).toThrow("--sign-off requires phase-ii.");
   }
   expect(auditPlan(["phase-ii"], { "sign-off": true, json: true }).selected).toHaveLength(1);

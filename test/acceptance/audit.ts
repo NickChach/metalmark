@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { auditCli } from "./cli/audit.ts";
 import { auditBindings } from "./bindings/audit.ts";
 import { auditContentMappers } from "./content-mappers/audit.ts";
+import { auditDashboard } from "./dashboard/audit.ts";
 import { auditInterfaces } from "./interfaces/audit.ts";
 import { auditPhaseI } from "./phase-i/audit.ts";
 import { auditPhaseII } from "./phase-ii/audit.ts";
@@ -43,6 +44,7 @@ const audits: Audit[] = [
   { name: "reporting", run: auditReporting, release: false, build: "build:cli", json: true, signOff: false },
   { name: "bindings", run: auditBindings, release: false, build: "build:cli", json: true, signOff: false },
   { name: "interfaces", run: auditInterfaces, release: false, build: "build:cli", json: true, signOff: false },
+  { name: "dashboard", run: auditDashboard, release: false, build: "build:cli", json: true, signOff: false },
   { name: "cli", run: auditCli, release: false, build: "build:cli", json: true, signOff: false },
 ];
 const names = (audits: Audit[]) => audits.map(audit => audit.name);
