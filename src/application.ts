@@ -1,11 +1,13 @@
+import { basename, dirname } from "node:path";
 import { buildTypeScriptGraph, dependencyGraphOptions, listTypeScriptSymbols, resolveTypeScriptCalls } from "./analysis.ts";
-import { analyzeGitDiff, gitGraph, testsForChanges, testsForSymbols, UnknownTestTargetError, type GitComparison } from "./changes.ts";
+import { analyzeGitDiff, gitGraph, hasGitHead, testsForChanges, testsForSymbols, UnknownTestTargetError, type GitComparison } from "./changes.ts";
 import {
   dependencyKinds, findDependencyCycles, findDependents, findDependentsByTarget, UnknownSymbolIdError, type DependencyKind,
 } from "./graph.ts";
 import { inspectTypeScriptProject, isMapperFailure, type ProjectRequest } from "./project.ts";
 import {
   callsReport, changeTestsReport, cyclesReport, gitDiffReport, graphReport, impactReport, inspectionReport,
+  dashboardComparisonReport, dashboardProjectReport, type DashboardComparisonReport, type DashboardProjectReport,
   snapshotReport, symbolReport, symbolTestsReport, unknownSymbolReport,
   type CallsReport, type CommandReport, type CyclesReport, type GitDiffReport, type GraphReport, type ImpactReport, type InspectionReport,
   type SnapshotReport, type SymbolReport, type TestsReport, type UnknownSymbolReport,
@@ -63,6 +65,17 @@ export function queryGraph(project: AnalysisProject, includeUnresolved = false):
 
 export function compareChanges(project: AnalysisProject, comparison: ChangeComparison): GitDiffReport {
   return gitDiffReport(analyzeGitDiff(project, comparison));
+}
+
+export function queryDashboardProject(project: AnalysisProject): DashboardProjectReport {
+  return dashboardProjectReport(basename(dirname(project.configFile)), queryGraph(project, true));
+}
+
+export function queryDashboardComparison(project: AnalysisProject): DashboardComparisonReport {
+  const diff = hasGitHead(dirname(project.configFile))
+    ? compareChanges(project, { base: "HEAD", head: "WORKTREE" })
+    : undefined;
+  return dashboardComparisonReport(diff);
 }
 
 export interface ImpactQuery {

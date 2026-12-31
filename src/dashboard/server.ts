@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { extname, join, relative, sep } from "node:path";
 import { Worker } from "node:worker_threads";
 import type { ReportRequest } from "./reports.ts";
-import type { ProjectRequest } from "../project.ts";
+import type { AnalysisProject } from "../application.ts";
 
 const contentTypes = new Map([
   [".html", "text/html; charset=utf-8"], [".css", "text/css; charset=utf-8"],
@@ -39,11 +39,11 @@ function analyse(request: ReportRequest) {
   });
 }
 
-export async function serveDashboard(directory: string, project: ProjectRequest | undefined, port: number) {
+export async function serveDashboard(directory: string, project: AnalysisProject | undefined, port: number) {
   const assets = dashboardAssets(directory);
   // Share simultaneous requests, but always analyse again after a completed report.
   const pending = new Map<ReportRequest["resource"], Promise<Uint8Array>>();
-  function report(resource: ReportRequest["resource"], config: ProjectRequest) {
+  function report(resource: ReportRequest["resource"], config: AnalysisProject) {
     let result = pending.get(resource);
     if (!result) {
       result = analyse({ project: config, resource }).finally(() => pending.delete(resource));

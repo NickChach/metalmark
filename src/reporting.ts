@@ -6,6 +6,7 @@ import type { CallsReport, InspectionReport, SymbolReport } from "./reporting/pr
 export * from "./reporting/project.ts";
 export * from "./reporting/graph.ts";
 export * from "./reporting/changes.ts";
+export * from "./reporting/dashboard.ts";
 export * from "./reporting/experiment.ts";
 
 /** Public JSON documents emitted by the CLI, including diagnostic error results. */
