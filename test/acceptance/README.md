@@ -584,3 +584,15 @@ alongside the results when changing the pipeline.
 The Vue fixture uses the repository's mapper protocol fixture and a parser stub for one template.
 The content-mappers audit covers the full Vue toolchain. These checks cover observable results and static
 boundaries. Review the shared orchestration for remaining framework-specific decisions during implementation.
+
+# MET-36 Relationship collection and source projection
+
+Run `npm run audit -- integrations` for the combined MET-35 and MET-36 checks. To run just the
+[projection cases](integrations/projection.ts), use `node test/acceptance/integrations/projection.ts`.
+
+The tests inspect compiler inputs before projection and compare them with authored locations afterwards.
+A supplemental file puts the same function on a different line from both its original document and an
+unmapped TypeScript control. Its signature, caller ID and declaration syntax must agree through graph
+assembly. The mixed Vue fixture checks that Electron already owns the callback before projection and
+that template reconciliation adds exactly one call. An invalid MDX argument places a semantic diagnostic
+and its enclosing call at distinct columns in the original expression.

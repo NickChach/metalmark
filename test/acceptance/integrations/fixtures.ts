@@ -52,18 +52,23 @@ const fixtures = {
   mixed: { ...vue, ...electronTypes, "src/Quote.vue": mixed },
 };
 
-export function observe(name: keyof typeof fixtures) {
-  using dir = createTempDirectory("integrations");
+export function writeIntegrationProject(dir: string, name: keyof typeof fixtures) {
   const contentMappers = name === "vue" || name === "mixed" ? [{ package: mapper, options: { outputs } }] : undefined;
-  writeFixtureFiles(dir.path, {
+  writeFixtureFiles(dir, {
     "tsconfig.json": JSON.stringify({ ...config, contentMappers }),
     "src/money.ts": "export function price(value: number) { return value * 10 }\n",
     ...fixtures[name],
   });
-  const flags = contentMappers ? ["-run-external-code"] : [];
+  return { configFile: join(dir, "tsconfig.json"), runExternalCode: !!contentMappers };
+}
+
+export function observe(name: keyof typeof fixtures) {
+  using dir = createTempDirectory("integrations");
+  const fixture = writeIntegrationProject(dir.path, name);
+  const flags = fixture.runExternalCode ? ["-run-external-code"] : [];
   function snapshot(command: string) {
     const { configPath, ...data } = report<{ configPath: string }>(dir.path, command, ...flags);
-    assert.equal(configPath, join(dir.path, "tsconfig.json"));
+    assert.equal(configPath, fixture.configFile);
     return data;
   }
   return { graph: snapshot("-graph"), calls: snapshot("-calls") };

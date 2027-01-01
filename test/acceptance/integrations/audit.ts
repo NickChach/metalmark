@@ -2,6 +2,12 @@ import type { AuditOptions } from "../audit.ts";
 import { runInventory } from "../run-inventory.ts";
 
 const inventory = {
+  "projection.ts": [
+    "unmapped TypeScript keeps compiler identities and positions",
+    "supplemental declarations, signatures and calls share one original identity",
+    "Electron owns Vue script calls before template reconciliation",
+    "MDX restores call and semantic diagnostic positions in the same expression",
+  ],
   "behaviour.ts": [
     "typescript preserves graph and calls reports",
     "mdx preserves graph and calls reports",
