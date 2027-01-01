@@ -1,0 +1,200 @@
+{
+  "graph": {
+    "sourceFiles": [
+      "src/Quote.vue",
+      "src/money.ts"
+    ],
+    "nodes": [
+      {
+        "id": "file:src/Quote.vue",
+        "kind": "file",
+        "name": "src/Quote.vue",
+        "file": "src/Quote.vue"
+      },
+      {
+        "id": "file:src/money.ts",
+        "kind": "file",
+        "name": "src/money.ts",
+        "file": "src/money.ts"
+      },
+      {
+        "id": "function:src/money.ts#price",
+        "file": "src/money.ts",
+        "kind": "function",
+        "name": "price",
+        "line": 1,
+        "column": 17,
+        "inferredType": "(value: number) => number"
+      },
+      {
+        "id": "ipc-channel:invoke:quote",
+        "kind": "ipc-channel",
+        "name": "quote",
+        "direction": "invoke"
+      },
+      {
+        "id": "ipc-handler:src/Quote.vue#invoke:quote",
+        "kind": "ipc-handler",
+        "name": "quote",
+        "file": "src/Quote.vue",
+        "line": 4,
+        "column": 16
+      },
+      {
+        "id": "package:electron",
+        "kind": "package",
+        "name": "electron"
+      }
+    ],
+    "edges": [
+      {
+        "from": "file:src/Quote.vue",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 5,
+            "column": 1
+          },
+          {
+            "file": "src/Quote.vue",
+            "line": 7,
+            "column": 14
+          }
+        ]
+      },
+      {
+        "from": "file:src/Quote.vue",
+        "kind": "IMPORTS",
+        "to": "file:src/money.ts",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 2,
+            "column": 21,
+            "import": {
+              "specifier": "./money",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      },
+      {
+        "from": "file:src/Quote.vue",
+        "kind": "IMPORTS",
+        "to": "package:electron",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 3,
+            "column": 25,
+            "import": {
+              "specifier": "electron",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      },
+      {
+        "from": "file:src/Quote.vue",
+        "kind": "IPC",
+        "to": "ipc-handler:src/Quote.vue#invoke:quote",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 4,
+            "column": 16,
+            "ipc": {
+              "channel": "quote",
+              "role": "handle"
+            }
+          }
+        ]
+      },
+      {
+        "from": "ipc-channel:invoke:quote",
+        "kind": "IPC",
+        "to": "ipc-handler:src/Quote.vue#invoke:quote",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 4,
+            "column": 16,
+            "ipc": {
+              "channel": "quote",
+              "role": "handle"
+            }
+          }
+        ]
+      },
+      {
+        "from": "ipc-handler:src/Quote.vue#invoke:quote",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 4,
+            "column": 31
+          }
+        ]
+      }
+    ],
+    "parameterSignatures": [
+      {
+        "kind": "ArrowFunction",
+        "file": "src/Quote.vue",
+        "line": 4,
+        "column": 25,
+        "parameters": []
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "price",
+        "file": "src/money.ts",
+        "line": 1,
+        "column": 1,
+        "ownerIds": [
+          "function:src/money.ts#price"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "type": "number",
+            "optional": false,
+            "rest": false,
+            "hasDefault": false
+          }
+        ]
+      }
+    ]
+  },
+  "calls": {
+    "calls": [
+      {
+        "callerId": "ipc-handler:src/Quote.vue#invoke:quote",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/Quote.vue",
+        "line": 4,
+        "column": 31
+      },
+      {
+        "callerId": "file:src/Quote.vue",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/Quote.vue",
+        "line": 5,
+        "column": 1
+      },
+      {
+        "callerId": "file:src/Quote.vue",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/Quote.vue",
+        "line": 7,
+        "column": 14
+      }
+    ]
+  }
+}

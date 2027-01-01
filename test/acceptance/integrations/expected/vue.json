@@ -1,0 +1,94 @@
+{
+  "graph": {
+    "sourceFiles": [
+      "src/Quote.vue",
+      "src/money.ts"
+    ],
+    "nodes": [
+      {
+        "id": "file:src/Quote.vue",
+        "kind": "file",
+        "name": "src/Quote.vue",
+        "file": "src/Quote.vue"
+      },
+      {
+        "id": "file:src/money.ts",
+        "kind": "file",
+        "name": "src/money.ts",
+        "file": "src/money.ts"
+      },
+      {
+        "id": "function:src/money.ts#price",
+        "file": "src/money.ts",
+        "kind": "function",
+        "name": "price",
+        "line": 1,
+        "column": 17,
+        "inferredType": "(value: number) => number"
+      }
+    ],
+    "edges": [
+      {
+        "from": "file:src/Quote.vue",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 4,
+            "column": 14
+          }
+        ]
+      },
+      {
+        "from": "file:src/Quote.vue",
+        "kind": "IMPORTS",
+        "to": "file:src/money.ts",
+        "evidence": [
+          {
+            "file": "src/Quote.vue",
+            "line": 2,
+            "column": 21,
+            "import": {
+              "specifier": "./money",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      }
+    ],
+    "parameterSignatures": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "price",
+        "file": "src/money.ts",
+        "line": 1,
+        "column": 1,
+        "ownerIds": [
+          "function:src/money.ts#price"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "type": "number",
+            "optional": false,
+            "rest": false,
+            "hasDefault": false
+          }
+        ]
+      }
+    ]
+  },
+  "calls": {
+    "calls": [
+      {
+        "callerId": "file:src/Quote.vue",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/Quote.vue",
+        "line": 4,
+        "column": 14
+      }
+    ]
+  }
+}

@@ -46,6 +46,27 @@
 			"include": ["src/cli.ts", "src/cli/**"]
 		}
 	},
+	"classifications": {
+		"integration": {
+			"requiredFor": { "component": "analysis" },
+			"values": {
+				"shared": {
+					"include": ["src/analysis.ts", "src/analysis/**"],
+					"exclude": [
+						"src/analysis/frameworks/mdx.ts", "src/analysis/frameworks/mdx/**", "src/analysis/mdx/**",
+						"src/analysis/frameworks/vue.ts", "src/analysis/frameworks/vue/**",
+						"src/analysis/frameworks/electron.ts", "src/analysis/frameworks/electron/**", "src/analysis/relationships/electron-*.ts",
+						"src/analysis/git/**", "src/analysis/test-prioritisation.ts"
+					]
+				},
+				"mdx": { "include": ["src/analysis/frameworks/mdx.ts", "src/analysis/frameworks/mdx/**", "src/analysis/mdx/**"] },
+				"vue": { "include": ["src/analysis/frameworks/vue.ts", "src/analysis/frameworks/vue/**"] },
+				"electron": {
+					"include": ["src/analysis/frameworks/electron.ts", "src/analysis/frameworks/electron/**", "src/analysis/relationships/electron-*.ts"]
+				}
+			}
+		}
+	},
 	"interfaces": {
 		"source-identity": {
 			"component": "graph",
@@ -147,6 +168,47 @@
 			"from": { "component": "analysis" },
 			"to": { "component": ["project", "graph"] },
 			"rationale": "The analyser must work on a loaded project without requiring Git, experiments or a user interface."
+		},
+		{
+			"id": "integration-entry",
+			"type": "forbid",
+			"scope": "internal",
+			"from": { "classification": { "integration": "shared" } },
+			"to": {
+				"file": [
+					"src/analysis/frameworks/mdx/**", "src/analysis/mdx/**", "src/analysis/frameworks/vue/**",
+					"src/analysis/frameworks/electron/**", "src/analysis/relationships/electron-*.ts"
+				]
+			},
+			"relationships": ["IMPORTS"],
+			"rationale": "Shared analysis enters each integration through its module directly under frameworks, keeping transformation details private."
+		},
+		{
+			"id": "mdx-independence",
+			"type": "forbid",
+			"scope": "internal",
+			"from": { "classification": { "integration": "mdx" } },
+			"to": { "classification": { "integration": ["vue", "electron"] } },
+			"relationships": ["IMPORTS"],
+			"rationale": "Keep MDX source preparation independent of other integrations. Shared analysis coordinates their results."
+		},
+		{
+			"id": "vue-independence",
+			"type": "forbid",
+			"scope": "internal",
+			"from": { "classification": { "integration": "vue" } },
+			"to": { "classification": { "integration": ["mdx", "electron"] } },
+			"relationships": ["IMPORTS"],
+			"rationale": "Keep Vue reconciliation independent of other integrations. Shared analysis coordinates their results."
+		},
+		{
+			"id": "electron-independence",
+			"type": "forbid",
+			"scope": "internal",
+			"from": { "classification": { "integration": "electron" } },
+			"to": { "classification": { "integration": ["mdx", "vue"] } },
+			"relationships": ["IMPORTS"],
+			"rationale": "Keep Electron IPC ownership independent of other integrations. Shared analysis coordinates their results."
 		},
 		{
 			"id": "change-and-experiment-dependencies",

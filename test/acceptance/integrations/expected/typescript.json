@@ -1,0 +1,114 @@
+{
+  "graph": {
+    "sourceFiles": [
+      "src/main.ts",
+      "src/money.ts"
+    ],
+    "nodes": [
+      {
+        "id": "file:src/main.ts",
+        "kind": "file",
+        "name": "src/main.ts",
+        "file": "src/main.ts"
+      },
+      {
+        "id": "file:src/money.ts",
+        "kind": "file",
+        "name": "src/money.ts",
+        "file": "src/money.ts"
+      },
+      {
+        "id": "function:src/main.ts#quote",
+        "file": "src/main.ts",
+        "kind": "function",
+        "name": "quote",
+        "line": 2,
+        "column": 17,
+        "inferredType": "() => number"
+      },
+      {
+        "id": "function:src/money.ts#price",
+        "file": "src/money.ts",
+        "kind": "function",
+        "name": "price",
+        "line": 1,
+        "column": 17,
+        "inferredType": "(value: number) => number"
+      }
+    ],
+    "edges": [
+      {
+        "from": "file:src/main.ts",
+        "kind": "IMPORTS",
+        "to": "file:src/money.ts",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 1,
+            "column": 21,
+            "import": {
+              "specifier": "./money",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      },
+      {
+        "from": "function:src/main.ts#quote",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 2,
+            "column": 34
+          }
+        ]
+      }
+    ],
+    "parameterSignatures": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "quote",
+        "file": "src/main.ts",
+        "line": 2,
+        "column": 1,
+        "ownerIds": [
+          "function:src/main.ts#quote"
+        ],
+        "parameters": []
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "price",
+        "file": "src/money.ts",
+        "line": 1,
+        "column": 1,
+        "ownerIds": [
+          "function:src/money.ts#price"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "type": "number",
+            "optional": false,
+            "rest": false,
+            "hasDefault": false
+          }
+        ]
+      }
+    ]
+  },
+  "calls": {
+    "calls": [
+      {
+        "callerId": "function:src/main.ts#quote",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/main.ts",
+        "line": 2,
+        "column": 34
+      }
+    ]
+  }
+}

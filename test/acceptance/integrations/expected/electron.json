@@ -1,0 +1,188 @@
+{
+  "graph": {
+    "sourceFiles": [
+      "src/main.ts",
+      "src/money.ts"
+    ],
+    "nodes": [
+      {
+        "id": "file:src/main.ts",
+        "kind": "file",
+        "name": "src/main.ts",
+        "file": "src/main.ts"
+      },
+      {
+        "id": "file:src/money.ts",
+        "kind": "file",
+        "name": "src/money.ts",
+        "file": "src/money.ts"
+      },
+      {
+        "id": "function:src/money.ts#price",
+        "file": "src/money.ts",
+        "kind": "function",
+        "name": "price",
+        "line": 1,
+        "column": 17,
+        "inferredType": "(value: number) => number"
+      },
+      {
+        "id": "ipc-channel:invoke:quote",
+        "kind": "ipc-channel",
+        "name": "quote",
+        "direction": "invoke"
+      },
+      {
+        "id": "ipc-handler:src/main.ts#invoke:quote",
+        "kind": "ipc-handler",
+        "name": "quote",
+        "file": "src/main.ts",
+        "line": 3,
+        "column": 16
+      },
+      {
+        "id": "package:electron",
+        "kind": "package",
+        "name": "electron"
+      }
+    ],
+    "edges": [
+      {
+        "from": "file:src/main.ts",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 4,
+            "column": 1
+          }
+        ]
+      },
+      {
+        "from": "file:src/main.ts",
+        "kind": "IMPORTS",
+        "to": "file:src/money.ts",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 1,
+            "column": 21,
+            "import": {
+              "specifier": "./money",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      },
+      {
+        "from": "file:src/main.ts",
+        "kind": "IMPORTS",
+        "to": "package:electron",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 2,
+            "column": 25,
+            "import": {
+              "specifier": "electron",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      },
+      {
+        "from": "file:src/main.ts",
+        "kind": "IPC",
+        "to": "ipc-handler:src/main.ts#invoke:quote",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 3,
+            "column": 16,
+            "ipc": {
+              "channel": "quote",
+              "role": "handle"
+            }
+          }
+        ]
+      },
+      {
+        "from": "ipc-channel:invoke:quote",
+        "kind": "IPC",
+        "to": "ipc-handler:src/main.ts#invoke:quote",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 3,
+            "column": 16,
+            "ipc": {
+              "channel": "quote",
+              "role": "handle"
+            }
+          }
+        ]
+      },
+      {
+        "from": "ipc-handler:src/main.ts#invoke:quote",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/main.ts",
+            "line": 3,
+            "column": 31
+          }
+        ]
+      }
+    ],
+    "parameterSignatures": [
+      {
+        "kind": "ArrowFunction",
+        "file": "src/main.ts",
+        "line": 3,
+        "column": 25,
+        "parameters": []
+      },
+      {
+        "kind": "FunctionDeclaration",
+        "name": "price",
+        "file": "src/money.ts",
+        "line": 1,
+        "column": 1,
+        "ownerIds": [
+          "function:src/money.ts#price"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "type": "number",
+            "optional": false,
+            "rest": false,
+            "hasDefault": false
+          }
+        ]
+      }
+    ]
+  },
+  "calls": {
+    "calls": [
+      {
+        "callerId": "ipc-handler:src/main.ts#invoke:quote",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/main.ts",
+        "line": 3,
+        "column": 31
+      },
+      {
+        "callerId": "file:src/main.ts",
+        "calleeId": "function:src/money.ts#price",
+        "file": "src/main.ts",
+        "line": 4,
+        "column": 1
+      }
+    ]
+  }
+}

@@ -552,3 +552,33 @@ The [worker observer](dashboard/observe.ts) records Application results separate
 The worker must receive the finished response from Application, directly or in a result's `report`
 field. For available reports it also checks that Reporting produced the result.
 [Boundary tests](dashboard/boundaries.ts) check the Application-only policy and its enforcement.
+
+# MET-35 TypeScript analyser integrations
+
+Run `npm run audit -- integrations` or `npm run --silent audit -- integrations --json` with Daggerwing
+available. This opt-in audit typechecks the project and builds the CLI. The two checks against Metalmark
+itself should fail until shared analysis delegates to the three integration modules.
+
+[Boundary tests](integrations/boundaries.ts) keep all three integrations inside Analysis. Shared code
+calls operations defined in `src/analysis/frameworks/mdx.ts`, `vue.ts` and `electron.ts`. Simply
+re-exporting private functions leaves the resolved calls pointing at private declarations. The policy
+also covers the existing MDX and Electron helper paths. Temporary projects exercise permitted imports,
+private imports and dependencies in both directions between every pair of integrations. Each forbidden
+runtime import and type re-export must fail under the expected rule at the expected line.
+
+[Behaviour tests](integrations/behaviour.ts) compare graph and calls reports with [fixtures](integrations/fixtures.ts)
+captured at `f03361e`. Only the temporary config path is checked separately. Review these ordering requirements
+alongside the results when changing the pipeline.
+
+- Plain TypeScript retains the original declaration, caller and evidence without any mapper.
+- MDX preparation adds projected sources before collection. Remapping restores authored paths and positions
+  afterwards. A malformed sibling still contributes a file node and a diagnostic.
+- Electron assigns calls to handlers in compiler coordinates before source projection. The calls report
+  retains handler identities while only the graph emits IPC edges.
+- Vue reconciles projected relationships with authored template syntax. The local mapper fixture supplies
+  a reference in generated code and a call in the template. The mixed fixture also relocates an Electron
+  handler to its Vue source and keeps the neighbouring script and template calls separate.
+
+The Vue fixture uses the repository's mapper protocol fixture and a parser stub for one template.
+The content-mappers audit covers the full Vue toolchain. These checks cover observable results and static
+boundaries. Review the shared orchestration for remaining framework-specific decisions during implementation.

@@ -1,0 +1,101 @@
+{
+  "graph": {
+    "diagnostics": [
+      {
+        "code": "MDX_PARSE_ERROR",
+        "severity": "error",
+        "file": "src/Broken.mdx",
+        "message": "Unexpected end of file in expression, expected a corresponding closing brace for `{`",
+        "line": 4,
+        "column": 1
+      }
+    ],
+    "sourceFiles": [
+      "src/money.ts"
+    ],
+    "nodes": [
+      {
+        "id": "file:src/Broken.mdx",
+        "kind": "file",
+        "name": "src/Broken.mdx",
+        "file": "src/Broken.mdx"
+      },
+      {
+        "id": "file:src/Quote.mdx",
+        "kind": "file",
+        "name": "src/Quote.mdx",
+        "file": "src/Quote.mdx"
+      },
+      {
+        "id": "file:src/money.ts",
+        "kind": "file",
+        "name": "src/money.ts",
+        "file": "src/money.ts"
+      },
+      {
+        "id": "function:src/money.ts#price",
+        "file": "src/money.ts",
+        "kind": "function",
+        "name": "price",
+        "line": 1,
+        "column": 17,
+        "inferredType": "(value: number) => number"
+      }
+    ],
+    "edges": [
+      {
+        "from": "file:src/Quote.mdx",
+        "kind": "CALLS",
+        "to": "function:src/money.ts#price",
+        "evidence": [
+          {
+            "file": "src/Quote.mdx",
+            "line": 5,
+            "column": 2
+          }
+        ]
+      },
+      {
+        "from": "file:src/Quote.mdx",
+        "kind": "IMPORTS",
+        "to": "file:src/money.ts",
+        "evidence": [
+          {
+            "file": "src/Quote.mdx",
+            "line": 1,
+            "column": 21,
+            "import": {
+              "specifier": "./money",
+              "kind": "runtime",
+              "resolution": "typescript"
+            }
+          }
+        ]
+      }
+    ],
+    "parameterSignatures": [
+      {
+        "kind": "FunctionDeclaration",
+        "name": "price",
+        "file": "src/money.ts",
+        "line": 1,
+        "column": 1,
+        "ownerIds": [
+          "function:src/money.ts#price"
+        ],
+        "parameters": [
+          {
+            "name": "value",
+            "type": "number",
+            "optional": false,
+            "rest": false,
+            "hasDefault": false
+          }
+        ]
+      }
+    ]
+  },
+  "calls": {
+    "calls": []
+  }
+}
