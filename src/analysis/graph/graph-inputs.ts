@@ -7,7 +7,7 @@ import { collectTypeScriptRenderRelationships } from "../relationships/typescrip
 import { collectTypeScriptTests } from "../relationships/typescript-tests.ts";
 import { collectTypeScriptValueRelationships } from "../relationships/values/typescript-value-dependencies.ts";
 import { withIpcOwnership } from "../frameworks/electron.ts";
-import { projectRelationships } from "../source-mapping/relationship-projection.ts";
+import type { CompilerGraphInputs } from "./graph-input-types.ts";
 import { indexTypeScriptDeclarations, type SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
@@ -26,7 +26,7 @@ export interface GraphOptions {
 export function collectGraphInputs(
   context: TypeScriptProjectContext,
   { includeParameterSignatures = true, includeInferredTypes = true, includeUnresolved = false, includeDeclarationTexts = false }: GraphOptions,
-) {
+): CompilerGraphInputs {
   const index = indexTypeScriptDeclarations(context);
   const { checker, program } = context.project;
   const inferredTypes = collectInferredSymbolTypes(
@@ -52,27 +52,6 @@ export function collectGraphInputs(
   const parameterSignatures = includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined;
   const declarationTexts = includeDeclarationTexts ? collectDeclarationTexts(index, inputs.relationships) : undefined;
   return { symbols, unresolved, callImplementations: calls.callImplementations, ...inputs, parameterSignatures, declarationTexts };
-}
-
-/** IPC ownership and declaration syntax must both finish using compiler coordinates before projection. */
-export function originalGraphInputs(context: TypeScriptProjectContext, inputs: ReturnType<typeof collectGraphInputs>) {
-  const projection = projectRelationships(context, inputs);
-  if (!projection) return { ...inputs, diagnostics: [] };
-  const { symbols, relocateHandler, parameterSignatures, declarationTexts } = inputs;
-  const { declarations, moduleNodes, relationships } = projection;
-  return {
-    symbols: declarations.symbols(symbols),
-    callImplementations: inputs.callImplementations && projection.implementations(inputs.callImplementations),
-    unresolved: inputs.unresolved && projection.unresolvedCalls(inputs.unresolved).map((site): UnresolvedRelationship => {
-      if (!("kind" in site)) return { ...site, kind: "CALLS" };
-      return { ...site, from: site.from && declarations.publicId(site.from) };
-    }).concat(projection.unresolvedImports),
-    diagnostics: projection.diagnostics ?? [],
-    moduleNodes, relationships,
-    relocateHandler,
-    parameterSignatures: parameterSignatures && declarations.signatures(parameterSignatures),
-    declarationTexts: declarationTexts && declarations.texts(declarationTexts),
-  };
 }
 
 function collectDeclarationTexts(

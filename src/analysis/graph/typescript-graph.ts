@@ -3,7 +3,8 @@ import { sourceMappings, withTypeScriptProject, type TypeScriptProjectContext } 
 import type { ProjectInput, ProjectDiagnostic } from "../../project.ts";
 import { collectWithMdx, hasMdxInput, type MdxOptions } from "../frameworks/mdx.ts";
 import { orderedUnresolved } from "./unresolved.ts";
-import { collectGraphInputs, originalGraphInputs, type GraphOptions } from "./graph-inputs.ts";
+import { originalGraphInputs } from "../source-mapping/relationship-projection.ts";
+import { collectGraphInputs, type GraphOptions } from "./graph-inputs.ts";
 
 // Omit report details while retaining the inferred types needed for dependency edges.
 export const dependencyGraphOptions = {

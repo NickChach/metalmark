@@ -140,3 +140,45 @@ test("MDX helpers and re-exports cannot substitute for source preparation", () =
   requireCall(edges, graphModule + "#assembleGraph", "function:src/analysis/mdx/mdx-documents.ts#collectMdxDocuments");
   assert.throws(() => checkMdx(edges), /Missing delegation .*#collectWithMdx/);
 });
+
+const collector = "src/analysis/graph/graph-inputs.ts";
+const mapping = "src/analysis/source-mapping/";
+const projection = "function:" + mapping + "relationship-projection.ts#projectRelationships";
+const callsModule = "src/analysis/relationships/calls/typescript-calls.ts";
+
+test("graph input collection has no dependency on original-source projection", () => {
+  assert.ok(analysis.edges.some(edge => edge.kind === "CALLS" &&
+    edge.from.startsWith("function:" + collector + "#") &&
+    edge.to === "function:src/analysis/syntax/declaration-syntax.ts#declarationSyntax"),
+  "Collect declaration syntax in compiler coordinates");
+  const violations = analysis.edges.filter(edge =>
+    edge.evidence.some(site => site.file === collector) &&
+    (edge.kind === "IMPORTS" || edge.kind === "CALLS") &&
+    /^\w+:src\/analysis\/source-mapping\/(relationship-projection|mapped-relationships|mapped-declarations)\.ts(#|$)/.test(edge.to));
+  assert.deepEqual(violations.map(edge => [edge.kind, edge.to]), []);
+});
+
+test("graph assembly and calls delegate to the same source projection", () => {
+  const calls = new Map<string, Set<string>>();
+  for (const edge of analysis.edges) {
+    if (edge.kind !== "CALLS") continue;
+    const targets = calls.get(edge.from) ?? new Set<string>();
+    targets.add(edge.to);
+    calls.set(edge.from, targets);
+  }
+  // Allow separate graph and calls entry points. Neither workflow should need
+  // to pass through the other or through a collector to reach projection.
+  function delegates(from: string) {
+    const pending = new Set(["function:" + from]);
+    for (const caller of pending) {
+      for (const target of calls.get(caller) ?? []) {
+        if (target === projection) return true;
+        if (target.startsWith("function:" + mapping)) pending.add(target);
+      }
+    }
+    return false;
+  }
+  requireCall(analysis.edges, graphModule + "#assembleGraph", "function:" + collector + "#collectGraphInputs");
+  assert.ok(delegates(callsModule + "#resolveTypeScriptCalls"), "Calls must delegate to source mapping");
+  assert.ok(delegates(graphModule + "#assembleGraph"), "Graph assembly must delegate to source mapping independently of collection");
+});

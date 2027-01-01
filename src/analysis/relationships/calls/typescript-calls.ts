@@ -9,7 +9,7 @@ import { enclosingDeclaration } from "../../graph/unresolved.ts";
 import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import { withIpcOwnership } from "../../frameworks/electron.ts";
-import { projectRelationships } from "../../source-mapping/relationship-projection.ts";
+import { originalCallInputs } from "../../source-mapping/relationship-projection.ts";
 import { outerExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
@@ -138,17 +138,12 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
     const index = indexTypeScriptDeclarations(context);
     const calls = collectTypeScriptCalls(context, index, { includeUnresolved });
     const inputs = withIpcOwnership(context, index, { calls: calls.relationships });
-    const projection = projectRelationships(context, inputs);
-    const relationships = projection?.relationships.filter(edge => edge.kind === "CALLS") ?? inputs.relationships;
-    const unresolvedCalls = projection && calls.unresolvedCalls
-      ? projection.unresolvedCalls(calls.unresolvedCalls) : calls.unresolvedCalls;
-    const callImplementations = calls.callImplementations && projection
-      ? projection.implementations(calls.callImplementations) : calls.callImplementations;
+    const { diagnostics, ...result } = originalCallInputs(context, inputs, calls);
     const metadata = context.reportMetadata;
     return {
       ...metadata,
-      ...(projection?.diagnostics?.length && { diagnostics: [...(metadata.diagnostics ?? []), ...projection.diagnostics] }),
-      unresolvedCalls, callImplementations, relationships,
+      ...(diagnostics.length && { diagnostics: [...(metadata.diagnostics ?? []), ...diagnostics] }),
+      ...result,
     };
   });
 }

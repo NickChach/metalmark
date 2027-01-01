@@ -1,6 +1,6 @@
 import { isBuiltin } from "node:module";
 import { basename } from "node:path";
-import { SpanMapFidelity, SyntaxKind, type Node } from "typescript/ast";
+import { SyntaxKind, type Node } from "typescript/ast";
 import {
   isElementAccessExpression, isFunctionDeclaration, isMethodDeclaration, isMethodSignatureDeclaration,
   isModuleDeclaration, isNewExpression, isStringLiteralLikeNode, isVariableDeclaration,
@@ -8,8 +8,7 @@ import {
 import { isIntersectionType, isUnionType, SignatureKind, TypeFlags, type NodeHandle, type Type } from "typescript/sync";
 import { relativeSourcePath } from "../../../graph/source-identity.ts";
 import type { TypeScriptProjectContext } from "../../../project/compiler.ts";
-import { declarationFeature } from "../../source-mapping/declaration-scope.ts";
-import { nodeSpan, originalSpan } from "../../source-mapping/source-locations.ts";
+import { compilerLocation } from "../../source-mapping/source-locations.ts";
 import type { SourceDeclarations } from "../../symbols/typescript-declaration-index.ts";
 import { sourceLocation, staticPropertyName } from "../../syntax/typescript-ast.ts";
 import { installedPackageName } from "../imports/typescript-imports.ts";
@@ -44,10 +43,10 @@ export function callSignatures({ project: { checker, program } }: TypeScriptProj
     const source = node.getSourceFile();
     const name = isMethodDeclaration(node) || isMethodSignatureDeclaration(node) || isFunctionDeclaration(node)
       ? staticPropertyName(node.name)?.key : undefined;
-    const location = { kind: SyntaxKind[node.kind], ...(name && { name }), ...sourceLocation(source, node) };
+    const details = { kind: SyntaxKind[node.kind], ...(name && { name }) };
     const metadata = program.getSourceFileMetadata(handle.path);
     if (metadata?.isDefaultLibrary) {
-      return { origin: "standard-library", file: basename(source.fileName), ...location };
+      return { origin: "standard-library", file: basename(source.fileName), ...details, ...sourceLocation(source, node) };
     }
     if (metadata?.isFromExternalLibrary) {
       const module = builtinDeclaration(node)?.text;
@@ -55,17 +54,12 @@ export function callSignatures({ project: { checker, program } }: TypeScriptProj
       const file = directory ? relativeSourcePath(directory, source.fileName) : basename(source.fileName);
       return {
         origin: module ? "node-builtin" : "external-dependency", ...(module && { module }),
-        package: installedPackageName(source.fileName), file, ...location,
+        package: installedPackageName(source.fileName), file, ...details, ...sourceLocation(source, node),
       };
     }
     const entry = sources.get(handle.path);
     if (!entry) return;
-    const { mapping } = entry;
-    if (!mapping) return { origin: "project-local", file: entry.file, ...location };
-    const original = originalSpan(mapping, nodeSpan(source, node), declarationFeature(mapping));
-    if (original?.fidelity === SpanMapFidelity.Exact) {
-      return { origin: "project-local", file: mapping.file, ...location, ...mapping.originalLocation(original.range.pos) };
-    }
+    return { origin: "project-local", file: entry.file, ...details, ...compilerLocation(source, node) };
   }
 
   function evidence(handle: NodeHandle | undefined) {

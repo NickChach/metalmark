@@ -1,7 +1,8 @@
 import { SpanMapFeature, SpanMapFidelity } from "typescript/ast";
 import { fileNode } from "../../graph/source-identity.ts";
-import type { SourceMappings } from "../../project/compiler.ts";
+import type { MappedSource, SourceMappings } from "../../project/compiler.ts";
 import type { TopLevelSymbol, TypeScriptDeclarationIndex } from "../symbols/typescript-declaration-index.ts";
+import type { CallSignatureEvidence } from "../relationships/calls/typescript-call-signature.ts";
 import type { ReportedSymbol } from "../symbols/typescript-inferred-types.ts";
 import type { ParameterSignature } from "../symbols/typescript-parameters.ts";
 import { declarationFeature } from "./declaration-scope.ts";
@@ -50,6 +51,17 @@ export function mappedDeclarations(index: TypeScriptDeclarationIndex, { mapped }
     return result;
   }
 
+  function signatureSite<T extends CompilerSite>(mapping: MappedSource, signature: T) {
+    const span = signature.compilerSpan;
+    const original = span && originalSpan(mapping, span, declarationFeature(mapping));
+    if (original?.fidelity === SpanMapFidelity.Exact) return originalSite(mapping, signature, original.range.pos);
+  }
+
+  function callSignature(signature: CallSignatureEvidence) {
+    const mapping = signature.origin === "project-local" && mapped.get(signature.file);
+    return mapping ? signatureSite(mapping, signature) : signature;
+  }
+
   function signatures(input: readonly (ParameterSignature & CompilerSite)[]) {
     const seen = new Set<string>();
     const result: ParameterSignature[] = [];
@@ -59,10 +71,8 @@ export function mappedDeclarations(index: TypeScriptDeclarationIndex, { mapped }
         result.push(signature);
         continue;
       }
-      const span = signature.compilerSpan;
-      const original = span && originalSpan(mapping, span, declarationFeature(mapping));
-      if (original?.fidelity !== SpanMapFidelity.Exact) continue;
-      const site = originalSite(mapping, signature, original.range.pos);
+      const site = signatureSite(mapping, signature);
+      if (!site) continue;
       const ownerIds = site.ownerIds?.map(publicId).filter(id => id !== undefined);
       if (ownerIds?.length) site.ownerIds = ownerIds;
       else delete site.ownerIds;
@@ -83,7 +93,7 @@ export function mappedDeclarations(index: TypeScriptDeclarationIndex, { mapped }
     return result;
   }
 
-  return { publicId, relocated, originals, symbols, signatures, texts };
+  return { publicId, relocated, originals, symbols, signatures, callSignature, texts };
 }
 
 export type MappedDeclarations = ReturnType<typeof mappedDeclarations>;

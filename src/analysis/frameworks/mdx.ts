@@ -1,7 +1,7 @@
 import { dirname } from "node:path";
 import { additionalMapperDiagnostics, type TypeScriptProjectContext } from "../../project/compiler.ts";
 import type { ProjectDiagnostic } from "../../project.ts";
-import type { originalGraphInputs } from "../graph/graph-inputs.ts";
+import type { OriginalGraphInputs } from "../graph/graph-input-types.ts";
 import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
 import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
 import { remapMdxGraph } from "../mdx/mdx-graph.ts";
@@ -13,7 +13,7 @@ export interface MdxOptions {
 /** Collect against the augmented compiler view, then restore MDX identities on detached inputs. */
 export function collectWithMdx(
   context: TypeScriptProjectContext, { includeMdxSemanticDiagnostics = false }: MdxOptions,
-  collectInputs: (view: TypeScriptProjectContext) => ReturnType<typeof originalGraphInputs>,
+  collectInputs: (view: TypeScriptProjectContext) => OriginalGraphInputs,
 ) {
   const documents = collectMdxDocuments(context);
   const { projections, diagnostics } = documents;

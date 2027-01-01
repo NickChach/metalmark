@@ -596,3 +596,20 @@ unmapped TypeScript control. Its signature, caller ID and declaration syntax mus
 assembly. The mixed Vue fixture checks that Electron already owns the callback before projection and
 that template reconciliation adds exactly one call. An invalid MDX argument places a semantic diagnostic
 and its enclosing call at distinct columns in the original expression.
+
+The [boundary checks](integrations/boundaries.ts) use Metalmark's graph of this checkout. Graph
+input collection must retain declaration syntax collection and stay independent of the projection
+modules. Graph assembly and calls must each reach the shared relationship projector directly or
+through source-mapping functions. This permits separate entry points for the two workflows.
+
+The [handoff checks](integrations/handoff.ts) compile a temporary TypeScript consumer against the
+same operations as the behavioural tests. Collection must produce valid projector input. No branch
+of the projected result may remain assignable to that input, including when no files are mapped.
+A syntax check also catches direct calls to the individual implementation and unresolved-call
+mapping callbacks in the graph and calls consumers. Metalmark can miss these returned callbacks.
+The syntax check covers direct property calls only.
+
+The signature regressions compare nested call evidence before and after projection against an
+unmapped TypeScript control. Both the graph and calls workflows must restore the authored positions
+of selected signatures and competing candidates. If a candidate exists only in generated code,
+the report must omit the entire candidate set to avoid implying that the remaining choices are exhaustive.
