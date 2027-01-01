@@ -64,6 +64,10 @@ export function originalSpan(mapping: MappedSource, span: ReadonlyTextRange, fea
   }
 }
 
+export function originalReference(mapping: MappedSource, { compilerSpan }: CompilerSite) {
+  return compilerSpan && originalSpan(mapping, compilerSpan, SpanMapFeature.References);
+}
+
 export function originalSite<T extends CompilerSite>(mapping: MappedSource, site: T, offset: number) {
   const { compilerSpan, ...details } = site;
   return { ...details, file: mapping.file, ...mapping.originalLocation(offset + (compilerSpan?.anchor ?? 0)) };

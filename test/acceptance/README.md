@@ -556,14 +556,15 @@ field. For available reports it also checks that Reporting produced the result.
 # MET-35 TypeScript analyser integrations
 
 Run `npm run audit -- integrations` or `npm run --silent audit -- integrations --json` with Daggerwing
-available. This opt-in audit typechecks the project and builds the CLI. The two checks against Metalmark
-itself should fail until shared analysis delegates to the three integration modules.
+available. This opt-in audit typechecks the project and builds the CLI.
 
 [Boundary tests](integrations/boundaries.ts) keep all three integrations inside Analysis. Shared code
-calls operations defined in `src/analysis/frameworks/mdx.ts`, `vue.ts` and `electron.ts`. Simply
-re-exporting private functions leaves the resolved calls pointing at private declarations. The policy
-also covers the existing MDX and Electron helper paths. Temporary projects exercise permitted imports,
-private imports and dependencies in both directions between every pair of integrations. Each forbidden
+must call the designated operations in `src/analysis/frameworks/mdx.ts`, `vue.ts` and `electron.ts`.
+A negative control restores document collection to shared orchestration through a re-export while
+leaving the MDX input check in place. The audit rejects this even though the helper call resolves.
+The mapper must delegate handler relocation to Electron without a reverse import, including type-only
+imports. The policy also covers the existing MDX and Electron helper paths. Temporary projects exercise
+permitted and private imports and dependencies in both directions between integrations. Each forbidden
 runtime import and type re-export must fail under the expected rule at the expected line.
 
 [Behaviour tests](integrations/behaviour.ts) compare graph and calls reports with [fixtures](integrations/fixtures.ts)
@@ -574,7 +575,8 @@ alongside the results when changing the pipeline.
 - MDX preparation adds projected sources before collection. Remapping restores authored paths and positions
   afterwards. A malformed sibling still contributes a file node and a diagnostic.
 - Electron assigns calls to handlers in compiler coordinates before source projection. The calls report
-  retains handler identities while only the graph emits IPC edges.
+  retains handler identities while only the graph emits IPC edges. A separate mapper fixture checks
+  reversed and repeated registrations and a generated listener around an authored call.
 - Vue reconciles projected relationships with authored template syntax. The local mapper fixture supplies
   a reference in generated code and a call in the template. The mixed fixture also relocates an Electron
   handler to its Vue source and keeps the neighbouring script and template calls separate.

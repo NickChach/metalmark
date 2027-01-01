@@ -6,7 +6,8 @@ import { collectTypeScriptTypeRelationships } from "../relationships/types/types
 import { collectTypeScriptRenderRelationships } from "../relationships/typescript-jsx-dependencies.ts";
 import { collectTypeScriptTests } from "../relationships/typescript-tests.ts";
 import { collectTypeScriptValueRelationships } from "../relationships/values/typescript-value-dependencies.ts";
-import { projectRelationships, withIpcOwnership } from "../source-mapping/relationship-projection.ts";
+import { withIpcOwnership } from "../frameworks/electron.ts";
+import { projectRelationships } from "../source-mapping/relationship-projection.ts";
 import { indexTypeScriptDeclarations, type SourceDeclarations } from "../symbols/typescript-declaration-index.ts";
 import {
   collectInferredSymbolTypes, formatInferredSymbolTypes, isValueTypeDependencySource, type ReportedSymbol,
@@ -45,7 +46,7 @@ export function collectGraphInputs(
   const typeRelationships = collectTypeScriptTypeRelationships(checker, index, inferredTypes);
   const values = collectTypeScriptValueRelationships(checker, index);
   const tests = collectTypeScriptTests(program, checker, index);
-  const inputs = withIpcOwnership(context, {
+  const inputs = withIpcOwnership(context, index, {
     collectors: [calls, imports, renders, typeRelationships, values, tests],
   });
   const parameterSignatures = includeParameterSignatures ? collectParameterSignatures(checker, index) : undefined;

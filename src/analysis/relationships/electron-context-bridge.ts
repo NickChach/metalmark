@@ -14,8 +14,7 @@ import { resolveExpressionBinding, resolveStaticMemberBinding } from "../syntax/
 import { bridgeId } from "./electron-identity.ts";
 import { ipcSiteOwners, type ipcOwnership } from "./electron-ipc-ownership.ts";
 import { accessKinds } from "./values/typescript-value-access.ts";
-
-export type BridgeNode = { id: string; kind: "ipc-bridge"; name: string };
+import type { BridgeNode } from "./relationship-inputs.ts";
 
 function isGlobalReceiver(expression: Expression, program: Program, checker: Checker) {
   const receiver = unwrapExpression(expression);

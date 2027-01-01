@@ -1,12 +1,7 @@
-import { dirname } from "node:path";
 import { buildDependencyGraph } from "../../graph.ts";
-import {
-  additionalMapperDiagnostics, sourceMappings, withTypeScriptProject, type TypeScriptProjectContext,
-} from "../../project/compiler.ts";
+import { sourceMappings, withTypeScriptProject, type TypeScriptProjectContext } from "../../project/compiler.ts";
 import type { ProjectInput, ProjectDiagnostic } from "../../project.ts";
-import { collectMdxDocuments } from "../mdx/mdx-documents.ts";
-import { collectMdxSemanticDiagnostics } from "../mdx/mdx-diagnostics.ts";
-import { remapMdxGraph } from "../mdx/mdx-graph.ts";
+import { collectWithMdx, hasMdxInput, type MdxOptions } from "../frameworks/mdx.ts";
 import { orderedUnresolved } from "./unresolved.ts";
 import { collectGraphInputs, originalGraphInputs, type GraphOptions } from "./graph-inputs.ts";
 
@@ -16,7 +11,7 @@ export const dependencyGraphOptions = {
   includeInferredTypes: false,
 } as const satisfies GraphOptions;
 
-type CollectionOptions = GraphOptions & { includeMdxSemanticDiagnostics?: boolean };
+type CollectionOptions = GraphOptions & MdxOptions;
 type CollectedGraph = ReturnType<typeof assembleGraph>;
 
 /** Analyze a live project and return a graph detached from the compiler snapshot. */
@@ -32,30 +27,10 @@ export function collectTypeScriptGraph(context: TypeScriptProjectContext, option
   return graph;
 }
 
-function assembleGraph(
-  context: TypeScriptProjectContext,
-  { includeMdxSemanticDiagnostics = false, ...options }: CollectionOptions,
-) {
-  const documents = collectMdxDocuments(context);
-  const { projections, diagnostics } = documents;
-  let semantic: ProjectDiagnostic[] = [];
-  const collect = (view: TypeScriptProjectContext) => {
-    if (view !== context) {
-      diagnostics.push(...additionalMapperDiagnostics(context, view));
-    }
-    if (includeMdxSemanticDiagnostics && projections.length) {
-      semantic = collectMdxSemanticDiagnostics(view.project.program, projections);
-    }
-    return originalGraphInputs(view, collectGraphInputs(view, options));
-  };
-  const inputs = projections.length
-    ? context.withAdditionalSources(projections.map(({ projectedPath, text }) => [projectedPath, text]), collect)
-    : collect(context);
-  diagnostics.push(...semantic, ...inputs.diagnostics);
-  // Even an unparseable document contributes a file node and can be an import target.
-  const { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved, callImplementations } = documents.nodes.length
-    ? remapMdxGraph(inputs, documents, dirname(context.configPath))
-    : inputs;
+function assembleGraph(context: TypeScriptProjectContext, options: CollectionOptions) {
+  const { graph, diagnostics, metadata } = collectWithMdx(context, options, view =>
+    originalGraphInputs(view, collectGraphInputs(view, options)));
+  const { symbols, moduleNodes, relationships, parameterSignatures, declarationTexts, unresolved, callImplementations } = graph;
   // Collectors can share module nodes. Duplicate declaration IDs must still fail graph validation.
   const modules = new Map(moduleNodes.map(node => [node.id, node]));
   return {
@@ -65,7 +40,7 @@ function assembleGraph(
     ...(parameterSignatures && { parameterSignatures }),
     ...(declarationTexts && { declarationTexts }),
     ...(diagnostics.length > 0 && { diagnostics }),
-    ...(semantic.length && { mdxSemanticDiagnostics: semantic }),
+    ...metadata,
   };
 }
 
@@ -93,7 +68,7 @@ export function mergeGraphDiagnostics(
   // Even an invalid MDX document is an input. An overlay or Git snapshot can lose its last input.
   const noInputs = projectDiagnostics.find(({ code }) => code === "TS18003");
   if (noInputs) {
-    if (graph.nodes.some(node => node.kind === "file" && node.file.endsWith(".mdx"))) {
+    if (hasMdxInput(graph.nodes)) {
       projectDiagnostics = projectDiagnostics.filter(({ code }) => code !== noInputs.code);
     } else if (policy === "require-inputs") {
       throw new Error(`error ${noInputs.code}: ${noInputs.message}`);

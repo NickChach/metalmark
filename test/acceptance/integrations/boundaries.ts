@@ -86,13 +86,57 @@ test("the analyser satisfies all four integration rules with complete coverage",
   }
 });
 
+const graphModule = "src/analysis/graph/typescript-graph.ts";
+const mappingModule = "src/analysis/source-mapping/mapped-relationships.ts";
+const mdxCollector = "function:" + entry("mdx") + "#collectWithMdx";
+
+function requireCall(edges: GraphReport["edges"], from: string, to: string) {
+  assert.ok(edges.some(edge => edge.kind === "CALLS" && edge.from === "function:" + from && edge.to === to),
+    "Missing delegation from " + from + " to " + to);
+}
+
+function checkMdx(edges: GraphReport["edges"]) {
+  requireCall(edges, graphModule + "#assembleGraph", mdxCollector);
+  // A public re-export can still expose a private transformation to the orchestrator.
+  assert.deepEqual(edges.filter(edge => edge.kind === "CALLS" && edge.evidence.some(site => site.file === graphModule)
+    && /^function:src\/analysis\/(frameworks\/)?mdx\//.test(edge.to)).map(edge => edge.to), []);
+}
+
+const analysis = report<GraphReport>(root, "-graph", "-project", "tsconfig.json");
+
 test("shared analysis calls each integration through a dedicated operation", () => {
-  const { edges } = report<GraphReport>(root, "-graph", "-project", "tsconfig.json");
-  // A re-export alone still resolves the call to the original private declaration.
-  const integration = /^src\/analysis\/(frameworks\/(mdx|vue|electron)(\.ts|\/)|mdx\/|relationships\/electron-)/;
-  const calls = edges.filter(edge => edge.kind === "CALLS" && edge.evidence.some(site =>
-    site.file.startsWith("src/analysis/") && !integration.test(site.file)
-    && !site.file.startsWith("src/analysis/git/") && site.file !== "src/analysis/test-prioritisation.ts"));
-  assert.deepEqual(names.filter(name => !calls.some(edge => edge.to.includes(":" + entry(name) + "#"))), [],
-    "Missing calls to integration operations");
+  checkMdx(analysis.edges);
+  requireCall(analysis.edges, "src/analysis/source-mapping/relationship-projection.ts#projectRelationships",
+    "function:" + entry("vue") + "#reconcileVueRelationships");
+  const ownership = "function:" + entry("electron") + "#withIpcOwnership";
+  requireCall(analysis.edges, "src/analysis/graph/graph-inputs.ts#collectGraphInputs", ownership);
+  requireCall(analysis.edges, "src/analysis/relationships/calls/typescript-calls.ts#resolveTypeScriptCalls", ownership);
+});
+
+test("mapped handler relocation belongs to Electron without a reverse mapper import", () => {
+  requireCall(analysis.edges, mappingModule + "#mappedModules", "function:" + entry("electron") + "#relocateIpcHandlers");
+  assert.deepEqual(analysis.edges.filter(edge => edge.kind === "IMPORTS"
+    && edge.from === "file:" + entry("electron") && edge.to === "file:" + mappingModule), []);
+});
+
+test("MDX helpers and re-exports cannot substitute for source preparation", () => {
+  using dir = createTempDirectory("mdx-delegation");
+  writeFixtureFiles(dir.path, {
+    "tsconfig.json": JSON.stringify({ compilerOptions: { module: "nodenext", types: [] }, include: ["src"] }),
+    "package.json": '{"type":"module"}',
+    "src/analysis/mdx/mdx-documents.ts": "export function collectMdxDocuments() { return []; }",
+    [entry("mdx")]: [
+      'export { collectMdxDocuments } from "../mdx/mdx-documents.js";',
+      "export function hasMdxInput() { return true; }",
+    ].join("\n"),
+    [graphModule]: [
+      'import { collectMdxDocuments, hasMdxInput } from "../frameworks/mdx.js";',
+      "export function assembleGraph() { return collectMdxDocuments(); }",
+      "export function mergeGraphDiagnostics() { return hasMdxInput(); }",
+    ].join("\n"),
+  });
+  const { edges } = report<GraphReport>(dir.path, "-graph");
+  requireCall(edges, graphModule + "#mergeGraphDiagnostics", "function:" + entry("mdx") + "#hasMdxInput");
+  requireCall(edges, graphModule + "#assembleGraph", "function:src/analysis/mdx/mdx-documents.ts#collectMdxDocuments");
+  assert.throws(() => checkMdx(edges), /Missing delegation .*#collectWithMdx/);
 });

@@ -1,28 +1,17 @@
 import { implementationSet, type CallImplementation } from "../relationships/calls/typescript-call-candidates.ts";
 import { SpanMapFeature, SpanMapFidelity, type ReadonlyTextRange } from "typescript/ast";
 import type { DependencyRelationship } from "../../graph.ts";
-import { fileNode, type FileNode } from "../../graph/source-identity.ts";
+import { fileNode } from "../../graph/source-identity.ts";
 import type { MappedSource, SourceMappings } from "../../project/compiler.ts";
-import type { CompilerRelationship } from "../relationships/file-relationships.ts";
-import type { IpcNode } from "../relationships/electron-ipc.ts";
-import type { PackageNode } from "../relationships/imports/typescript-imports.ts";
+import { relocateIpcHandlers } from "../frameworks/electron.ts";
+import type { ModuleNode, RelationshipInputs } from "../relationships/relationship-inputs.ts";
 import type { MappedDeclarations } from "./mapped-declarations.ts";
-import { originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
-
-export type ModuleNode = FileNode | PackageNode | IpcNode;
-
-export interface RelationshipInputs {
-  relationships: readonly CompilerRelationship[];
-  moduleNodes: readonly ModuleNode[];
-  relocateHandler(id: string, file: string, originalOffset?: number): string;
-}
+import { originalReference, originalSite, originalSpan, type CompilerSite } from "./source-locations.ts";
 
 function reference(mapping: MappedSource, site: CompilerSite, invocation: boolean) {
-  const span = site.compilerSpan;
-  if (!span) return;
-  const original = originalSpan(mapping, span, SpanMapFeature.References);
+  const original = originalReference(mapping, site);
   if (invocation && (original?.fidelity !== SpanMapFidelity.Exact
-    || !originalSpan(mapping, span, SpanMapFeature.CallHierarchy))) return;
+    || !site.compilerSpan || !originalSpan(mapping, site.compilerSpan, SpanMapFeature.CallHierarchy))) return;
   return original;
 }
 
@@ -197,28 +186,18 @@ function mappedModules(
   { mapped }: SourceMappings, { relocated }: MappedDeclarations,
 ) {
   const result = new Map<string, ModuleNode>();
-  const handlers: { node: Extract<ModuleNode, { kind: "ipc-handler" }>; mapping: MappedSource; pos: number }[] = [];
+  const mappedNodes: { node: ModuleNode; mapping: MappedSource }[] = [];
   for (const mapping of mapped.values()) {
     const node = fileNode(mapping.file);
     result.set(node.id, node);
   }
   for (const node of nodes) {
     const mapping = "file" in node && mapped.get(node.file);
-    if (!mapping) {
-      result.set(node.id, node);
-    } else if (node.kind === "ipc-handler") {
-      const original = reference(mapping, node, false);
-      if (original?.fidelity !== SpanMapFidelity.Exact) {
-        relocated.set(node.id, undefined);
-        continue;
-      }
-      handlers.push({ node, mapping, pos: original.range.pos });
-    }
+    if (mapping) mappedNodes.push({ node, mapping });
+    else result.set(node.id, node);
   }
-  for (const { node, mapping, pos } of handlers.sort((a, b) => a.pos - b.pos)) {
-    const id = relocateHandler(node.id, mapping.file, pos);
-    relocated.set(node.id, id);
-    result.set(id, { ...originalSite(mapping, node, pos), id });
+  for (const handler of relocateIpcHandlers(mappedNodes, relocateHandler, relocated)) {
+    result.set(handler.id, handler);
   }
   return [...result.values()];
 }

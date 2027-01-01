@@ -8,7 +8,8 @@ import { callClassifier, globalConstructors, type CallDestination, type Unresolv
 import { enclosingDeclaration } from "../../graph/unresolved.ts";
 import { fileRelationships, type CompilerTarget } from "../file-relationships.ts";
 import { compilerLocation } from "../../source-mapping/source-locations.ts";
-import { projectRelationships, withIpcOwnership } from "../../source-mapping/relationship-projection.ts";
+import { withIpcOwnership } from "../../frameworks/electron.ts";
+import { projectRelationships } from "../../source-mapping/relationship-projection.ts";
 import { outerExpression, walkTypeScriptNodes } from "../../syntax/typescript-ast.ts";
 import { bindingSiteOwners } from "../../syntax/typescript-binding-patterns.ts";
 import { callRoots, walkCallsInExecutionScope } from "./typescript-call-scope.ts";
@@ -136,7 +137,7 @@ export function resolveTypeScriptCalls(configFile: ProjectInput, { includeUnreso
   return withTypeScriptProject(configFile, context => {
     const index = indexTypeScriptDeclarations(context);
     const calls = collectTypeScriptCalls(context, index, { includeUnresolved });
-    const inputs = withIpcOwnership(context, { calls: calls.relationships });
+    const inputs = withIpcOwnership(context, index, { calls: calls.relationships });
     const projection = projectRelationships(context, inputs);
     const relationships = projection?.relationships.filter(edge => edge.kind === "CALLS") ?? inputs.relationships;
     const unresolvedCalls = projection && calls.unresolvedCalls

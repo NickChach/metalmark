@@ -8,12 +8,15 @@ const inventory = {
     "vue preserves graph and calls reports",
     "electron preserves graph and calls reports",
     "mixed preserves graph and calls reports",
+    "only exact authored IPC registrations own calls in source order",
   ],
   "boundaries.ts": [
     "shared analysis can use integration entry points and integrations can use their own helpers",
     "private imports and dependencies between integrations fail at their source sites",
     "the analyser satisfies all four integration rules with complete coverage",
     "shared analysis calls each integration through a dedicated operation",
+    "mapped handler relocation belongs to Electron without a reverse mapper import",
+    "MDX helpers and re-exports cannot substitute for source preparation",
   ],
 };
 

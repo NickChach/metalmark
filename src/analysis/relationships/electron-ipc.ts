@@ -11,15 +11,13 @@ import type { TypeScriptDeclarationIndex } from "../symbols/typescript-declarati
 import { compilerLocation } from "../source-mapping/source-locations.ts";
 import { outerExpression, staticMemberAccess, unwrapExpression, walkTypeScriptNodes } from "../syntax/typescript-ast.ts";
 import { isNamespaceReference, resolveAlias, resolveExpressionBinding, resolveStaticMemberBinding } from "../syntax/typescript-bindings.ts";
-import { channelId, handlerIdentities, type ChannelDirection } from "./electron-identity.ts";
+import { channelId, handlerIdentities } from "./electron-identity.ts";
 import { ipcOwnership, ipcSiteOwners } from "./electron-ipc-ownership.ts";
-import { collectElectronBridge, type BridgeNode } from "./electron-context-bridge.ts";
+import type { ChannelDirection, IpcNode } from "./relationship-inputs.ts";
+import { collectElectronBridge } from "./electron-context-bridge.ts";
 import { isTestSource } from "./typescript-tests.ts";
 
 type Endpoint = { direction: ChannelDirection; role: "invoke" | "handle" | "send" | "listen"; consumes: boolean };
-type ChannelNode = { id: string; kind: "ipc-channel"; name: string; direction: ChannelDirection; scope?: "test" };
-type HandlerNode = { id: string; kind: "ipc-handler"; name: string; file: string; line: number; column: number };
-export type IpcNode = ChannelNode | HandlerNode | BridgeNode;
 
 function electronBindings(program: Program, checker: Checker, index: TypeScriptDeclarationIndex) {
   const renderer = new Set<number>();

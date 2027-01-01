@@ -1,6 +1,5 @@
 import { escapeIdComponent } from "../../graph/source-identity.ts";
-
-export type ChannelDirection = "invoke" | "send" | "event";
+import type { ChannelDirection } from "./relationship-inputs.ts";
 
 export function channelId(direction: ChannelDirection, name: string, testEvent: boolean) {
   return `ipc-channel:${testEvent ? "test:" : ""}${direction}:${escapeIdComponent(name)}`;
