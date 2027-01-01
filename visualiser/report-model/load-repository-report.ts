@@ -1,6 +1,11 @@
-import type { ComparisonReport, DashboardResponses } from "../../src/dashboard/reports";
-import type { Comparison, ProjectReport, ReportDependent, RepositoryReport } from "./report";
+import type { DashboardComparisonReport, DashboardProjectReport } from "../../src/reporting";
+import type { Comparison, ComparisonReport, ProjectReport, ReportDependent, RepositoryReport } from "./report";
 import { sampleComparison, sampleProject } from "./sample-report";
+
+interface DashboardResponses {
+	"/api/project": DashboardProjectReport | { sample: true };
+	"/api/comparison": DashboardComparisonReport;
+}
 
 export interface Dashboard {
 	project: ProjectReport;

@@ -1,8 +1,8 @@
-import type { GitDiffReport } from "../../../src/reporting";
+import type { ComparisonReport } from "../../report-model/report";
 import styles from "./analysis-diagnostics.module.css";
 
 interface AnalysisDiagnosticsProps {
-	diagnostics: GitDiffReport["diagnostics"];
+	diagnostics: ComparisonReport["diagnostics"];
 }
 
 export function AnalysisDiagnostics({ diagnostics }: AnalysisDiagnosticsProps) {

@@ -1,8 +1,8 @@
 import type { DependencyEdge } from "../../src/graph/dependency-graph";
 import type { ImpactPathEdge } from "../../src/graph/dependency-reachability";
-import type { GitDiffReport } from "../../src/reporting";
-import type { GitDiffLine } from "../../src/analysis/git/diff-lines";
-import type { GraphReport } from "../../src/reporting";
+import type { DashboardComparisonReport, DashboardProjectReport } from "../../src/reporting";
+
+export type ComparisonReport = Exclude<DashboardComparisonReport, { unavailable: string }>;
 
 export interface ReportSymbol {
 	id: string;
@@ -19,7 +19,7 @@ export interface ChangedFile {
 	diff: readonly DiffLine[];
 }
 
-export type DiffLine = GitDiffLine;
+export type DiffLine = ComparisonReport["files"][number]["diff"][number];
 
 export interface ReportDependent {
 	id: string;
@@ -36,7 +36,7 @@ export interface ImpactView {
 	change: ChangedFile;
 	dependents: readonly ReportDependent[];
 	edges: readonly DependencyEdge[];
-	cycles?: GitDiffReport["changes"][number]["cycles"];
+	cycles?: ComparisonReport["changes"][number]["cycles"];
 }
 
 export interface RepositoryReport {
@@ -54,17 +54,17 @@ export interface ProjectNode extends ReportSymbol {
 	inferredType?: string;
 }
 
-export type CallSite = Extract<NonNullable<GraphReport["unresolved"]>[number], { kind: "CALLS" }>;
+export type CallSite = DashboardProjectReport["unresolvedCalls"][number];
 
 export interface ProjectReport {
-	callImplementations?: GraphReport["callImplementations"];
+	callImplementations?: DashboardProjectReport["callImplementations"];
 	unresolvedCalls?: readonly CallSite[];
 	name: string;
 	nodes: readonly ProjectNode[];
 	edges: readonly DependencyEdge[];
-	diagnostics: NonNullable<GraphReport["diagnostics"]>;
+	diagnostics: DashboardProjectReport["diagnostics"];
 }
 
 export type Comparison =
-	| { report: RepositoryReport; diagnostics: GitDiffReport["diagnostics"] }
-	| { unavailable: string };
+	| { report: RepositoryReport; diagnostics: ComparisonReport["diagnostics"] }
+	| Extract<DashboardComparisonReport, { unavailable: string }>;
