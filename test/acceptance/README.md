@@ -613,3 +613,14 @@ The signature regressions compare nested call evidence before and after projecti
 unmapped TypeScript control. Both the graph and calls workflows must restore the authored positions
 of selected signatures and competing candidates. If a candidate exists only in generated code,
 the report must omit the entire candidate set to avoid implying that the remaining choices are exhaustive.
+
+# Visualiser report contracts (MET-37)
+
+Run `npm run audit -- visualiser` with the visualiser dependencies and Chromium used by Phase III.
+Add `--json` for the case inventory. This opt-in audit builds the production visualiser and reuses
+the Phase III dashboard cases for live projects, comparisons, sample data and impact navigation.
+
+Run `node test/acceptance/visualiser/contracts.ts` for the type and dependency checks alone.
+They check the public dashboard types, reject private report-model imports and follow local runtime
+imports from client components to shared graph algorithms. This checks source dependencies and
+does not inspect the contents of third-party bundles.

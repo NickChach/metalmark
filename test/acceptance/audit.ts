@@ -11,6 +11,7 @@ import { auditPhaseI } from "./phase-i/audit.ts";
 import { auditPhaseII } from "./phase-ii/audit.ts";
 import { auditPhaseIV } from "./phase-iv/audit.ts";
 import { auditReporting } from "./reporting/audit.ts";
+import { auditVisualiser } from "./visualiser/audit.ts";
 
 export interface AuditStage {
   name: string;
@@ -47,6 +48,7 @@ const audits: Audit[] = [
   { name: "interfaces", run: auditInterfaces, release: false, build: "build:cli", json: true, signOff: false },
   { name: "integrations", run: auditIntegrations, release: false, build: "build:cli", json: true, signOff: false },
   { name: "dashboard", run: auditDashboard, release: false, build: "build:cli", json: true, signOff: false },
+  { name: "visualiser", run: auditVisualiser, release: false, build: "build", json: true, signOff: false },
   { name: "cli", run: auditCli, release: false, build: "build:cli", json: true, signOff: false },
 ];
 const names = (audits: Audit[]) => audits.map(audit => audit.name);
